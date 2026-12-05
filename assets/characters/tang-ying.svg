@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 460" role="img" aria-labelledby="title desc">
+  <title id="title">唐英数字讲解角色</title>
+  <desc id="desc">以御窑督陶官角色为依据的合成 Q 版形象，不是历史肖像复原。</desc>
+  <defs>
+    <linearGradient id="robe" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f7469"/>
+      <stop offset=".6" stop-color="#294a43"/>
+      <stop offset="1" stop-color="#18352f"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#efcca7"/>
+      <stop offset="1" stop-color="#bf8b66"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1f7f5"/>
+      <stop offset=".55" stop-color="#9cc7c2"/>
+      <stop offset="1" stop-color="#527d7c"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="160" cy="436" rx="90" ry="17" fill="#102a26" opacity=".15"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M43 430C52 338 85 301 133 286H187C235 301 268 338 277 430Z" fill="url(#robe)" stroke="#172b27" stroke-width="5"/>
+    <path d="M101 430C108 354 128 317 151 301H169C192 317 212 354 219 430" fill="none" stroke="#c49a55" stroke-width="5"/>
+    <path d="M111 132V108C111 68 132 45 160 45S209 68 209 108V132" fill="#29221d"/>
+    <path d="M160 45L173 25H201L188 50Z" fill="#1d1b19" stroke="#c49a55" stroke-width="3"/>
+    <path d="M111 181C94 184 86 199 89 218C92 235 101 247 113 247M209 181C226 184 234 199 231 218C228 235 219 247 207 247" fill="url(#skin)" stroke="#593829" stroke-width="4"/>
+    <path d="M111 139C125 108 195 108 209 139V211C209 258 187 292 160 292S111 258 111 211Z" fill="url(#skin)" stroke="#593829" stroke-width="4"/>
+    <path d="M116 153C129 133 141 125 160 125S191 133 204 153" fill="none" stroke="#342923" stroke-width="5"/>
+    <path d="M127 182C136 177 145 177 154 182M166 182C175 177 184 177 193 182" fill="none" stroke="#342923" stroke-width="4"/>
+    <path d="M136 193C142 188 148 188 154 193M166 193C172 188 178 188 184 193" fill="none" stroke="#261d19" stroke-width="4"/>
+    <path d="M160 196V222L150 228H171" fill="none" stroke="#96634a" stroke-width="3"/>
+    <path d="M145 246C152 250 168 250 175 246" fill="none" stroke="#773d34" stroke-width="4"/>
+    <path d="M119 165C116 196 114 217 118 235M201 165C204 196 206 217 202 235" fill="none" stroke="#a36f50" stroke-width="3" opacity=".55"/>
+    <path d="M225 337C225 310 238 298 255 298C272 298 285 310 285 337L278 389H232Z" fill="url(#porcelain)" stroke="#365f54" stroke-width="4"/>
+    <path d="M240 309C247 300 257 300 265 309" fill="none" stroke="#8e2f28" stroke-width="5"/>
+    <path d="M238 359C251 365 263 365 276 359M236 376H281" fill="none" stroke="#d4a017" stroke-width="3"/>
+    <path d="M228 367C221 380 223 402 235 415M284 367C290 381 285 402 276 413" fill="none" stroke="#365f54" stroke-width="5"/>
+    <path d="M72 330C85 342 96 359 102 378M67 360L81 365" fill="none" stroke="#d4a017" stroke-width="4"/>
+  </g>
+</svg>

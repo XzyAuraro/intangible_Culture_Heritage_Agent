@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420" role="img" aria-label="乾隆皇帝人物像">
+  <defs>
+    <linearGradient id="robe" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a7352d"/>
+      <stop offset=".55" stop-color="#762019"/>
+      <stop offset="1" stop-color="#4f1714"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1d590"/>
+      <stop offset=".5" stop-color="#c99d4a"/>
+      <stop offset="1" stop-color="#8e6527"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#f3d3b4"/>
+      <stop offset="1" stop-color="#d5a57c"/>
+    </linearGradient>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M43 414c7-82 39-122 91-136h52c52 14 84 54 91 136z" fill="url(#robe)" stroke="#3a1c17" stroke-width="5"/>
+    <path d="M89 414c6-64 27-98 56-116h30c29 18 50 52 56 116" fill="none" stroke="url(#gold)" stroke-width="7"/>
+    <path d="M159 292v122M105 325c18 15 34 28 55 41 21-13 37-26 55-41" fill="none" stroke="#efd28e" stroke-width="3" opacity=".8"/>
+    <circle cx="160" cy="356" r="19" fill="#8d211c" stroke="#e6c66e" stroke-width="4"/>
+    <path d="M148 357c9-17 17-17 24 0-8 13-16 13-24 0z" fill="none" stroke="#efd28e" stroke-width="3"/>
+    <path d="M132 126v-18c0-32 12-52 28-52s28 20 28 52v18" fill="#231915"/>
+    <path d="M112 192c-17 1-26 14-24 32 2 17 11 28 24 28M208 192c17 1 26 14 24 32-2 17-11 28-24 28" fill="url(#skin)" stroke="#5a3427" stroke-width="4"/>
+    <path d="M111 137c15-35 82-35 98 0v79c0 45-22 77-49 77s-49-32-49-77z" fill="url(#skin)" stroke="#5a3427" stroke-width="4"/>
+    <path d="M111 150c12-21 26-31 49-31s37 10 49 31" fill="none" stroke="#4a2922" stroke-width="5"/>
+    <path d="M130 179c9-6 18-6 27 0M163 179c9-6 18-6 27 0" fill="none" stroke="#39221d" stroke-width="4"/>
+    <path d="M137 190c6-4 12-4 17 0M166 190c6-4 12-4 17 0" fill="none" stroke="#2d1b18" stroke-width="4"/>
+    <path d="M159 193v24l-8 7h16" fill="none" stroke="#9a654c" stroke-width="3"/>
+    <path d="M145 242c10 5 20 5 30 0" fill="none" stroke="#7d3329" stroke-width="4"/>
+    <path d="M129 214c-9 11-12 21-8 28M191 214c9 11 12 21 8 28" fill="none" stroke="#b47d5c" stroke-width="3" opacity=".65"/>
+    <path d="M92 104c21-40 115-40 136 0l-8 20H100z" fill="#211a18" stroke="#100d0c" stroke-width="5"/>
+    <path d="M84 121c35-10 117-10 152 0" fill="none" stroke="#c49a55" stroke-width="8"/>
+    <path d="M154 49c4-14 8-14 12 0l-3 52h-6z" fill="url(#gold)" stroke="#684a20" stroke-width="3"/>
+    <circle cx="160" cy="39" r="13" fill="#a52025" stroke="#e5c26f" stroke-width="4"/>
+    <path d="M128 280c18 18 46 18 64 0l-13 42h-38z" fill="#f4ead4" stroke="#755c44" stroke-width="3"/>
+  </g>
+</svg>

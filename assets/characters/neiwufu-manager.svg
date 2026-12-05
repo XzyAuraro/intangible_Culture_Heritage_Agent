@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420" role="img" aria-label="内务府总管人物像">
+  <defs>
+    <linearGradient id="robe" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#536c6b"/>
+      <stop offset=".58" stop-color="#35504f"/>
+      <stop offset="1" stop-color="#24393a"/>
+    </linearGradient>
+    <linearGradient id="trim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e5d5aa"/>
+      <stop offset="1" stop-color="#ad8b4e"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#efceac"/>
+      <stop offset="1" stop-color="#c4936d"/>
+    </linearGradient>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M42 414c8-82 41-122 93-136h50c52 14 85 54 93 136z" fill="url(#robe)" stroke="#203030" stroke-width="5"/>
+    <path d="M101 414c8-64 28-98 58-118 30 20 50 54 58 118" fill="#405d5b" stroke="#263c3c" stroke-width="4"/>
+    <path d="M126 282l33 31 33-31" fill="#f1e7cf" stroke="#76684d" stroke-width="4"/>
+    <path d="M111 128v-13c0-37 14-57 49-57s49 20 49 57v13" fill="#28211e"/>
+    <path d="M112 176c-17 1-25 15-23 32 2 16 11 27 23 27M208 176c17 1 25 15 23 32-2 16-11 27-23 27" fill="url(#skin)" stroke="#5a3929" stroke-width="4"/>
+    <path d="M112 136c14-30 82-30 96 0v72c0 43-21 75-48 75s-48-32-48-75z" fill="url(#skin)" stroke="#5a3929" stroke-width="4"/>
+    <path d="M116 154c13-18 25-26 44-26s31 8 44 26" fill="none" stroke="#332821" stroke-width="5"/>
+    <path d="M129 179c8-5 17-5 25 0M166 179c8-5 17-5 25 0" fill="none" stroke="#36251f" stroke-width="4"/>
+    <path d="M138 190c5-4 11-4 16 0M166 190c5-4 11-4 16 0" fill="none" stroke="#291e1a" stroke-width="4"/>
+    <path d="M160 193v24l-8 6h16" fill="none" stroke="#95634a" stroke-width="3"/>
+    <path d="M145 238c10 4 20 4 30 0M146 250c9 3 18 3 27 0" fill="none" stroke="#5f4440" stroke-width="3"/>
+    <path d="M130 214c-8 10-11 20-7 27M190 214c8 10 11 20 7 27" fill="none" stroke="#ab7857" stroke-width="3" opacity=".65"/>
+    <path d="M91 104c21-38 117-38 138 0l-7 21H98z" fill="#241f21" stroke="#111013" stroke-width="5"/>
+    <path d="M97 96c38-18 88-18 126 0" fill="none" stroke="#c49a55" stroke-width="5"/>
+    <path d="M120 91c-14-21-12-39 2-49 21 10 37 10 54 0 14 10 16 28 2 49" fill="#241f21" stroke="#111013" stroke-width="4"/>
+    <path d="M62 330l22-94 21 11-18 101z" fill="#f0e7d2" stroke="#6b5d59" stroke-width="4"/>
+    <path d="M70 330h23M73 306h23M77 281h22" fill="none" stroke="#a39179" stroke-width="3"/>
+    <path d="M210 307l29 29 15-15-29-29z" fill="url(#trim)" stroke="#725f3b" stroke-width="3"/>
+    <circle cx="196" cy="342" r="11" fill="none" stroke="url(#trim)" stroke-width="4"/>
+  </g>
+</svg>

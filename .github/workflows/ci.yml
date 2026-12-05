@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: python -m py_compile app.py stackchan_mcp_server.py xiaozhi_mcp_bridge.py
+      - run: python -m ruff check app.py palace_services stackchan_mcp_server.py xiaozhi_mcp_bridge.py tests scripts
+      - run: python scripts/validate_data.py
+      - run: python -m pytest -q
+      - run: npm run test:browser
+      - run: node -e 'const fs=require("fs");const html=fs.readFileSync("index.html","utf8");for(const m of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new Function(m[1]);new Function(fs.readFileSync("sw.js","utf8"));'

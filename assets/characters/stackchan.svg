@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 460" role="img" aria-labelledby="title desc">
+  <title id="title">StackChan 数字讲解伙伴</title>
+  <desc id="desc">面向故宫虚拟展馆的原创 Q 版机器人形象，不代表实体设备工程尺寸。</desc>
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d8f1e8"/>
+      <stop offset="1" stop-color="#82b9aa"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#243b38"/>
+      <stop offset="1" stop-color="#101c1b"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-20%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="16" stdDeviation="12" flood-color="#102a26" flood-opacity=".28"/>
+    </filter>
+  </defs>
+  <ellipse cx="160" cy="431" rx="86" ry="18" fill="#102a26" opacity=".15"/>
+  <g filter="url(#shadow)">
+    <path d="M145 72L128 32" fill="none" stroke="#365f54" stroke-width="12" stroke-linecap="round"/>
+    <path d="M175 72L192 32" fill="none" stroke="#365f54" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="126" cy="29" r="13" fill="#c49a55" stroke="#fff3dc" stroke-width="4"/>
+    <circle cx="194" cy="29" r="13" fill="#c49a55" stroke="#fff3dc" stroke-width="4"/>
+    <path d="M84 112C84 75 113 53 160 53S236 75 236 112V228C236 272 204 301 160 301S84 272 84 228Z" fill="url(#shell)" stroke="#365f54" stroke-width="7"/>
+    <rect x="103" y="107" width="114" height="104" rx="41" fill="url(#face)" stroke="#fff3dc" stroke-width="6"/>
+    <circle cx="136" cy="151" r="10" fill="#b7eadb"/>
+    <circle cx="184" cy="151" r="10" fill="#b7eadb"/>
+    <path d="M137 188C150 200 170 200 183 188" fill="none" stroke="#c49a55" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="91" cy="239" r="22" fill="#c49a55" stroke="#fff3dc" stroke-width="5"/>
+    <circle cx="229" cy="239" r="22" fill="#c49a55" stroke="#fff3dc" stroke-width="5"/>
+    <path d="M116 301C116 337 129 378 160 397C191 378 204 337 204 301Z" fill="#f2e5c8" stroke="#365f54" stroke-width="7"/>
+    <rect x="130" y="329" width="60" height="37" rx="13" fill="#8e2f28" stroke="#c49a55" stroke-width="4"/>
+    <text x="160" y="355" text-anchor="middle" fill="#fff3dc" font-size="19" font-family="sans-serif" font-weight="700">SC</text>
+    <path d="M116 319L91 364" fill="none" stroke="#365f54" stroke-width="16" stroke-linecap="round"/>
+    <path d="M204 319L229 364" fill="none" stroke="#365f54" stroke-width="16" stroke-linecap="round"/>
+    <circle cx="88" cy="371" r="15" fill="#c49a55" stroke="#fff3dc" stroke-width="4"/>
+    <circle cx="232" cy="371" r="15" fill="#c49a55" stroke="#fff3dc" stroke-width="4"/>
+    <path d="M143 397L132 425H188L177 397Z" fill="#365f54"/>
+  </g>
+</svg>

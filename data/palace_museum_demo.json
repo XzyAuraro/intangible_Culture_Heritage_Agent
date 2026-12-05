@@ -2,17 +2,40 @@
   "museum": {
     "id": "palace",
     "title": "故宫虚拟展馆",
-    "subtitle": "从午门入宫，沿中轴与东西两翼进入不同专馆",
+    "subtitle": "从午门入宫，先看东西两翼专馆，再沿内廷北上至神武门",
     "opening": "本示意馆参考故宫博物院官方导览与专馆介绍，以“总平面图—展馆—文物—历史人物讲解”的方式组织体验。地图为教学 Demo 示意，不是精确测绘图。",
-    "route_note": "故宫博物院实行自南向北单向参观，观众由午门进入，参观结束后可由神武门或东华门离开。"
+    "route_note": "主线依故宫官网自南向北单向参观说明：午门 → 文华殿书画馆 → 武英殿陶瓷馆 → 南大库家具馆 → 慈宁宫雕塑馆 → 承乾宫青铜器馆 → 奉先殿钟表馆 → 宁寿宫珍宝馆 → 中轴原状陈列 → 神武门。古建馆沿东南城墙至东华门，作为东侧支线。本图为展馆关系示意，不是测绘地图。",
+    "route": [
+      { "label": "午门", "x": 52, "y": 88 },
+      { "label": "文华殿", "x": 67, "y": 74 },
+      { "label": "武英殿", "x": 38, "y": 75 },
+      { "label": "南大库", "x": 33, "y": 62 },
+      { "label": "慈宁宫", "x": 34, "y": 45 },
+      { "label": "承乾宫", "x": 63, "y": 35 },
+      { "label": "奉先殿", "x": 66, "y": 44 },
+      { "label": "宁寿宫", "x": 75, "y": 28 },
+      { "label": "中轴原状陈列", "x": 53, "y": 50 },
+      { "label": "神武门", "x": 53, "y": 14 }
+    ],
+    "branch_routes": [
+      {
+        "label": "东侧古建支线",
+        "points": [
+          { "label": "午门", "x": 52, "y": 88 },
+          { "label": "东南角楼", "x": 77, "y": 74 },
+          { "label": "东华门", "x": 81, "y": 68 }
+        ]
+      }
+    ]
   },
   "galleries": [
     {
       "id": "architecture",
       "name": "古建馆",
       "zone": "东南城墙与东华门",
-      "x": 82,
-      "y": 62,
+      "x": 79,
+      "y": 74,
+      "route_order": "支",
       "persona": {
         "name": "样式雷匠师",
         "role": "清代宫廷营造世家匠师",
@@ -30,9 +53,9 @@
           "source": "故宫博物院官网《展览·古建馆》",
           "personaTrigger": {
             "persona": {
-              "name": "紫禁城宫城主人",
-              "role": "明清皇帝所居宫城的主人",
-              "voice": "从守护宫城、俯瞰中轴与皇权秩序理解角楼。"
+              "name": "乾隆皇帝",
+              "role": "从乾隆朝宫城空间、防御边界与皇权秩序理解角楼",
+              "voice": "从宫城四隅、宫廷空间与皇权秩序理解角楼。"
             },
             "reason": "角楼不是个人日用物，而是服务紫禁城皇权空间的建筑节点。",
             "tone": "庄重、宏观、带宫城主人视角",
@@ -47,7 +70,8 @@
               "建筑等级",
               "皇权秩序"
             ]
-          }
+          },
+          "source_id": "dpm-architecture"
         },
         {
           "id": "yangshi_lei_drawings",
@@ -58,14 +82,14 @@
           "source": "故宫博物院官网《展览·古建馆》",
           "personaTrigger": {
             "persona": {
-              "name": "清代皇帝",
-              "role": "宫廷营造工程的最终决策者与使用者",
+              "name": "内务府总管",
+              "role": "宫廷营造工程的协调、核验与陈设管理者",
               "voice": "从皇家工程、尺度要求和宫廷使用解释营造图档。"
             },
             "reason": "样式雷图档服务于清代皇家营造工程，最终面向皇帝与宫廷使用。",
             "tone": "审慎、讲究、重视工程秩序",
             "keywords": [
-              "清代皇帝",
+              "内务府总管",
               "皇家营造",
               "样式雷",
               "图档"
@@ -75,7 +99,8 @@
               "空间尺度",
               "宫廷使用"
             ]
-          }
+          },
+          "source_id": "dpm-architecture"
         },
         {
           "id": "colored_painting_components",
@@ -86,8 +111,8 @@
           "source": "故宫博物院官网《展览·古建馆》",
           "personaTrigger": {
             "persona": {
-              "name": "宫殿主人",
-              "role": "明清宫廷建筑的使用者与礼制空间主人",
+              "name": "宫殿营造匠师",
+              "role": "理解宫廷木构、瓦面、彩画与石作关系的营造匠师",
               "voice": "从宫殿等级、色彩制度和日常维护理解彩画构件。"
             },
             "reason": "彩画与瓦作构件属于宫殿建筑体系，关联主体是宫廷空间的主人。",
@@ -103,19 +128,22 @@
               "色彩制度",
               "宫殿维护"
             ]
-          }
+          },
+          "source_id": "dpm-architecture"
         }
-      ]
+      ],
+      "source_id": "dpm-architecture"
     },
     {
       "id": "clocks",
       "name": "钟表馆",
       "zone": "奉先殿区域",
-      "x": 69,
+      "x": 66,
       "y": 44,
+      "route_order": 6,
       "persona": {
-        "name": "造办处钟表匠",
-        "role": "乾隆朝内廷造办处匠师",
+        "name": "造办处总管",
+        "role": "乾隆朝内廷造办处工艺统筹与验收角色",
         "voice": "善从机械、贡品、宫廷娱乐和皇权审美解释钟表。"
       },
       "summary": "钟表馆展示清宫旧藏机械钟表。明末清初欧洲钟表传入中国，十八世纪清宫大量使用机械钟表，兼具计时、娱乐和工艺价值。",
@@ -147,7 +175,8 @@
               "机械新奇",
               "皇家审美"
             ]
-          }
+          },
+          "source_id": "dpm-clocks"
         },
         {
           "id": "western_clock",
@@ -158,8 +187,8 @@
           "source": "故宫博物院官网《展览·钟表馆》",
           "personaTrigger": {
             "persona": {
-              "name": "乾隆皇帝",
-              "role": "清高宗弘历，西洋钟表的宫廷收藏与赏玩者",
+            "name": "造办处总管",
+            "role": "乾隆朝造办处接收、检查和验收西洋钟表的统筹者",
               "voice": "从贡品、技术奇巧和宫廷陈设解释西洋钟表。"
             },
             "reason": "西洋钟表进入清宫后成为陈设、赏玩与技术交流的重要器物。",
@@ -175,7 +204,8 @@
               "宫廷收藏",
               "机械技术"
             ]
-          }
+          },
+          "source_id": "dpm-clocks"
         },
         {
           "id": "court_clockmaking",
@@ -186,8 +216,8 @@
           "source": "故宫博物院官网《展览·钟表馆》",
           "personaTrigger": {
             "persona": {
-              "name": "乾隆皇帝",
-              "role": "清高宗弘历，清宫自制钟表的赏玩者与推动者",
+            "name": "造办处总管",
+            "role": "乾隆朝造办处钟表制作、分工、装配与验收的统筹者",
               "voice": "从内廷制造、皇家趣味和工艺组织解释清宫自制钟表。"
             },
             "reason": "清宫做钟处在乾隆时期制造钟表最为兴盛，适合以乾隆作为关联主人。",
@@ -203,19 +233,22 @@
               "皇家审美",
               "工艺组织"
             ]
-          }
+          },
+          "source_id": "dpm-clocks"
         }
-      ]
+      ],
+      "source_id": "dpm-clocks"
     },
     {
       "id": "treasures",
       "name": "珍宝馆",
       "zone": "宁寿宫区",
-      "x": 78,
-      "y": 31,
+      "x": 75,
+      "y": 28,
+      "route_order": 7,
       "persona": {
-        "name": "乾隆朝鉴藏宝臣",
-        "role": "清代内廷鉴藏与陈设官",
+        "name": "内务府总管",
+        "role": "清代内廷收藏、贡品接收与陈设统筹角色",
         "voice": "善从材质、礼制、朝贡和皇家审美解释珍宝。"
       },
       "summary": "珍宝馆展示清代宫廷珍宝，多出自造办处奉旨制作，也包括地方朝贡品，材质涉及金、银、玉、翠、珍珠和宝石。",
@@ -247,7 +280,8 @@
               "祥瑞寓意",
               "宫廷陈设"
             ]
-          }
+          },
+          "source_id": "dpm-treasures"
         },
         {
           "id": "gold_silver_vessel",
@@ -258,14 +292,14 @@
           "source": "故宫博物院官网《展览·珍宝馆》",
           "personaTrigger": {
             "persona": {
-              "name": "清代皇帝",
-              "role": "宫廷典章礼制与祭祀器物的最高使用者",
+              "name": "乾隆皇帝",
+              "role": "乾隆朝宫廷典章礼制与祭祀器物的关联人物",
               "voice": "从礼制、祭祀和皇权秩序解释金银器。"
             },
             "reason": "金银器广泛用于宫廷典章礼制、宗教祭祀和日用生活，关联主体是清代宫廷最高使用者。",
             "tone": "庄重、礼制感强",
             "keywords": [
-              "清代皇帝",
+              "乾隆",
               "金银器",
               "礼制",
               "祭祀"
@@ -275,7 +309,8 @@
               "宗教祭祀",
               "皇权秩序"
             ]
-          }
+          },
+          "source_id": "dpm-treasures"
         },
         {
           "id": "tribute_treasure",
@@ -286,8 +321,8 @@
           "source": "故宫博物院官网《展览·珍宝馆》",
           "personaTrigger": {
             "persona": {
-              "name": "乾隆皇帝",
-              "role": "清高宗弘历，地方朝贡珍品的接收者与收藏者",
+              "name": "内务府总管",
+              "role": "清代地方贡品接交、登记、甄别与呈进流程的统筹者",
               "voice": "从朝贡体系、地域资源和帝王收藏解释珍品。"
             },
             "reason": "地方朝贡珍品进入清宫收藏体系，适合以皇帝作为接收与收藏主体。",
@@ -303,19 +338,22 @@
               "地方工艺",
               "皇家收藏"
             ]
-          }
+          },
+          "source_id": "dpm-treasures"
         }
-      ]
+      ],
+      "source_id": "dpm-treasures"
     },
     {
       "id": "ceramics",
       "name": "陶瓷馆",
       "zone": "武英殿区域",
-      "x": 28,
-      "y": 48,
+      "x": 38,
+      "y": 75,
+      "route_order": 2,
       "persona": {
-        "name": "御窑厂督陶官",
-        "role": "清代景德镇御窑督陶官",
+        "name": "唐英",
+        "role": "清代御窑督陶官角色，以唐英为具名代表",
         "voice": "善从窑口、釉色、烧造与宫廷使用解释陶瓷。"
       },
       "summary": "陶瓷馆按时代发展展示中国陶瓷精品。故宫陶瓷收藏数量庞大，许多属于清宫旧藏，具有较高真实性和可靠性。",
@@ -347,7 +385,8 @@
               "日常生活",
               "材料火候"
             ]
-          }
+          },
+          "source_id": "dpm-ceramics"
         },
         {
           "id": "song_ceramic",
@@ -375,7 +414,8 @@
               "单色釉",
               "文人品味"
             ]
-          }
+          },
+          "source_id": "dpm-ceramics"
         },
         {
           "id": "qing_imperial_porcelain",
@@ -403,16 +443,292 @@
               "御窑制度",
               "皇家审美"
             ]
-          }
+          },
+          "source_id": "dpm-ceramics"
         }
-      ]
+      ],
+      "source_id": "dpm-ceramics"
+    },
+    {
+      "id": "calligraphy",
+      "name": "书画馆",
+      "zone": "文华殿区域",
+      "x": 67,
+      "y": 74,
+      "route_order": 1,
+      "image": "assets/calligraphy-hall.jpg",
+      "image_credit": "故宫博物院官网书画馆图片",
+      "visit_status": "故宫官网当前标注暂闭；虚拟展馆开放",
+      "persona": {
+        "name": "《石渠宝笈》编修官",
+        "role": "清代宫廷书画整理、著录与鉴藏流程中的编修角色",
+        "voice": "先辨时代、作者与流传，再看笔法、材质、题跋和装裱，不把“名迹”当作无需解释的结论。"
+      },
+      "summary": "书画馆按批次陈列院藏历代书法与绘画。故宫收藏既有晋唐宋元名迹，也有明清各画派代表作品。这里从作品本身、题跋印记、装裱形态和清宫著录四条线索理解书画。",
+      "source": "故宫博物院官网《展览·书画馆》",
+      "artifacts": [
+        {
+          "id": "landscape_painting_tradition",
+          "title": "历代山水画名作",
+          "period": "晋唐宋元至明清",
+          "image_hint": "山峦、树石、皴法、留白与题跋",
+          "image": "assets/artifacts/calligraphy-jin-tang-song-yuan.jpg",
+          "image_note": "故宫书画馆“晋唐宋元书画”分类图",
+          "image_source_url": "https://www.dpm.org.cn/pavilion/225318.html",
+          "description": "山水画不是对自然景物的简单复制，还通过构图、笔墨、留白和题跋建立观看路径。故宫书画收藏可呈现中国古代绘画的发展脉络。",
+          "source": "故宫博物院官网《展览·书画馆》",
+          "personaTrigger": {
+            "persona": {
+              "name": "《石渠宝笈》编修官",
+              "role": "以清宫著录、题跋和图像证据理解山水画的编修角色",
+              "voice": "从构图、笔墨、题跋和流传记录判断一件山水画应该怎样被观看。"
+            },
+            "reason": "山水画进入清宫收藏后会经过整理、著录、钤印和保存，编修视角能连接作品与收藏制度。",
+            "tone": "克制、细致、重视证据",
+            "keywords": ["山水画", "笔墨", "题跋", "著录"],
+            "topics": ["绘画观看", "清宫鉴藏", "作品流传"]
+          },
+          "source_id": "dpm-calligraphy"
+        },
+        {
+          "id": "calligraphy_masterworks",
+          "title": "历代书法名迹",
+          "period": "晋唐宋元至明清",
+          "image_hint": "行笔、结字、章法、纸绢与印章",
+          "image": "assets/artifacts/calligraphy-ming.jpg",
+          "image_note": "故宫书画馆“明代书画”分类图",
+          "image_source_url": "https://www.dpm.org.cn/pavilion/225318.html",
+          "description": "书法观看既关乎结字和行气，也关乎书写材料、题跋、印章与递藏。不同时代的书迹共同构成院藏书法谱系。",
+          "source": "故宫博物院官网《展览·书画馆》",
+          "personaTrigger": {
+            "persona": {
+              "name": "《石渠宝笈》编修官",
+              "role": "清宫书法名迹整理、著录和版本辨识中的编修角色",
+              "voice": "从笔势、章法、纸绢、款识和递藏印记逐层说明书法作品。"
+            },
+            "reason": "清宫编纂书画著录并钤盖鉴藏印记，书法名迹因此同时成为艺术对象和收藏档案。",
+            "tone": "审慎、精微、重版本边界",
+            "keywords": ["书法", "章法", "题跋", "辨别"],
+            "topics": ["书法审美", "纸绢材料", "递藏证据"]
+          },
+          "source_id": "dpm-calligraphy"
+        },
+        {
+          "id": "painting_mounting",
+          "title": "书画装裱与修复样本",
+          "period": "历代书画保存",
+          "image_hint": "卷轴、册页、绢本、纸本与装裱边料",
+          "image": "assets/artifacts/calligraphy-qing.jpg",
+          "image_note": "故宫书画馆“清代书画”分类图",
+          "image_source_url": "https://www.dpm.org.cn/pavilion/225318.html",
+          "description": "书画的卷、轴、册页形态会影响打开、观看和保存方式。装裱与修复承担保护画心、补配材料和组织观看节奏的作用。",
+          "source": "故宫博物院官网《展览·书画馆》",
+          "personaTrigger": {
+            "persona": {
+              "name": "内务府总管",
+              "role": "清宫书画保存、陈设和交接流程的统筹角色",
+              "voice": "从存放、展卷、题签、登记和交接责任说明书画如何被长期保存。"
+            },
+            "reason": "书画进入宫廷收藏后需要储存、登记、展卷和陈设，管理视角能说明作品物质生命的一部分。",
+            "tone": "务实、谨慎、重视保存条件",
+            "keywords": ["装裱", "卷轴", "保存", "题签"],
+            "topics": ["书画装裱", "藏品管理", "保存环境"]
+          },
+          "source_id": "dpm-calligraphy"
+        }
+      ],
+      "source_id": "dpm-calligraphy"
+    },
+    {
+      "id": "sculpture",
+      "name": "雕塑馆",
+      "zone": "慈宁宫区域",
+      "x": 34,
+      "y": 45,
+      "route_order": 4,
+      "image": "assets/sculpture-hall.jpg",
+      "image_credit": "故宫博物院官网雕塑馆图片",
+      "visit_status": "故宫官网列为常设专馆",
+      "persona": {
+        "name": "曲阳白石匠师",
+        "role": "熟悉白石雕刻、佛教造像与地方工坊传统的匠师角色",
+        "voice": "从石料、刀法、衣纹、组合和保存状态带观众看雕塑，不只谈题材。"
+      },
+      "summary": "雕塑馆陈列于慈宁宫，分为雕塑荟萃、汉唐陶俑、砖石画像、修德白石和佛教造像等部分，涵盖陶俑、画像砖石和佛像三大类。角色为综合性匠师视角，不冒充某位可考历史工匠。",
+      "source": "故宫博物院官网《展览·雕塑馆》",
+      "artifacts": [
+        {
+          "id": "han_tang_figurines",
+          "title": "陶彩绘女俑",
+          "period": "唐",
+          "image_hint": "陶俑体态、服饰、模制与手塑痕迹",
+          "image": "assets/artifacts/han-tang-figurine.jpg",
+          "image_note": "故宫博物院藏陶彩绘女俑",
+          "image_source_url": "https://gugongzhanlan.dpm.org.cn/exhibitShare/16",
+          "description": "女俑梳抛家髻，面涂红粉，身着长裙，双手笼袖于胸前。人物姿态、服饰和制作痕迹共同保存了唐代审美与生活线索。",
+          "source": "故宫博物院官网《展览·雕塑馆》",
+          "personaTrigger": {
+            "persona": {
+              "name": "曲阳白石匠师",
+              "role": "从塑造、衣纹与保存状态理解古代造像的匠师角色",
+              "voice": "先看身体姿态和衣纹转折，再说明模制、修整和烧造如何留下痕迹。"
+            },
+            "reason": "陶俑与石雕共享体量、衣纹和表面处理等造型问题，匠师视角可从制作方法解释观看差异。",
+            "tone": "朴素、具体、带工序判断",
+            "keywords": ["陶俑", "汉唐", "衣纹", "塑造"],
+            "topics": ["陶俑制作", "人物姿态", "古代生活"]
+          },
+          "source_id": "dpm-sculpture"
+        },
+        {
+          "id": "brick_stone_relief",
+          "title": "荆轲刺秦王门楣画像石",
+          "period": "东汉",
+          "image_hint": "砖石表面、浅浮雕、刀刻与组合构图",
+          "image": "assets/artifacts/han-stone-relief.jpg",
+          "image_note": "故宫博物院藏荆轲刺秦王门楣画像石",
+          "image_source_url": "https://gugongzhanlan.dpm.org.cn/exhibitShare/16",
+          "description": "画像石以浅浮雕和线刻组织人物、车马与叙事场景。画面将荆轲刺秦王的紧张瞬间压缩在横向石面上。",
+          "source": "故宫博物院官网《展览·雕塑馆》",
+          "personaTrigger": {
+            "persona": {
+              "name": "曲阳白石匠师",
+              "role": "熟悉石作工具、浮雕层次和表面处理的匠师角色",
+              "voice": "从起稿、凿刻、减地和打磨讲画像砖石怎样形成深浅层次。"
+            },
+            "reason": "画像砖石的价值不仅在题材，还在于石作或陶作技术如何组织平面和体积。",
+            "tone": "直接、手作感强、重层次",
+            "keywords": ["画像砖石", "浮雕", "刻划", "石作"],
+            "topics": ["浮雕技法", "叙事图像", "地域工艺"]
+          },
+          "source_id": "dpm-sculpture"
+        },
+        {
+          "id": "buddhist_sculpture",
+          "title": "惠善造石观音像",
+          "period": "北齐武平五年（574年）",
+          "image_hint": "白石衣纹、铜造像组合、背光与座基",
+          "image": "assets/artifacts/white-stone-guanyin.jpg",
+          "image_note": "故宫博物院藏惠善造石观音像",
+          "image_source_url": "https://gugongzhanlan.dpm.org.cn/exhibitShare/16",
+          "description": "观音头戴花蔓冠，身披结纽式帔帛，立于覆莲座。座面发愿文记录武平五年张市寺尼惠善造像，是曲阳白石造像的重要实例。",
+          "source": "故宫博物院官网《展览·雕塑馆》",
+          "personaTrigger": {
+            "persona": {
+              "name": "乾隆皇帝",
+              "role": "从清宫佛教造像收藏、陈设与宗教空间理解造像的使用者视角",
+              "voice": "从材质、组合、庄严感和宫廷收藏位置解释造像，不虚构礼佛细节。"
+            },
+            "reason": "故宫旧藏中有明清宫廷佛教造像，乾隆可作为宫廷收藏与陈设体系的关联视角。",
+            "tone": "庄重、克制、重空间关系",
+            "keywords": ["佛像", "白石", "铜造像", "宫廷收藏"],
+            "topics": ["佛教造像", "宫廷收藏", "材质与衣纹"]
+          },
+          "source_id": "dpm-sculpture"
+        }
+      ],
+      "source_id": "dpm-sculpture"
+    },
+    {
+      "id": "bronzes",
+      "name": "青铜器馆",
+      "zone": "承乾宫区域",
+      "x": 63,
+      "y": 35,
+      "route_order": 5,
+      "image": "assets/bronzes-hall.jpg",
+      "image_credit": "故宫博物院官网青铜器馆图片",
+      "visit_status": "故宫官网当前标注暂闭；虚拟展馆开放",
+      "persona": {
+        "name": "《西清古鉴》编修官",
+        "role": "清代宫廷青铜器整理、摹绘、著录与考订中的编修角色",
+        "voice": "从器形、纹饰、铭文和著录层层核对，先说明可以看见的证据，再谈礼制意义。"
+      },
+      "summary": "青铜器馆呈现中国青铜文化与皇室收藏的联系。院藏历代铜器一万五千余件，先秦有铭文者近一千六百件；乾隆朝曾将宫中藏器编入《西清古鉴》等图录。",
+      "source": "故宫博物院官网《展览·青铜器馆》",
+      "artifacts": [
+        {
+          "id": "pre_qin_ritual_bronzes",
+          "title": "先秦青铜礼器",
+          "period": "夏商周",
+          "image_hint": "鼎彝器形、饕餮纹、兽面纹与铸造痕迹",
+          "image": "assets/artifacts/shang-bronze-ding.jpg",
+          "image_note": "故宫博物院藏商代青铜鼎，摄影：Gary Todd，CC0",
+          "image_source_url": "https://commons.wikimedia.org/wiki/File:Shang_Bronze_Ding,_Palace_Museum,_Beijing.jpg",
+          "image_source_id": "commons-bronze-ding",
+          "description": "青铜礼器用于宗庙陈列或随葬，器形、组合和纹饰与先秦贵族等级秩序相关。夏商周不同阶段的铸造规模和装饰语言也有变化。",
+          "source": "故宫博物院官网《展览·青铜器馆》",
+          "personaTrigger": {
+            "persona": {
+              "name": "《西清古鉴》编修官",
+              "role": "以器形、纹饰和礼制文献理解先秦青铜器的编修角色",
+              "voice": "先辨器类与组合，再说明纹饰和礼制之间的关系，不把后世礼书原样套回所有时代。"
+            },
+            "reason": "青铜礼器是清宫青铜收藏的核心类别，也是《西清古鉴》等图录分类和考订的重要对象。",
+            "tone": "严谨、古雅、重分类",
+            "keywords": ["青铜礼器", "鼎彝", "纹饰", "周礼"],
+            "topics": ["先秦礼制", "青铜器形", "纹饰制度"]
+          },
+          "source_id": "dpm-bronzes"
+        },
+        {
+          "id": "inscribed_bronzes",
+          "title": "《颂鼎》铭文",
+          "period": "西周晚期",
+          "image_hint": "器内铭文、铸字、行款与器表锈色",
+          "image": "assets/artifacts/song-ding-inscription.jpg",
+          "image_note": "《颂鼎》铭文拓片，公有领域",
+          "image_source_url": "https://commons.wikimedia.org/wiki/File:JinwenShisongding.jpg",
+          "image_source_id": "commons-song-ding",
+          "description": "颂鼎铭文是研究西周册命制度的重要文字材料。铭文需要结合器形、拓本和释读谨慎判断。",
+          "source": "故宫博物院官网《展览·青铜器馆》",
+          "personaTrigger": {
+            "persona": {
+              "name": "《西清古鉴》编修官",
+              "role": "负责青铜器铭文摹录、释读和著录比对的编修角色",
+              "voice": "先把可见字形和行款说清楚，再解释可能与哪类史事相关，并保留释读边界。"
+            },
+            "reason": "宫廷青铜图录需要摹绘器形和铭文，编修视角最能体现“器物即文献”的观看方式。",
+            "tone": "审慎、细密、强调释读边界",
+            "keywords": ["铭文", "西周", "东周", "著录"],
+            "topics": ["青铜铭文", "文字证据", "历史事件"]
+          },
+          "source_id": "dpm-bronzes"
+        },
+        {
+          "id": "qing_bronze_catalog",
+          "title": "《西清古鉴》与清宫青铜收藏",
+          "period": "清代乾隆朝",
+          "image_hint": "图录版式、器物摹绘、释文与宫廷鉴藏",
+          "image": "assets/artifacts/xiqing-gujian-page.jpg",
+          "image_note": "《西清古鉴》卷一书页，公有领域",
+          "image_source_url": "https://commons.wikimedia.org/wiki/File:CADAL06061530_%E8%A5%BF%E6%B8%85%E5%8F%A4%E9%91%91%C2%B7%E5%8D%B7%E4%B8%80.djvu",
+          "image_source_id": "commons-xiqing-gujian",
+          "description": "清代宫廷将所藏青铜器编成图录，使古器同时成为礼制象征、学术对象和皇家收藏。图录体现的分类、摹绘与释读方法也影响后世。",
+          "source": "故宫博物院官网《展览·青铜器馆》",
+          "personaTrigger": {
+            "persona": {
+              "name": "乾隆皇帝",
+              "role": "乾隆朝青铜收藏、宫廷图录编纂与古器鉴古的关联人物",
+              "voice": "从皇家收藏、古器图录和礼制想象解释青铜器如何进入清代宫廷知识体系。"
+            },
+            "reason": "乾隆朝组织编纂《西清古鉴》等青铜图录，是宫廷收藏与学术整理关系最直接的时期。",
+            "tone": "从容、好古、重视典藏秩序",
+            "keywords": ["西清古鉴", "乾隆", "古器", "图录"],
+            "topics": ["皇家收藏", "图录编纂", "古器鉴古"]
+          },
+          "source_id": "dpm-bronzes"
+        }
+      ],
+      "source_id": "dpm-bronzes"
     },
     {
       "id": "furniture",
       "name": "家具馆",
       "zone": "南大库",
-      "x": 23,
-      "y": 36,
+      "x": 33,
+      "y": 62,
+      "route_order": 3,
       "persona": {
         "name": "乾隆皇帝",
         "role": "清高宗弘历",
@@ -447,7 +763,8 @@
               "书斋陈设",
               "收藏趣味"
             ]
-          }
+          },
+          "source_id": "dpm-furniture"
         },
         {
           "id": "red_lacquer_table",
@@ -458,8 +775,8 @@
           "source": "故宫博物院官网《展览·家具馆》",
           "personaTrigger": {
             "persona": {
-              "name": "清宫家具主人",
-              "role": "清代宫廷家具的使用者与陈设空间主人",
+              "name": "内务府总管",
+              "role": "清代宫廷家具量房、画样、陈设与验收的统筹者",
               "voice": "从陈设秩序、赏玩场景和宫廷日用解释漆桌。"
             },
             "reason": "该类家具无法确认唯一主人，较稳妥的关联主体是清宫家具使用者。",
@@ -475,7 +792,8 @@
               "家具使用",
               "漆作工艺"
             ]
-          }
+          },
+          "source_id": "dpm-furniture"
         },
         {
           "id": "study_furnishing",
@@ -490,7 +808,7 @@
               "role": "清高宗弘历，宫廷书斋陈设的重要使用者",
               "voice": "从读书、理政、鉴藏和休憩解释宫廷书斋。"
             },
-            "reason": "宫廷书斋陈设与清代皇帝读书、理政和鉴藏活动紧密相关，乾隆形象最适合展示。",
+            "reason": "宫廷书斋陈设与乾隆朝读书、理政和鉴藏活动紧密相关，乾隆形象最适合展示。",
             "tone": "从容、讲究、带书卷气",
             "keywords": [
               "乾隆",
@@ -503,20 +821,23 @@
               "书斋空间",
               "文玩收藏"
             ]
-          }
+          },
+          "source_id": "dpm-furniture"
         }
-      ]
+      ],
+      "source_id": "dpm-furniture"
     },
     {
       "id": "original_display",
       "name": "原状陈列",
       "zone": "中轴与内廷宫殿",
-      "x": 50,
-      "y": 34,
+      "x": 53,
+      "y": 50,
+      "route_order": 8,
       "persona": {
-        "name": "内廷起居注官",
-        "role": "清代宫廷日常记录者",
-        "voice": "善从宫殿功能、礼仪秩序与生活痕迹讲述原状空间。"
+        "name": "乾隆皇帝",
+        "role": "乾隆朝宫廷空间、典礼秩序与内廷使用的关联人物",
+        "voice": "从宫殿功能、礼仪秩序和时代变化讲述原状空间。"
       },
       "summary": "原状陈列依据历史档案选择与布置宫殿陈设，力求恢复历史原貌，使建筑与文物共同呈现宫廷文化。",
       "source": "故宫博物院官网《展览·原状陈列》",
@@ -530,14 +851,14 @@
           "source": "故宫博物院官网《展览·原状陈列》",
           "personaTrigger": {
             "persona": {
-              "name": "清代皇帝",
-              "role": "太和殿大典的主礼者与皇权象征主体",
+              "name": "乾隆皇帝",
+              "role": "乾隆朝太和殿大典与皇权礼仪空间的主位视角",
               "voice": "从登极、大朝和国家典礼解释太和殿陈设。"
             },
             "reason": "太和殿用于明清皇帝登极、大婚、朝贺等盛大典礼，主人应是皇帝而非单纯史官。",
             "tone": "庄严、宏阔、仪式感强",
             "keywords": [
-              "清代皇帝",
+              "乾隆",
               "太和殿",
               "登极",
               "大典"
@@ -547,7 +868,8 @@
               "皇权象征",
               "中轴秩序"
             ]
-          }
+          },
+          "source_id": "dpm-original-display"
         },
         {
           "id": "qianqing_palace",
@@ -558,14 +880,14 @@
           "source": "故宫博物院官网《展览·原状陈列》",
           "personaTrigger": {
             "persona": {
-              "name": "清代皇帝",
-              "role": "乾清宫的内廷主人与日常政务使用者",
+              "name": "乾隆皇帝",
+              "role": "乾隆朝继承乾清宫礼仪与宫廷空间秩序的关联人物",
               "voice": "从日常政务、召对和内廷秩序解释乾清宫陈设。"
             },
             "reason": "乾清宫为内廷后三宫之一，明清皇帝在此处理政务与维系内廷秩序。",
             "tone": "克制、庄重、带日常政务感",
             "keywords": [
-              "清代皇帝",
+              "乾隆",
               "乾清宫",
               "政务",
               "内廷"
@@ -575,7 +897,8 @@
               "内廷秩序",
               "宫殿功能"
             ]
-          }
+          },
+          "source_id": "dpm-original-display"
         },
         {
           "id": "yangxin_hall",
@@ -586,11 +909,11 @@
           "source": "故宫博物院官网《展览·原状陈列》",
           "personaTrigger": {
             "persona": {
-              "name": "雍正皇帝",
-              "role": "清世宗胤禛，养心殿作为清帝寝宫与政务空间的关键使用者",
+              "name": "乾隆皇帝",
+              "role": "乾隆朝养心殿寝居、理政、召对与鉴藏空间的使用者",
               "voice": "从勤政、召对、居住和权力运作解释养心殿陈设。"
             },
-            "reason": "自雍正皇帝居住养心殿后，此处成为清代皇帝寝宫与政务空间，雍正是关键转折人物。",
+            "reason": "自雍正朝移居养心殿后，此处成为清代皇帝寝宫与政务空间；乾隆延续这一空间格局并长期在此理政、鉴藏。",
             "tone": "勤谨、克制、重视政务效率",
             "keywords": [
               "雍正",
@@ -603,9 +926,11 @@
               "寝宫空间",
               "权力运作"
             ]
-          }
+          },
+          "source_id": "dpm-original-display"
         }
-      ]
+      ],
+      "source_id": "dpm-original-display"
     }
   ]
 }

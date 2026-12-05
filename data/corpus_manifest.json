@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "generated_at": "2026-11-28",
+  "distribution_policy": "local-only",
+  "note": "本地语料仅用于研究辅助；公开部署前必须完成授权核验，不得打包上传。",
+  "files": [
+    {
+      "path": "人物语料/回忆晚清宫廷生活 (全国政协文史和学习委员会编, 全国政协文史和学习委员会编 etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 127039480,
+      "sha256": "56d8f9efb7c22c7ecaa19cc7e4746865558eb53dc61fca7181dc8e70480cc2e3",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/在紫禁城 (赵广超，陈汉威著, 趙廣超主編, 趙廣超) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 27504346,
+      "sha256": "d0f9806d3a255cc170cba12cd3abedb15fa130e734ab569a508078c07bec2347",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/左宗棠传信录：基于清宫档案的真相还原 (刘江华) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 30008505,
+      "sha256": "118849fe4530052acb76f383c15a89e3d762ab7d0a870bcf5bf33a262c8f27b7",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/故宫六百年（带上这本书，畅游紫禁城；献礼故宫600年；一同揭秘定都北京的因由；收录百幅照片；全景展现紫禁城的历史与文化） (祝勇 [未知]) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 50867961,
+      "sha256": "6eac969e84d4228c4f79d36ac8b4ea7c9c0339f632ec4a722427c4f402f2b423",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/故宫物语（译文纪实） (【日】野岛刚张惠君译) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 57477432,
+      "sha256": "6f8ec376073c1f8c509d72edeb8c032bfc6d04d6fdad784476b82a746dc3e961",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/故宫的古物之美 (祝勇) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 35121162,
+      "sha256": "19f33882bda6faf242ad286f588031e42bf39c7e6eb4266bdc6b408994b649ec",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/故宫的古物之美2 (祝勇) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 10072967,
+      "sha256": "4bbe82112c05a17023ce7c19a69e1809a347da3e96ed136aa424edea105b05ec",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/故宫的古物之美3 (祝勇) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 13182134,
+      "sha256": "aaa5a4a68be0e96ba2546a382c39f7e1af4316d7fcf2aa26a1891510756c714c",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/故宫的古画之美（国家宝藏的前世今生，故宫艺术的典藏读本；收录两岸故宫及海内外博物馆近百幅古画高清详图；人民文学倾力打造） (祝勇) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 17481326,
+      "sha256": "179320af6cebd52d36c171b2abf4749a1e424331a58b8375d9c01c8a73da509b",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/故宫藏美（插图典藏本） (朱家溍) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 11981355,
+      "sha256": "f9c52a31b63af06a8966a5851caf0e143b62d262f4b81f443b89722e68658e84",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/晚清宫廷生活见闻 (中国人民政治协商会议全国委员会文史资料研究委员会编) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 13846854,
+      "sha256": "2da03a1d4bfd00a7c2b7d8d4b03eb1242d3b960099ce72cb19f29145603f23cc",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/清代宫史论丛 (清代宫史研究会编 etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 19219695,
+      "sha256": "c398a30c301534475f7432ca1176550c684c9847ccfeb24b65f7ea0f8026f254",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/清宫收藏与鉴赏 故宫博物院《天府永藏》展图论 (本社编, Gu gong bo wu yuan bian etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 68259822,
+      "sha256": "9ea25c6458eab9988476b7992e91f048580d80f31df35e6acf5ce15105b77e61",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/清宫那些事儿 (李寅著, 李寅, 1965- author, 李寅, (1965- )) (z-library.sk, 1lib.sk, z-lib.sk)(1).pdf",
+      "size_bytes": 81501460,
+      "sha256": "2fa0bcbedbec44a5b6332162d9657da63f230554e19e75381306a87f4cae8a60",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/清宫那些事儿 (李寅著, 李寅, 1965- author, 李寅, (1965- )) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 81501460,
+      "sha256": "2fa0bcbedbec44a5b6332162d9657da63f230554e19e75381306a87f4cae8a60",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/紫垣撷珍 故宫博物馆藏明清宫廷生活 (故宫博物院，加拿大皇家安大略博物馆编) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 129806634,
+      "sha256": "aecb710170907401a4868fe49ffe98e9c9c4f1532905c58ef2f7a2f4e93cc078",
+      "license_status": "unknown",
+      "redistributable": false
+    },
+    {
+      "path": "人物语料/紫禁城里很有事：明清宫廷小人物的日常 (王一樵) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "size_bytes": 11214004,
+      "sha256": "912f5aad7e0d4bc99753858106fd80d7a4986e9ca60fa16e250232b8dd00e1a8",
+      "license_status": "unknown",
+      "redistributable": false
+    }
+  ],
+  "exact_duplicate_groups": [
+    [
+      "人物语料/清宫那些事儿 (李寅著, 李寅, 1965- author, 李寅, (1965- )) (z-library.sk, 1lib.sk, z-lib.sk)(1).pdf",
+      "人物语料/清宫那些事儿 (李寅著, 李寅, 1965- author, 李寅, (1965- )) (z-library.sk, 1lib.sk, z-lib.sk).pdf"
+    ]
+  ]
+}
