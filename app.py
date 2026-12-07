@@ -21,8 +21,10 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from dotenv import load_dotenv
 
 from palace_services.ai import AIClient
+from palace_services.config import AISettings
 
 
 logger = logging.getLogger("palace_agent")
@@ -47,14 +49,9 @@ DATA_DIR.mkdir(exist_ok=True)
 
 
 def load_local_env() -> None:
-    env_path = ROOT / ".env.local"
-    if not env_path.exists():
-        return
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        if not line or line.strip().startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip())
+    # Server environment takes precedence over ignored local development files.
+    load_dotenv(ROOT / ".env.local", override=False)
+    load_dotenv(ROOT / ".env.deepseek.local", override=False)
 
 
 load_local_env()
@@ -148,17 +145,14 @@ def stackchan_mcp_enabled() -> bool:
     return flag in {"1", "true", "yes", "on"} and bool(endpoint)
 
 
-API_KEY = (
-    os.getenv("CULTURE_AGENT_DASHSCOPE_API_KEY")
-    or os.getenv("DASHSCOPE_API_KEY")
-    or os.getenv("ALIYUN_API_KEY")
-)
+AI_SETTINGS = AISettings.from_env()
+API_KEY = AI_SETTINGS.api_key
 ai_service = AIClient(
     API_KEY,
-    model=os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
-    base_url=os.getenv("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
-    timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "35")),
-    max_retries=int(os.getenv("LLM_MAX_RETRIES", "1")),
+    provider=AI_SETTINGS.provider, model=AI_SETTINGS.model, base_url=AI_SETTINGS.base_url,
+    timeout_seconds=AI_SETTINGS.timeout_seconds, max_retries=AI_SETTINGS.max_retries,
+    thinking=AI_SETTINGS.thinking, reasoning_effort=AI_SETTINGS.reasoning_effort,
+    max_output_tokens=AI_SETTINGS.max_output_tokens,
 )
 
 
@@ -172,9 +166,8 @@ def ai_health_snapshot() -> dict[str, Any]:
 
 def initial_ai_status() -> dict[str, Any]:
     return {
-        "status": "ready" if API_KEY else "disabled",
-        "provider": "dashscope",
-        "model": os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
+        **ai_service.public_config(),
+        "status": "ready" if ai_service.api_key else "disabled",
     }
 
 
@@ -1972,11 +1965,7 @@ async def public_config():
     return {
         "default_session_id": default_session_id(),
         "stackchan_session_id": stackchan_session_id(),
-        "ai": {
-            "provider": "dashscope",
-            "model": os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
-            "configured": bool(API_KEY),
-        },
+        "ai": ai_service.public_config(),
     }
 
 
@@ -2222,7 +2211,9 @@ async def room_interjection(payload: WorldChatStreamRequest, speaker_id: str, te
     request = [{"role": "system", "content": system},
                {"role": "user", "content": json.dumps(context, ensure_ascii=False)}]
     try:
-        completion = await asyncio.wait_for(ai_service.complete(request, temperature=0.8), timeout=3.5)
+        completion = await asyncio.wait_for(
+            ai_service.complete(request, temperature=0.8, thinking=False, max_tokens=128), timeout=3.5,
+        )
         line = clean_world_dialogue(str(completion.choices[0].message.content or ""), speaker_id)
         if not line:
             return None

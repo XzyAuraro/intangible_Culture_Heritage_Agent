@@ -9,6 +9,7 @@ from openai import (
     APIConnectionError,
     APITimeoutError,
     AsyncOpenAI,
+    AuthenticationError,
     PermissionDeniedError,
     RateLimitError,
 )
@@ -30,9 +31,17 @@ class AIClient:
         base_url: str,
         timeout_seconds: float,
         max_retries: int,
+        provider: str = "dashscope",
+        thinking: bool = True,
+        reasoning_effort: str = "high",
+        max_output_tokens: int = 4096,
     ):
         self.api_key = api_key or ""
         self.model = model
+        self.provider = provider
+        self.thinking = provider == "deepseek" and thinking
+        self.reasoning_effort = reasoning_effort
+        self.max_output_tokens = max_output_tokens
         self.client = AsyncOpenAI(
             api_key=self.api_key or "missing-key",
             base_url=base_url,
@@ -60,10 +69,16 @@ class AIClient:
                 "message": "AI 服务额度已用完，当前使用本地资料讲解；请在模型平台补充额度或开通按量付费。",
                 "retryable": False,
             }
-        if "credit_balance_exhausted" in combined or "no credits remaining" in combined.lower():
+        if status_code == 402 or "credit_balance_exhausted" in combined or "no credits remaining" in combined.lower():
             return {
                 "code": "quota_exhausted",
                 "message": "AI 服务账户余额不足，当前使用本地资料讲解。",
+                "retryable": False,
+            }
+        if isinstance(exc, AuthenticationError) or status_code == 401:
+            return {
+                "code": "authentication_failed",
+                "message": "AI 服务密钥无效，请检查当前模型提供商对应的 API Key。",
                 "retryable": False,
             }
         if isinstance(exc, RateLimitError) or status_code == 429:
@@ -101,7 +116,7 @@ class AIClient:
         if isinstance(exc, AICircuitOpenError):
             return info
         cooldown = max(1.0, float(os.getenv("AI_CIRCUIT_BREAKER_SECONDS", "120")))
-        if info["code"] in {"quota_exhausted", "permission_denied"}:
+        if info["code"] in {"quota_exhausted", "permission_denied", "authentication_failed"}:
             cooldown = max(cooldown, 300.0)
         with self._lock:
             self._last_error = {
@@ -131,21 +146,48 @@ class AIClient:
     def reset(self) -> None:
         self.record_success()
 
+    def public_config(self) -> dict[str, Any]:
+        return {
+            "configured": bool(self.api_key),
+            "provider": self.provider,
+            "model": self.model,
+            "thinking": self.thinking if self.provider == "deepseek" else None,
+            "reasoning_effort": self.reasoning_effort if self.thinking else None,
+            "interjection_thinking": False if self.provider == "deepseek" else None,
+        }
+
     def health(self) -> dict[str, Any]:
         now = time.monotonic()
         with self._lock:
             remaining = max(0, int(self._circuit_until - now))
             last_error = dict(self._last_error)
         return {
-            "configured": bool(self.api_key),
-            "provider": "dashscope",
-            "model": self.model,
+            **self.public_config(),
             "circuit_open": remaining > 0,
             "cooldown_remaining_seconds": remaining,
             "last_error": last_error or None,
         }
 
-    async def complete(self, messages: list[dict[str, str]], temperature: float):
+    def request_options(
+        self, temperature: float, *, thinking: bool | None = None, max_tokens: int | None = None,
+    ) -> dict[str, Any]:
+        if self.provider != "deepseek":
+            return {"temperature": temperature}
+        enabled = self.thinking if thinking is None else thinking
+        options: dict[str, Any] = {
+            "max_tokens": min(max_tokens, self.max_output_tokens) if max_tokens else self.max_output_tokens,
+            "extra_body": {"thinking": {"type": "enabled" if enabled else "disabled"}},
+        }
+        if enabled:
+            options["reasoning_effort"] = self.reasoning_effort
+        else:
+            options["temperature"] = temperature
+        return options
+
+    async def complete(
+        self, messages: list[dict[str, str]], temperature: float,
+        *, thinking: bool | None = None, max_tokens: int | None = None,
+    ):
         if not self.api_key:
             raise AICircuitOpenError("AI provider is not configured")
         now = time.monotonic()
@@ -157,7 +199,7 @@ class AIClient:
             completion = await self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                temperature=temperature,
+                **self.request_options(temperature, thinking=thinking, max_tokens=max_tokens),
             )
         except Exception as exc:
             self.record_failure(exc)
@@ -181,11 +223,14 @@ class AIClient:
             completion = await self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                temperature=temperature,
                 stream=True,
+                **self.request_options(temperature),
             )
-            async for chunk in completion:
-                yield chunk
+            try:
+                async for chunk in completion:
+                    yield chunk
+            finally:
+                await completion.close()
         except Exception as exc:
             self.record_failure(exc)
             raise

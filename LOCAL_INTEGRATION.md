@@ -2,6 +2,10 @@
 
 更新时间：2026 年 12 月 7 日。
 
+后续模型变更：用户已决定接入官方 DeepSeek `deepseek-flash`。代码支持从已忽略的 `.env.deepseek.local` 读取本地配置，九馆主讲使用 high 思考、短插话关闭思考；保留显式选择 DashScope 的回退路径。云端还需在 Render 配置对应官方 Key，并以 `/api/config` 和真实问答核实，不能把本地接通当作线上已切换。下文 Qwen 测试结果保留为前一阶段记录。
+
+DeepSeek 接入验证：86 项 Python 测试、Ruff 和数据契约检查通过。已从本地实际 `/api/world/chat/stream` 顺序抽测九馆，每馆一次，均为 `source=llm`、`provider=deepseek`、`thinking=true`；这组短回答完整接口耗时约 1.7 至 3.8 秒，不含 TTS，也不是稳定延迟保证。另通过真实浏览器验证乾隆委派唐英、唐英音频实际播放，以及乾隆自己回答审美问题；不因此宣称所有回答史实已审校。新增回归覆盖提供商与密钥隔离、主讲 high 思考、短插话关闭思考、九馆共享配置、思考内容不外露和流关闭。
+
 最新视觉决定：按用户要求仅撤回回廊拼接侧景，九馆恢复原有地面取色的纯色留边；主图继续完整等比显示。保留此前修好的选品上下文、专题人物接话、语音、参观记忆及本地缓存处理，不整体回退代码版本。下文关于回廊底景的描述是前一阶段记录，已被本条决定取代。老师提出的定位、个性化、多视角与主动互动方向本次只作建议，不实施新功能。
 
 ## 当前产品结构：地图与展馆会客厅
@@ -22,7 +26,7 @@
 
 12 月 7 日复查发现 `8020` 服务已停止，浏览器仍可展示离线资源中的旧界面。此前九馆截图使用 `serviceWorkers: block`，未覆盖真实旧缓存迁移。现在回环地址（`127.0.0.1`、`localhost`、IPv6 回环）不再注册本项目离线 Worker，自动注销同源同路径的旧 `sw.js`，仅删除 `palace-` 前缀的页面资源缓存；保留 localStorage 中的会话、参观顺序、赠礼与后端 SQLite 数据。若当前页面仍由旧 Worker 控制，只进行一次受保护的刷新。远程部署继续保留原有 PWA 行为。
 
-本地页面、`sw.js` 及 `/web/` 资源响应使用 `Cache-Control: no-store`。新增 `tests/local_preview_cache.cjs` 使用真实控制页面的 Service Worker，先植入回廊拼接旧样式，再验证清理迁移、会话与参观记录保留、无关缓存保留以及九馆纯色留边实际显示，已加入默认浏览器回归。当前后端与数据测试共 70 项通过。
+本地页面、`sw.js` 及 `/web/` 资源响应使用 `Cache-Control: no-store`。新增 `tests/local_preview_cache.cjs` 使用真实控制页面的 Service Worker，先植入回廊拼接旧样式，再验证清理迁移、会话与参观记录保留、无关缓存保留以及九馆纯色留边实际显示，已加入默认浏览器回归。整合基线的后端与数据测试为 70 项；DeepSeek 适配后共 86 项通过。
 
 `./start-local.ps1 -Background` 可用隐藏后台进程启动本地预览，启动后检查健康接口；日志在 `output/local-8020.log` 和 `output/local-8020.err`。该方式避免预览依赖当前命令会话，仍明确关闭 StackChan MCP 桥接，不操作实体设备。
 
@@ -134,7 +138,7 @@ cd D:\culture_agent\palace_living_world_integrated
 
 项目使用独立 `.venv`。已沿用原项目本地 `.env.local` 中的项目专用密钥，不修改原密钥文件，也不把密钥写入源码或纳入 Git。
 
-当前代码默认模型为 DashScope `qwen-plus`，可通过 `DASHSCOPE_MODEL` 与 `DASHSCOPE_BASE_URL` 配置；交接书提到的其他模型名称不等于当前代码已经切换了提供商。
+模型选择由 `LLM_PROVIDER` 控制；未显式设置时，有 `DEEPSEEK_API_KEY` 就使用官方 `deepseek-flash`，否则兼容既有 DashScope 配置。DeepSeek 配置使用 `DEEPSEEK_*`，不会误用旧百炼密钥。服务器环境优先于本地文件；公开状态接口已反映真实客户端配置。完整变量及回退方式见 [DEPLOY.md](DEPLOY.md)。
 
 ## 验证与继续调整
 

@@ -5,30 +5,46 @@ GitHub Pages can host only the static page, so the recommended public demo path 
 
 1. Push this repository to GitHub.
 2. Create a Render Web Service from this GitHub repository.
-3. Render will read `render.yaml`, install dependencies, and run:
+3. A Render Blueprint can use `render.yaml` for defaults. For an existing Git-linked
+   Web Service, configure its environment explicitly in the dashboard. The start command is:
 
 ```bash
 uvicorn app:app --host 0.0.0.0 --port $PORT
 ```
 
-4. Add this secret in Render:
+4. For the official DeepSeek API, add these variables in Render's Environment settings:
 
 ```bash
-CULTURE_AGENT_DASHSCOPE_API_KEY=your_key_here
+LLM_PROVIDER=deepseek
+DEEPSEEK_API_KEY=your_official_deepseek_key_here
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-flash
+DEEPSEEK_THINKING=enabled
+DEEPSEEK_REASONING_EFFORT=high
+LLM_MAX_OUTPUT_TOKENS=4096
 ```
 
-`render.yaml` already sets the public defaults and `healthCheckPath: /api/health`. Important optional variables:
+Use the official API Key, not a university gateway key or the old DashScope key.
+The output budget includes thinking tokens. Primary answers use high thinking;
+optional short interjections explicitly disable thinking and have a 128-token limit.
+Only final answer content is sent to the visitor; reasoning content is not displayed or spoken.
+
+Never commit keys or embed them in frontend JavaScript. Local development loads
+`.env.local` and the ignored `.env.deepseek.local`; existing process environment
+variables take precedence. The previously prepared DeepSeek local file now works
+without copying its key into another file. With no explicit `LLM_PROVIDER`, an
+available DeepSeek key selects DeepSeek; otherwise legacy DashScope configuration
+is retained. Explicit DeepSeek selection never reuses the DashScope key.
+
+`render.yaml` sets the public defaults and `healthCheckPath: /api/health`. Other variables:
 
 ```bash
-DASHSCOPE_API_KEY=your_general_dashscope_key_if_you_do_not_use_the_project_specific_key
-DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-DASHSCOPE_MODEL=qwen-plus
 EDGE_TTS_VOICE=zh-CN-YunxiNeural
 ALLOWED_ORIGINS=https://your-service-name.onrender.com
 DEFAULT_SESSION_ID=public-demo
 STACKCHAN_SESSION_ID=public-demo
 TRUST_PROXY_HEADERS=true
-LLM_TIMEOUT_SECONDS=35
+LLM_TIMEOUT_SECONDS=60
 LLM_MAX_RETRIES=1
 AI_CIRCUIT_BREAKER_SECONDS=120
 TTS_TIMEOUT_SECONDS=25
@@ -42,9 +58,24 @@ DEVICE_API_TOKEN=optional_hardware_shared_token
 
 After deployment, open the Render service URL. The same public URL serves the frontend and the API.
 
+Check `/api/config` and `/api/health`: the configured provider should be `deepseek`,
+model `deepseek-flash`, `thinking: true`, `reasoning_effort: high`, and
+`interjection_thinking: false`. These endpoints never return the API Key. Then test
+an actual `/api/world/chat/stream` answer and verify `source: llm`; configuration
+alone does not prove that authentication, balance and generation succeeded.
+Nine galleries share this backend configuration; they do not need separate model settings.
+
+To roll back without changing keys, set `LLM_PROVIDER=dashscope` and retain the
+existing `CULTURE_AGENT_DASHSCOPE_API_KEY` (or `DASHSCOPE_API_KEY` / `ALIYUN_API_KEY`),
+`DASHSCOPE_MODEL=qwen-plus`, and the original DashScope base URL. New DeepSeek
+parameters are not sent to DashScope. Restart or redeploy after environment changes.
+Do not delete the previous provider's secret until the migration is verified.
+
 The frontend and API are same-origin in production. Keep `ALLOWED_ORIGINS` explicit when a separate web origin or device client must call the API; do not use `*`.
 
-Render's free Web Service has ephemeral local storage. SQLite state and generated audio survive normal process restarts while the instance disk persists, but can disappear after service migration or recreation. For durable multi-instance state, use a managed database and shared rate-limit store.
+Render's free Web Service has ephemeral local storage. Do not rely on local SQLite
+or generated audio surviving a restart or redeploy. For durable multi-instance
+state, use a managed database and shared rate-limit store.
 
 Local development:
 
