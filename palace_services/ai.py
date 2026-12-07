@@ -26,12 +26,14 @@ class AIClient:
         self,
         api_key: str | None,
         *,
+        provider: str = "openai-compatible",
         model: str,
         base_url: str,
         timeout_seconds: float,
         max_retries: int,
     ):
         self.api_key = api_key or ""
+        self.provider = provider
         self.model = model
         self.client = AsyncOpenAI(
             api_key=self.api_key or "missing-key",
@@ -41,6 +43,7 @@ class AIClient:
         )
         self._lock = threading.Lock()
         self._circuit_until = 0.0
+        self._failure_count = 0
         self._last_error: dict[str, Any] = {}
 
     def classify_error(self, exc: Exception) -> dict[str, Any]:
@@ -101,15 +104,23 @@ class AIClient:
         if isinstance(exc, AICircuitOpenError):
             return info
         cooldown = max(1.0, float(os.getenv("AI_CIRCUIT_BREAKER_SECONDS", "120")))
-        if info["code"] in {"quota_exhausted", "permission_denied"}:
+        fatal = info["code"] in {"quota_exhausted", "permission_denied"}
+        if fatal:
             cooldown = max(cooldown, 300.0)
+        threshold = 1 if fatal else max(
+            2,
+            int(os.getenv("AI_CIRCUIT_FAILURE_THRESHOLD", "2")),
+        )
         with self._lock:
+            self._failure_count += 1
             self._last_error = {
                 **info,
                 "at": int(time.time() * 1000),
                 "exception": type(exc).__name__,
             }
-            self._circuit_until = time.monotonic() + cooldown
+            circuit_open = self._failure_count >= threshold
+            self._circuit_until = time.monotonic() + cooldown if circuit_open else 0.0
+            failure_count = self._failure_count
         logger.warning(
             json.dumps(
                 {
@@ -117,6 +128,8 @@ class AIClient:
                     "code": info["code"],
                     "exception": type(exc).__name__,
                     "cooldown_seconds": cooldown,
+                    "consecutive_failures": failure_count,
+                    "circuit_open": circuit_open,
                 },
                 ensure_ascii=False,
             )
@@ -126,6 +139,7 @@ class AIClient:
     def record_success(self) -> None:
         with self._lock:
             self._circuit_until = 0.0
+            self._failure_count = 0
             self._last_error = {}
 
     def reset(self) -> None:
@@ -138,10 +152,11 @@ class AIClient:
             last_error = dict(self._last_error)
         return {
             "configured": bool(self.api_key),
-            "provider": "dashscope",
+            "provider": self.provider,
             "model": self.model,
             "circuit_open": remaining > 0,
             "cooldown_remaining_seconds": remaining,
+            "consecutive_failures": self._failure_count,
             "last_error": last_error or None,
         }
 

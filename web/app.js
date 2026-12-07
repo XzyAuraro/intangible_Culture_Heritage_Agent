@@ -106,6 +106,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
       publishWebState(artifact ? "detail" : "gallery");
     },
     world: () => worldState,
+    refreshWorld: () => loadWorldState(),
     gallery: (id) => galleries.find((gallery) => gallery.id === id),
     recordArrival: (id, previous) => updateWorldState({ gallery_id: id, artifact_id: null }, {
       type: `room_arrival:${id}`, text: previous ? `从${previous}转入${id}` : `进入${id}`, character_id: "stackchan",

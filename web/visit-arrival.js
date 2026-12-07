@@ -31,11 +31,14 @@ window.PalaceArrivals = class PalaceArrivals {
     const previousGallery = this.gallery(previous.gallery_id);
     const visits = Math.max(this.trail.filter((item) => item.gallery_id === gallery.id).length,
       events.filter((item) => item.gallery_id === gallery.id).length);
+    const questions = (world?.question_log || []).filter((item) => item?.text);
+    const galleryQuestions = questions.filter((item) => item.gallery_id === gallery.id);
     this.context = { galleryId: gallery.id, first: known.size === 0, revisit: known.has(gallery.id), visits,
       previous: previousGallery?.id !== gallery.id ? previousGallery : null,
       consecutive: previousGallery?.id === gallery.id,
-      questionCount: (world?.question_log || []).length,
-      lastQuestion: world?.question_log?.at(-1)?.text || '' };
+      questionCount: questions.length,
+      lastQuestion: questions.at(-1)?.text || '',
+      galleryQuestion: galleryQuestions.at(-1)?.text || '' };
     this.trail.push({ gallery_id: gallery.id, at: Date.now() }); this.trail = this.trail.slice(-100); this.save();
     this.replays[gallery.id] = 0;
     return this.context;
@@ -55,7 +58,10 @@ window.PalaceArrivals = class PalaceArrivals {
       stack = `我再接一下话。${gallery.name}可以从${topic}看起。`;
       emperor = index % 2 ? `这馆先看${topic}。${guide}在，想到什么便问。` : `这里不急着讲长篇。${guide}，先陪来客看一处细节。`;
     } else if (context.revisit) {
-      stack = `回到${gallery.name}了。${arrival.stack || '可以接着看刚才留下的细节。'}`;
+      const recall = String(context.galleryQuestion || '').trim().slice(0, 32);
+      stack = recall
+        ? `回到${gallery.name}了。上次你问“${recall}”，这回可以接着聊。`
+        : `回到${gallery.name}了。${arrival.stack || '可以接着看刚才留下的细节。'}`;
       emperor = giftReceived ? `这馆的凭笺你已收好，回来再看，可有新发现？${guide}，陪来客接着看。`
         : choose(arrival.revisit, `又回到${gallery.name}了？先前没问尽的，这次接着问。`);
     } else if (context.previous) {

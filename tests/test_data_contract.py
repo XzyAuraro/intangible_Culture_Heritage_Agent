@@ -72,6 +72,32 @@ def test_canonical_institution_personas_and_artifact_bindings():
         assert (ROOT / "assets" / "characters" / f"qianlong-{view}.webp").is_file()
         assert (ROOT / "assets" / "characters" / f"visitor-{view}.webp").is_file()
 
+    fact_cards = json.loads(
+        (ROOT / "data" / "palace_fact_cards.json").read_text(encoding="utf-8")
+    )
+    assert fact_cards["version"] == 2
+    assert set(fact_cards["gallery_ids"]) == set(galleries)
+    assert len(fact_cards["artifacts"]) == 27
+    assert set(fact_cards["artifacts"]) == {
+        artifact["id"]
+        for gallery in galleries.values()
+        for artifact in gallery["artifacts"]
+    }
+    for card in fact_cards["artifacts"].values():
+        assert card["scope_type"] in {
+            "category",
+            "object_model",
+            "document_set",
+            "named_object",
+            "space",
+        }
+        assert card["evidence_level"] == "gallery-level"
+        assert card["claims"]
+        assert all(claim["source_ids"] for claim in card["claims"])
+        assert all(claim["status"] == "source-scoped" for claim in card["claims"])
+        assert card["unsupported_patterns"]
+        assert card["safe_fallback"]
+
     stories = json.loads(
         (ROOT / "data" / "world_story_templates.json").read_text(encoding="utf-8")
     )

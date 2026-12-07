@@ -26,6 +26,15 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     };
     this.$('roomCardBtn').onclick = () => { this.menuClose(); this.gift(); };
     this.$('roomGiftBtn').onclick = () => this.gift();
+    this.$('roomSimpleBtn').onclick = () => this.ask(
+      '我没听懂，请用更简单、更通俗的话解释当前选中的文物，不要增加资料中没有的细节。',
+      { target: 'stackchan', ensemble: false },
+    );
+    this.$('roomSoloBtn').onclick = () => this.ask(
+      `我只听${this.hooks.character(this.hooks.localActor(this.gallery.id)).name}回答。请继续解释当前文物，不要让乾隆插话。`,
+      { target: this.hooks.localActor(this.gallery.id), ensemble: false },
+    );
+    this.$('roomUnresolvedBtn').onclick = () => this.resumeUnresolved();
     this.setupMicrophone();
   }
 
@@ -43,6 +52,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('roomFontSlot').append(this.$('fontSizeControl'));
     this.$('roomQuestion').value = '';
     this.$('roomVoiceStatus').textContent = '';
+    this.$('roomSceneActions').replaceChildren();
     this.$('roomInspector').hidden = true;
     this.$('roomTarget').replaceChildren(...[
       ['', '按问题安排'], ['qianlong', '乾隆'], [this.hooks.localActor(gallery.id), this.hooks.character(this.hooks.localActor(gallery.id)).name], ['stackchan', 'StackChan'],
@@ -70,6 +80,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   leave() {
     this.cancel(); this.stage.stop(); this.active = false; this.chapter = false;
     this.$('roomInspector').hidden = true;
+    this.$('roomSceneActions').replaceChildren();
     this.$('storyOverlay').classList.remove('visit-room');
     document.body.classList.remove('room-open');
     this.hooks.leave();
@@ -221,6 +232,42 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
 
   closeInspector() { this.$('roomInspector').hidden = true; this.$('roomInfoBtn').focus(); }
 
+  resumeUnresolved() {
+    const threads = (this.hooks.world()?.unresolved_threads || []).filter(
+      (item) => item.status === 'open' && (!this.artifact || item.artifact_id === this.artifact.id),
+    );
+    const thread = threads.at(-1);
+    const question = thread?.text
+      ? `继续上次没解决的问题。上次我说：${thread.text}`
+      : '继续上次没解决的问题，如果当前没有未解决问题，就指出当前文物最值得继续观察的一处。';
+    return this.ask(question, {
+      target: this.hooks.localActor(this.gallery.id),
+      ensemble: false,
+    });
+  }
+
+  renderSceneActions(actions = []) {
+    const mount = this.$('roomSceneActions');
+    mount.replaceChildren(...actions.map((item) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'story-tool';
+      button.textContent = item.label;
+      button.onclick = () => {
+        const target = item.target || this.$('roomTarget').value || this.hooks.localActor(this.gallery.id);
+        this.$('roomTarget').value = target;
+        const questions = {
+          clarify: '我没听懂，请换一种更简单的方式解释当前文物，不要增加资料中没有的细节。',
+          answer: '请继续说明当前文物，只保留一个最值得追问的重点。',
+          invite_observe: '请只指出当前资料中能够观察的一处细节，不要补充未提供的结论。',
+          invite_compare: '请从你自己的身份立场出发，比较当前文物和同馆另一类器物的观看重点。',
+        };
+        this.ask(questions[item.action] || item.label, { target, ensemble: false });
+      };
+      return button;
+    }));
+  }
+
   history() {
     return this.hooks.history().slice(this.historyStart || 0).slice(-12).map((line) => ({ role: line.character_id === 'visitor' ? 'user' : 'assistant',
       speaker_id: line.character_id, text: line.text.slice(0, 1200) }));
@@ -242,32 +289,66 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     }
     let result = { text: '', speaker_id: target || this.hooks.localActor(this.gallery.id) };
     let done = false;
-    await this.hooks.consume(response, (event, data) => {
+    let resolveDone;
+    let rejectDone;
+    const completed = new Promise((resolve, reject) => {
+      resolveDone = resolve;
+      rejectDone = reject;
+    });
+    this.hooks.consume(response, (event, data) => {
       if (signal.aborted) return;
       if (event === 'meta') result = { ...result, ...data };
       if (event === 'token') { result.text = data.replace ? data.text || '' : result.text + (data.text || ''); onToken?.(result); }
-      if (event === 'done') { result = { ...result, ...data }; done = true; }
+      if (event === 'actor_line' && data.turn) options.onActorLine?.(data.turn);
+      if (event === 'done') {
+        result = { ...result, ...data };
+        done = true;
+        resolveDone({ ...result });
+      }
+    }).then(() => {
+      if (!done) rejectDone(new Error('回答中断了，问题已保留，请重试。'));
+    }).catch((error) => {
+      if (!done) rejectDone(error);
     });
-    if (!done || !result.text.trim()) throw new Error('回答中断了，问题已保留，请重试。');
+    result = await completed;
+    if (!result.text.trim()) throw new Error('回答中断了，问题已保留，请重试。');
     return result;
   }
 
-  async ask(question = this.$('roomQuestion').value.trim()) {
+  async ask(question = this.$('roomQuestion').value.trim(), options = {}) {
     if (!question || !this.active) return;
     this.$('storyOverlay').dataset.roomSource = 'web';
     if (this.busy) this.cancel();
     this.cancel(); this.stage.stop(); this.chapter = false; this.mode('talk');
     const token = this.serial;
     this.controller = new AbortController(); this.busy = true;
-    const target = this.$('roomTarget').value;
+    const target = options.target || this.$('roomTarget').value;
+    if (options.target) this.$('roomTarget').value = options.target;
     this.hooks.record('visitor', question); this.$('roomQuestion').value = '';
+    this.$('roomSceneActions').replaceChildren();
     this.$('storyChoices').replaceChildren(); this.$('roomSendBtn').textContent = '接话中…';
     this.stage.status('正在核对资料');
     this.stage.render({ character_id: target || this.hooks.localActor(this.gallery.id), to: 'visitor', text: '……' });
     try {
+      const pendingActorLines = [];
+      let stageReady = false;
+      const appendActorLine = (turn) => {
+        if (token !== this.serial || !this.active) return;
+        const line = {
+          character_id: turn.speaker_id,
+          to: turn.to || 'visitor',
+          text: turn.text,
+          action: turn.action,
+        };
+        if (stageReady) this.stage.append(line);
+        else pendingActorLines.push(line);
+      };
       const result = await this.response(question, target, this.controller.signal, (partial) => {
         if (token !== this.serial || partial.delegation) return;
         this.stage.render({ character_id: partial.speaker_id, to: 'visitor', text: partial.text });
+      }, {
+        ensemble: options.ensemble ?? true,
+        onActorLine: appendActorLine,
       });
       if (token !== this.serial || !this.active) return;
       this.contexts = result.contexts || [];
@@ -278,8 +359,27 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
         { character_id: result.speaker_id, to: result.delegation ? 'qianlong' : 'visitor', text: result.text },
       ];
       this.stage.start(lines);
-      if (result.source === 'fallback') this.$('roomVoiceStatus').textContent = result.ai_status?.message || '模型暂不可用，本次使用馆藏资料回答。';
-      else this.$('roomVoiceStatus').textContent = '';
+      stageReady = true;
+      pendingActorLines.splice(0).forEach((line) => this.stage.append(line));
+      this.renderSceneActions(result.scene_actions || []);
+      this.hooks.refreshWorld?.().catch(() => {});
+      const verification = {
+        verified: '事实核验：已与单件事实卡核对',
+        source_scoped: '事实核验：馆级来源约束通过',
+        corrected: '事实核验：已纠正一处超出馆藏资料的表述',
+        unscoped: '事实核验：本题暂无单件事实卡，只按馆藏说明回答',
+      }[result.verification];
+      const resolved = result.resolved_thread_count
+        ? ` · 已解决 ${result.resolved_thread_count} 个未解决问题`
+        : '';
+      const voiceStatus = this.$('roomVoiceStatus');
+      if (result.source === 'fallback') {
+        voiceStatus.dataset.tone = 'warning';
+        voiceStatus.textContent = result.ai_status?.message || '模型暂不可用，本次使用馆藏资料回答。';
+      } else {
+        voiceStatus.dataset.tone = result.verification || 'verified';
+        voiceStatus.textContent = `${verification || ''}${resolved}`.trim();
+      }
     } catch (error) {
       if (token !== this.serial || this.controller.signal.aborted) return;
       this.stage.status(error.message); this.$('roomQuestion').value = question;

@@ -11,18 +11,19 @@ GitHub Pages can host only the static page, so the recommended public demo path 
 uvicorn app:app --host 0.0.0.0 --port $PORT
 ```
 
-4. Add this secret in Render:
+4. Add the model API key in Render. Existing deployments can keep using the legacy variable name:
 
 ```bash
 CULTURE_AGENT_DASHSCOPE_API_KEY=your_key_here
 ```
 
-`render.yaml` already sets the public defaults and `healthCheckPath: /api/health`. Important optional variables:
+New deployments can use `CULTURE_AGENT_LLM_API_KEY` instead. `render.yaml` already sets MiniMax M4 as the public default and `healthCheckPath: /api/health`. Important optional variables:
 
 ```bash
-DASHSCOPE_API_KEY=your_general_dashscope_key_if_you_do_not_use_the_project_specific_key
-DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-DASHSCOPE_MODEL=qwen-plus
+LLM_API_KEY=your_general_openai_compatible_key
+LLM_PROVIDER=minimax
+LLM_BASE_URL=https://tokenhub.tencentmaas.com/v1
+LLM_MODEL=minimax-m4
 EDGE_TTS_VOICE=zh-CN-YunxiNeural
 ALLOWED_ORIGINS=https://your-service-name.onrender.com
 DEFAULT_SESSION_ID=public-demo
@@ -41,6 +42,8 @@ DEVICE_API_TOKEN=optional_hardware_shared_token
 ```
 
 After deployment, open the Render service URL. The same public URL serves the frontend and the API.
+
+Check `GET /api/config` after deployment. The expected model is `minimax-m4`. Legacy `DASHSCOPE_*` variables are still read as a fallback, but `LLM_*` values take precedence.
 
 The frontend and API are same-origin in production. Keep `ALLOWED_ORIGINS` explicit when a separate web origin or device client must call the API; do not use `*`.
 

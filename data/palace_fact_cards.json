@@ -1,0 +1,802 @@
+{
+  "version": 2,
+  "updated_at": "2026-12-07",
+  "gallery_ids": [
+    "architecture",
+    "clocks",
+    "treasures",
+    "ceramics",
+    "calligraphy",
+    "sculpture",
+    "bronzes",
+    "furniture",
+    "original_display"
+  ],
+  "scope_note": "九馆事实卡是只读馆藏资料约束层。当前来源为馆级资料时只能约束已知事实和常见越界说法，不等于单件文物鉴定，也不代表零幻觉。人物台词与人物记忆不得写回这里。",
+  "artifacts": {
+    "corner_tower_model": {
+      "scope_type": "object_model",
+      "evidence_level": "gallery-level",
+      "title": "角楼模型",
+      "claims": [
+        {
+          "id": "corner-tower-purpose",
+          "text": "角楼模型用于展示紫禁城角楼复杂的木结构、屋顶组合和建筑比例，并帮助理解“九梁十八柱七十二条脊”的视觉印象。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-architecture"]
+        },
+        {
+          "id": "model-boundary",
+          "text": "展示模型不能被自动当成可承重的原建筑，也不能据此确认所有构件的实测尺寸和建造工序。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-architecture"]
+        }
+      ],
+      "unsupported_patterns": [
+        "九梁十八柱七十二条脊.{0,10}(精确|实测|真实数量)",
+        "该模型[^。！？]{0,10}(可承重|原比例|原建筑原件)",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "角楼模型适合观察木结构、屋顶组合与建筑比例；“九梁十八柱七十二条脊”在这里帮助理解复杂程度，不能据此认定所有构件的实测数量。"
+    },
+    "yangshi_lei_drawings": {
+      "scope_type": "document_set",
+      "evidence_level": "gallery-level",
+      "title": "样式雷图档与烫样",
+      "claims": [
+        {
+          "id": "yangshi-lei-system",
+          "text": "样式雷图档与烫样反映清代皇家建筑在规划、尺度、构造和施工管理上的精密系统，是理解宫廷营造制度的重要材料。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-architecture"]
+        },
+        {
+          "id": "yangshi-lei-boundary",
+          "text": "图档和烫样代表营造设计与管理材料，不能据此断言每份材料都对应现存建筑或全部工程。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-architecture"]
+        }
+      ],
+      "unsupported_patterns": [
+        "样式雷[^。！？]{0,10}(所有建筑|全部工程)",
+        "图档[^。！？]{0,10}(已全部保存|没有缺页)",
+        "烫样[^。！？]{0,10}(自动对应|都对应)现存建筑",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "样式雷图档与烫样可用于理解清代皇家建筑的规划、尺度、构造和施工管理；具体图档对应哪项工程，仍需逐份核对。"
+    },
+    "colored_painting_components": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "彩画与瓦作构件",
+      "claims": [
+        {
+          "id": "components-function",
+          "text": "彩画、瓦作与石作构件既承担保护建筑的功能，也通过色彩等级和纹样制度显示宫廷建筑秩序。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-architecture"]
+        },
+        {
+          "id": "components-boundary",
+          "text": "类别资料不能证明眼前每件构件都是原装原件，也不能凭单一颜色或纹样推定全部建筑等级。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-architecture"]
+        }
+      ],
+      "unsupported_patterns": [
+        "所有宫殿[^。！？]{0,10}纹样相同",
+        "构件[^。！？]{0,10}(永不维修|全部原装未动)",
+        "单一颜色[^。！？]{0,10}(足以|就能)判断",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "彩画、瓦作和石作构件同时具有保护建筑和表达等级秩序的作用；具体构件是否原装、属于哪座建筑，需要对应档案和实测记录。"
+    },
+    "automaton_clock": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "人物活动机械钟",
+      "claims": [
+        {
+          "id": "automaton-clock-action",
+          "text": "清宫机械钟常利用机械联动，使人物、鸟兽、花卉等装置活动，既报时，也供宫廷观赏娱乐。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-clocks"]
+        },
+        {
+          "id": "automaton-clock-boundary",
+          "text": "类别介绍不能确认某一座钟的齿轮数量、走时精度、具体制造者或完整运动程序。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-clocks"]
+        }
+      ],
+      "unsupported_patterns": [
+        "这座钟[^。！？]{0,12}(每小时|每个时辰)都准",
+        "内部有[0-9]+个齿轮",
+        "人物[^。！？]{0,10}全部由同一位工匠",
+        "走时精度[^。！？]{0,8}[0-9]+",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "机械钟通过机械联动让人物、鸟兽或花卉装置活动，并承担报时和观赏娱乐作用；某一座钟的机芯、精度和制作者仍需单独核对。"
+    },
+    "western_clock": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "西洋贡入钟表",
+      "claims": [
+        {
+          "id": "western-clock-entry",
+          "text": "西方机械钟表通过贸易与贡品进入宫廷，逐渐成为内廷陈设与技术交流的重要物证。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-clocks"]
+        },
+        {
+          "id": "western-clock-boundary",
+          "text": "类别介绍不能确定某座钟的唯一来源国、进献者、入宫年份或是否只用于计时。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-clocks"]
+        }
+      ],
+      "unsupported_patterns": [
+        "这只钟[^。！？]{0,12}(唯一来自|只由).{0,12}(赠送|进献)",
+        "唯一[^。！？]{0,10}(来源|贡品)",
+        "钟表[^。！？]{0,10}(只用于计时|仅作计时)",
+        "入宫年份[^。！？]{0,8}[0-9]{4}",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "西洋钟表通过贸易和贡品进入清宫，既用于计时，也进入陈设和技术交流语境；具体来源、进献者和年代要看单件档案。"
+    },
+    "court_clockmaking": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "清宫自制钟表",
+      "claims": [
+        {
+          "id": "court-clockmaking-system",
+          "text": "清宫造办处奉旨制造钟表，融合西方机械技术与宫廷审美，体现内廷工艺组织能力。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-clocks"]
+        },
+        {
+          "id": "court-clockmaking-boundary",
+          "text": "清宫钟表涉及多工种协作，不能把所有零件归为同一作坊或由某一管理者独自完成。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-clocks"]
+        }
+      ],
+      "unsupported_patterns": [
+        "所有零件[^。！？]{0,10}(同一作坊|一人完成)",
+        "造办处[^。！？]{0,12}亲自制造每个齿轮",
+        "清宫钟表[^。！？]{0,10}全部由西方进口",
+        "产量[^。！？]{0,8}[0-9]+件",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "清宫造钟结合西方机械技术和宫廷审美，背后涉及设计、制作、装饰与装配等多工种；不能把整件工程归给某一个人。"
+    },
+    "jade_treasure": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "玉石陈设珍宝",
+      "claims": [
+        {
+          "id": "jade-treasure-value",
+          "text": "玉石珍宝不仅贵在材质，也体现宫廷礼制、吉祥寓意和工艺组织能力。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-treasures"]
+        },
+        {
+          "id": "jade-treasure-boundary",
+          "text": "类别或照片资料不能据此确认具体玉种、矿源、价格、工匠姓名或每件器物的宫廷使用记录。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-treasures"]
+        }
+      ],
+      "unsupported_patterns": [
+        "这是[^。！？]{0,8}(和田玉|翡翠|白玉|青玉)",
+        "玉种[^。！？]{0,10}(看图|照片)[^。！？]{0,6}确定",
+        "矿源[^。！？]{0,8}(是|为)[^。！？]{0,10}",
+        "价格[^。！？]{0,8}[0-9]+",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "玉石珍宝的价值同时来自材质、器形、雕琢、吉祥寓意和宫廷工艺组织；具体玉种、矿源与价格必须依据单件鉴定记录。"
+    },
+    "gold_silver_vessel": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "金银器与礼制器",
+      "claims": [
+        {
+          "id": "gold-silver-use",
+          "text": "金银器广泛用于典章礼制、宗教祭祀、日用生活和休闲玩赏，折射皇权秩序与皇家生活。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-treasures"]
+        },
+        {
+          "id": "gold-silver-boundary",
+          "text": "类别介绍不能证明某件器物的金属成色、重量、使用者身份或制作工匠。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-treasures"]
+        }
+      ],
+      "unsupported_patterns": [
+        "纯金|足金|成色[0-9]{2,3}%",
+        "重量[^。！？]{0,8}[0-9]+(克|两)",
+        "只能由皇帝使用",
+        "生产者[^。！？]{0,8}是[^。！？]{0,10}",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "金银器的用途跨越礼制、祭祀、日用和玩赏，不能只从“金银”二字推断权力等级；成色、重量和使用者需查单件记录。"
+    },
+    "tribute_treasure": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "地方朝贡珍品",
+      "claims": [
+        {
+          "id": "tribute-network",
+          "text": "地方朝贡珍品把地域资源、工艺网络和中央皇权联系在一起，是理解清代宫廷收藏的重要线索。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-treasures"]
+        },
+        {
+          "id": "tribute-boundary",
+          "text": "清宫贡品来源和入宫路径并不相同，不能把类别资料说成完整贡品清单，也不能现代外交简单等同。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-treasures"]
+        }
+      ],
+      "unsupported_patterns": [
+        "贡品清单[^。！？]{0,10}(完整|全部)",
+        "[0-9]{4}年[^。！？]{0,12}(进贡|朝贡)",
+        "朝贡[^。！？]{0,10}等于现代外交",
+        "来自[^。！？]{0,8}唯一产地",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "地方贡品连接原料、地方工艺、运输和宫廷收藏，来源与入宫路径不尽相同；具体进献者、年代和清单仍需逐项查档。"
+    },
+    "neolithic_pottery": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "新石器时代陶器",
+      "claims": [
+        {
+          "id": "neolithic-origin",
+          "text": "早期陶器体现中国先民制陶技术的起点，也为后世瓷器发展奠定材料与火候经验。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-ceramics"]
+        },
+        {
+          "id": "neolithic-anachronism",
+          "text": "新石器时代陶器不应被说成清代御窑体系的产物，也不能把类别资料当成某件已确认单品的鉴定结论。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-ceramics"]
+        }
+      ],
+      "unsupported_patterns": [
+        "我亲眼",
+        "我亲手",
+        "朕当年",
+        "这件陶器出土于",
+        "公元前[0-9]{3,4}年",
+        "烧成温度[^。！？]{0,8}[0-9]{3,4}"
+      ],
+      "safe_fallback": "目前能确认的是早期陶器体现了制陶技术的起点，也为后世陶瓷的材料与火候经验奠定基础。具体遗址、制作者和烧成参数仍要看对应记录。"
+    },
+    "song_ceramic": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "宋代瓷器",
+      "claims": [
+        {
+          "id": "song-aesthetic",
+          "text": "宋代瓷器重视釉色、器形与含蓄审美，可作为理解中国陶瓷高峰的重要窗口。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-ceramics"]
+        },
+        {
+          "id": "song-kiln-examples",
+          "text": "汝窑的天青与开片、定窑的象牙白与薄胎可以作为不同观看方式的例子，但例子不等于当前类别中的单件鉴定结论。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-ceramics"]
+        }
+      ],
+      "unsupported_patterns": [
+        "这件就是汝窑",
+        "馆藏确认为汝窑",
+        "我亲眼",
+        "我亲手",
+        "朕当年",
+        "这件瓷器出土于",
+        "烧成温度[^。！？]{0,8}[0-9]{3,4}"
+      ],
+      "safe_fallback": "宋代瓷器可以看釉色、器形和含蓄审美。汝窑、定窑等只能作为不同观看路径的例子，不能据此认定眼前类别中的某一单件。"
+    },
+    "qing_imperial_porcelain": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "清宫御用瓷",
+      "claims": [
+        {
+          "id": "qing-system",
+          "text": "清宫御用瓷凝聚御窑制度、宫廷审美和高度成熟的制瓷技术。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-ceramics"]
+        },
+        {
+          "id": "qing-teamwork",
+          "text": "御用瓷往往涉及样稿、烧造、彩绘和宫廷验收等分工，不能把一器之功简单归给单一人物。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-ceramics"]
+        },
+        {
+          "id": "tang-ying-boundary",
+          "text": "唐英是御窑督陶与管理的代表性具名角色，不等于亲手制作每一件御用瓷。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-ceramics"]
+        }
+      ],
+      "unsupported_patterns": [
+        "唐英.{0,10}亲手制作每一件",
+        "每一件御用瓷都是唐英亲手",
+        "我亲眼",
+        "我亲手",
+        "朕当年",
+        "烧成温度[^。！？]{0,8}[0-9]{3,4}",
+        "大清[\\u4e00-\\u9fff]{2,6}年[制製]"
+      ],
+      "safe_fallback": "清宫御用瓷连接御窑制度、宫廷审美和多道工序。唐英可以代表督陶与管理视角，但不能把他等同于每一件器物的亲手制作者。"
+    },
+    "landscape_painting_tradition": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "历代山水画名作",
+      "claims": [
+        {
+          "id": "landscape-reading",
+          "text": "山水画不是对自然景物的简单复制，还通过构图、笔墨、留白和题跋建立观看路径。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-calligraphy"]
+        },
+        {
+          "id": "landscape-boundary",
+          "text": "院藏山水画呈现中国古代绘画的发展脉络，类别资料不能单独确认某一幅的作者、真伪或完整递藏。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-calligraphy"]
+        }
+      ],
+      "unsupported_patterns": [
+        "这幅画[^。！？]{0,10}(一定是|确认为)[^。！？]{0,10}(真迹|真品)",
+        "作者[^。！？]{0,10}(就是|确定为)[^。！？]{0,10}",
+        "只靠[^。！？]{0,10}(留白|笔墨)[^。！？]{0,8}判断",
+        "完整递藏[^。！？]{0,8}没有缺环",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "山水画可通过构图、笔墨、留白和题跋建立观看路径，不等于自然写生；具体作者、真伪和递藏仍需借助原作、著录和鉴定材料。"
+    },
+    "calligraphy_masterworks": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "历代书法名迹",
+      "claims": [
+        {
+          "id": "calligraphy-reading",
+          "text": "书法观看既关乎结字和行气，也关乎书写材料、题跋、印章与递藏。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-calligraphy"]
+        },
+        {
+          "id": "calligraphy-boundary",
+          "text": "不同时代书迹共同构成院藏书法谱系，类别资料不能凭一个印章或一段题跋断言作品真伪。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-calligraphy"]
+        }
+      ],
+      "unsupported_patterns": [
+        "这是[^。！？]{0,10}真迹",
+        "印章[^。！？]{0,10}(证明|说明)[^。！？]{0,8}作者",
+        "纸绢[^。！？]{0,8}(就能|足以)判断年代",
+        "题跋[^。！？]{0,8}没有争议",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "书法需要同时观察结字、行气、书写材料、题跋、印章和递藏。单一印章或题跋只能提供线索，不能单独完成真伪判断。"
+    },
+    "painting_mounting": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "书画装裱与修复样本",
+      "claims": [
+        {
+          "id": "mounting-function",
+          "text": "书画的卷、轴、册页形态会影响打开、观看和保存方式，装裱与修复承担保护画心、补配材料和组织观看节奏的作用。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-calligraphy"]
+        },
+        {
+          "id": "mounting-boundary",
+          "text": "装裱样本不能据此断言某件书画仍为原装原裱，也不能虚构具体修复年份、材料和人名。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-calligraphy"]
+        }
+      ],
+      "unsupported_patterns": [
+        "原装原裱",
+        "修复[^。！？]{0,10}(没有|未)留下痕迹",
+        "补配材料[^。！？]{0,10}(与原作完全相同|全部一致)",
+        "修复于[0-9]{4}年",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "装裱形态会影响书画的打开、观看和保存；是否原装、何时修复以及使用了什么材料，需要结合修复记录和实物检查。"
+    },
+    "han_tang_figurines": {
+      "scope_type": "named_object",
+      "evidence_level": "gallery-level",
+      "title": "陶彩绘女俑",
+      "claims": [
+        {
+          "id": "figurine-appearance",
+          "text": "女俑梳抛家髻，面涂红粉，身着长裙，双手笼袖于胸前。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-sculpture"]
+        },
+        {
+          "id": "figurine-evidence",
+          "text": "人物姿态、服饰和制作痕迹共同保存了唐代审美与生活线索，但不能据此确定女俑生前的具体身份。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-sculpture"]
+        }
+      ],
+      "unsupported_patterns": [
+        "这位女俑[^。！？]{0,10}(生前|墓主人)",
+        "红粉[^。！？]{0,10}(现代颜料|朱砂)",
+        "长裙[^。！？]{0,10}(贵族|平民)身份",
+        "出土于[^。！？]{0,14}",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "可确认女俑的抛家髻、面涂红粉、长裙和笼袖姿态，并借此观察唐代审美与生活线索；具体墓主和社会身份不能由外观直接推定。"
+    },
+    "brick_stone_relief": {
+      "scope_type": "named_object",
+      "evidence_level": "gallery-level",
+      "title": "荆轲刺秦王门楣画像石",
+      "claims": [
+        {
+          "id": "relief-technique",
+          "text": "画像石以浅浮雕和线刻组织人物、车马与叙事场景。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-sculpture"]
+        },
+        {
+          "id": "relief-narrative",
+          "text": "画面把荆轲刺秦王的紧张瞬间压缩在横向石面上，但类别来源不能替每个画面人物补出姓名和身份。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-sculpture"]
+        }
+      ],
+      "unsupported_patterns": [
+        "画面中[^。！？]{0,10}每一个人[^。！？]{0,10}(姓名|身份)",
+        "为了纪念[^。！？]{0,10}而制作",
+        "原来安装在[^。！？]{0,10}门楣",
+        "由[^。！？]{0,10}一手雕刻",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "画像石通过浅浮雕和线刻组织叙事，这件表达的是荆轲刺秦王的紧张瞬间；具体人物身份、原安装位置和雕造者仍需专门资料。"
+    },
+    "buddhist_sculpture": {
+      "scope_type": "named_object",
+      "evidence_level": "gallery-level",
+      "title": "惠善造石观音像",
+      "claims": [
+        {
+          "id": "guanyin-appearance",
+          "text": "观音头戴花蔓冠，身披结纽式帔帛，立于覆莲座。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-sculpture"]
+        },
+        {
+          "id": "guanyin-inscription",
+          "text": "座面发愿文记录北齐武平五年张市寺尼惠善造像，是曲阳白石造像的重要实例。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-sculpture"]
+        }
+      ],
+      "unsupported_patterns": [
+        "观音像[^。！？]{0,10}(鎏金|彩绘)",
+        "北齐皇帝[^。！？]{0,10}(下令|赐造)",
+        "张市寺[^。！？]{0,10}(今天|现存|位于)",
+        "惠善[^。！？]{0,10}(皇室|宫廷)",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "这件造像可按花蔓冠、结纽式帔帛和覆莲座观察；座面发愿文所记是北齐武平五年张市寺尼惠善造像，不能据此补出寺院今日位置或皇家背景。"
+    },
+    "pre_qin_ritual_bronzes": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "先秦青铜礼器",
+      "claims": [
+        {
+          "id": "ritual-bronze-use",
+          "text": "青铜礼器用于宗庙陈列或随葬，器形、组合和纹饰与先秦贵族等级秩序相关。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-bronzes"]
+        },
+        {
+          "id": "ritual-bronze-boundary",
+          "text": "夏商周不同阶段的铸造规模和装饰语言有变化，类别资料不能推定具体器物的出土地点、合金比例或所有者。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-bronzes"]
+        }
+      ],
+      "unsupported_patterns": [
+        "所有青铜器[^。！？]{0,10}(礼器|兵器)",
+        "礼器[^。！？]{0,10}(只用于祭祀|只用于随葬)",
+        "合金比例[^。！？]{0,10}(固定|完全一致)",
+        "所有者[^。！？]{0,8}是[^。！？]{0,10}",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "先秦青铜礼器与宗庙陈列、随葬及贵族等级秩序有关，夏商周各阶段也存在变化；具体器物的出土地、合金比例和所有者需单独查证。"
+    },
+    "inscribed_bronzes": {
+      "scope_type": "named_object",
+      "evidence_level": "gallery-level",
+      "title": "《颂鼎》铭文",
+      "claims": [
+        {
+          "id": "song-ding-source",
+          "text": "颂鼎铭文是研究西周册命制度的重要文字材料。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-bronzes", "commons-song-ding"]
+        },
+        {
+          "id": "song-ding-reading",
+          "text": "铭文需要结合器形、拓本和释读谨慎判断，不能仅凭转述补出完整原文。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-bronzes", "commons-song-ding"]
+        }
+      ],
+      "unsupported_patterns": [
+        "颂鼎铭文[^。！？]{0,12}(由乾隆皇帝|亲手刻写)",
+        "无需[^。！？]{0,8}拓本",
+        "所有[^。！？]{0,8}释读没有争议",
+        "铭文[^。！？]{0,10}完整记录了[^。！？]{0,12}",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "颂鼎铭文可用于研究西周册命制度，但判断必须以器形、拓本和审慎释读为依据；不能凭转述补出完整铭文。"
+    },
+    "qing_bronze_catalog": {
+      "scope_type": "document_set",
+      "evidence_level": "gallery-level",
+      "title": "《西清古鉴》与清宫青铜收藏",
+      "claims": [
+        {
+          "id": "xiqing-catalog-function",
+          "text": "清代宫廷将所藏青铜器编成图录，使古器同时成为礼制象征、学术对象和皇家收藏。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-bronzes", "commons-xiqing-gujian"]
+        },
+        {
+          "id": "xiqing-catalog-boundary",
+          "text": "图录的分类、摹绘与释读方法影响后世，但不等于对每件铜器作出今天的鉴定或真伪结论。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-bronzes", "commons-xiqing-gujian"]
+        }
+      ],
+      "unsupported_patterns": [
+        "《西清古鉴》[^。！？]{0,12}(收录了所有|每一件)",
+        "乾隆皇帝[^。！？]{0,12}(亲手|逐件审定)",
+        "图录[^。！？]{0,10}(鉴定结论|真伪结论)",
+        "分类[^。！？]{0,10}(完全科学|没有错误)",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "《西清古鉴》让清宫青铜器同时进入礼制、学术与皇家收藏语境，其分类和摹绘影响后世；图录本身不能替代今天的逐件鉴定。"
+    },
+    "shi_yi_shi_er": {
+      "scope_type": "named_object",
+      "evidence_level": "gallery-level",
+      "title": "《是一是二图》",
+      "claims": [
+        {
+          "id": "shi-yi-shi-er-figure",
+          "text": "《是一是二图》中的主人公为弘历，画中家具与器物呈现乾隆皇帝的收藏趣味与自我观看。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-furniture"]
+        },
+        {
+          "id": "shi-yi-shi-er-boundary",
+          "text": "画面呈现收藏与自我观看，不等于画中每件家具都能对应现存原物或日常使用场景。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-furniture"]
+        }
+      ],
+      "unsupported_patterns": [
+        "《是一是二图》[^。！？]{0,10}(唯一|原名)[^。！？]{0,8}",
+        "画中每件家具[^。！？]{0,12}(故宫藏原物|真实使用)",
+        "弘历[^。！？]{0,10}(坐在|日常使用)[^。！？]{0,10}",
+        "由郎世宁绘制",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "《是一是二图》的主人公为弘历，画面通过家具与器物表现收藏趣味和自我观看；画面物件与现存实物的对应仍需逐件核对。"
+    },
+    "red_lacquer_table": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "朱漆描金花卉纹葵式桌",
+      "claims": [
+        {
+          "id": "lacquer-table-craft",
+          "text": "此类家具体现较高工艺水准，并可结合宫廷图像、使用痕迹和档案资料互相印证。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-furniture"]
+        },
+        {
+          "id": "lacquer-table-boundary",
+          "text": "类别介绍不能确认某张桌的御用身份、木胎材质、黄金用量、制作年款或是否经过修复。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-furniture"]
+        }
+      ],
+      "unsupported_patterns": [
+        "这张桌[^。！？]{0,12}(乾隆御用|皇帝日常使用)",
+        "木胎[^。！？]{0,10}(紫檀|黄花梨)",
+        "黄金[^。！？]{0,10}(真金|含量|贴满)",
+        "原装未修复",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "朱漆描金家具体现较高工艺水平，需要结合图像、使用痕迹和档案互证；具体使用者、木胎、用金和修复历史不能只凭款式判断。"
+    },
+    "study_furnishing": {
+      "scope_type": "category",
+      "evidence_level": "gallery-level",
+      "title": "宫廷书斋陈设",
+      "claims": [
+        {
+          "id": "study-furnishing-order",
+          "text": "书斋家具不只是实用器，也记录帝王读书、理政、鉴藏和休憩的空间秩序。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-furniture"]
+        },
+        {
+          "id": "study-furnishing-boundary",
+          "text": "虚拟陈设用于说明空间关系，不能宣称完全复原原状，也不能把每件家具都归为同一皇帝实际使用。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-furniture"]
+        }
+      ],
+      "unsupported_patterns": [
+        "这间书斋[^。！？]{0,12}(完全复原|原样保存)",
+        "每件家具[^。！？]{0,12}(同一时期|皇帝使用过)",
+        "固定为[^。！？]{0,10}(乾隆|某位皇帝)",
+        "陈设[^。！？]{0,10}从未变化",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "书斋陈设反映读书、理政、鉴藏与休憩的空间秩序；当前展示用于说明关系，不能据此宣称每件家具都是原状原件。"
+    },
+    "taihe_hall": {
+      "scope_type": "space",
+      "evidence_level": "gallery-level",
+      "title": "太和殿陈设",
+      "claims": [
+        {
+          "id": "taihe-ceremony",
+          "text": "太和殿是大朝典礼空间，建筑尺度、御座陈设和中轴秩序共同营造皇权仪式感。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-original-display"]
+        },
+        {
+          "id": "taihe-boundary",
+          "text": "太和殿不是日常起居空间，现有陈设也不能自动等同于明清从未变化的原状原件。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-original-display"]
+        }
+      ],
+      "unsupported_patterns": [
+        "太和殿[^。！？]{0,12}(日常起居|皇帝寝宫)",
+        "所有陈设[^。！？]{0,12}(明代原物|清代原物)",
+        "御座[^。！？]{0,10}(一直是|从未更换)",
+        "皇帝每天[^。！？]{0,10}在此",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "太和殿是大朝典礼空间，尺度、御座和中轴秩序共同形成仪式感；它不属于日常起居空间，具体陈设原件年代需查档。"
+    },
+    "qianqing_palace": {
+      "scope_type": "space",
+      "evidence_level": "gallery-level",
+      "title": "乾清宫陈设",
+      "claims": [
+        {
+          "id": "qianqing-position",
+          "text": "乾清宫位于内廷中轴，是理解皇帝日常政务、居住与内廷秩序的重要空间。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-original-display"]
+        },
+        {
+          "id": "qianqing-boundary",
+          "text": "空间类别不能证明每件家具都是同一时期原状，也不能把乾清宫只理解成单一功能。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-original-display"]
+        }
+      ],
+      "unsupported_patterns": [
+        "乾清宫[^。！？]{0,12}(只是|单纯的)(寝宫|办公空间)",
+        "所有家具[^。！？]{0,12}(原状原件|同一时期)",
+        "皇帝每天[^。！？]{0,10}在此",
+        "陈设[^。！？]{0,10}从未变化",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "乾清宫位于内廷中轴，能帮助理解日常政务、居住与内廷秩序；具体陈设年代和功能变化仍需结合档案。"
+    },
+    "yangxin_hall": {
+      "scope_type": "space",
+      "evidence_level": "gallery-level",
+      "title": "养心殿陈设",
+      "claims": [
+        {
+          "id": "yangxin-government",
+          "text": "养心殿与清代皇帝日常理政关系密切，空间陈设体现政务、生活和权力运作的结合。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-original-display"]
+        },
+        {
+          "id": "yangxin-boundary",
+          "text": "空间与清代日常理政关系密切，但不能据此断言所有皇帝始终在此，或所有陈设从未变化。",
+          "status": "source-scoped",
+          "source_ids": ["dpm-original-display"]
+        }
+      ],
+      "unsupported_patterns": [
+        "养心殿[^。！？]{0,12}(所有皇帝|始终)",
+        "陈设[^。！？]{0,12}(从未变化|全部原件)",
+        "家具[^。！？]{0,12}都由同一工匠制作",
+        "所有理政活动[^。！？]{0,10}都在养心殿",
+        "我亲手",
+        "我亲眼",
+        "朕当年"
+      ],
+      "safe_fallback": "养心殿与清代皇帝日常理政关系密切，空间结合了政务、生活和权力运作；不能把不同时期的所有活动与陈设简化成一种固定原状。"
+    }
+  }
+}

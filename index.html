@@ -12,7 +12,7 @@
   <title>故宫虚拟展馆 Agent</title>
   <link rel="stylesheet" href="/web/styles.css?v=20261206-character-integration-v30">
   <link rel="stylesheet" href="/web/story-stage.css?v=20261207-matte-v43">
-  <link rel="stylesheet" href="/web/visit-room.css?v=20261207-rooms-v41">
+  <link rel="stylesheet" href="/web/visit-room.css?v=20261207-fact-coverage-v2">
 </head>
 <body data-screen="gateScreen">
 <section id="gateScreen" class="screen gate active">
@@ -475,6 +475,12 @@
         <button type="submit" class="story-tool" id="roomSendBtn">提问 →</button>
       </form>
       <div class="room-voice-status" id="roomVoiceStatus" role="status"></div>
+      <div class="room-directives" id="roomDirectives" role="group" aria-label="互动方式">
+        <button type="button" class="story-tool" id="roomSimpleBtn">没听懂，换简单点</button>
+        <button type="button" class="story-tool" id="roomSoloBtn">只听本馆讲解者</button>
+        <button type="button" class="story-tool" id="roomUnresolvedBtn">继续上次问题</button>
+      </div>
+      <div class="room-scene-actions" id="roomSceneActions"></div>
       <div class="story-controls">
         <div class="room-turn-row"><div class="story-turn" id="storyTurn" aria-live="polite">等待来客开口</div><button type="button" class="story-tool" id="roomGiftBtn">本馆留念</button></div>
         <div class="story-audio-actions">
@@ -539,9 +545,9 @@
 </div>
 
 
-  <script src="/web/story-stage.js?v=20261207-rooms-v40" defer></script>
-  <script src="/web/visit-arrival.js?v=20261207-rooms-v40" defer></script>
-  <script src="/web/visit-room.js?v=20261207-rooms-v40" defer></script>
-  <script src="/web/app.js?v=20261207-local-preview-v42" defer></script>
+  <script src="/web/story-stage.js?v=20261207-voice-fast-v1" defer></script>
+  <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
+  <script src="/web/visit-room.js?v=20261207-fact-coverage-v2" defer></script>
+  <script src="/web/app.js?v=20261207-facts-memory-v2" defer></script>
 </body>
 </html>

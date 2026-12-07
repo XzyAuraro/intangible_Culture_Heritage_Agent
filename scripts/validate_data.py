@@ -16,6 +16,7 @@ PERSONA_PATH = ROOT / "data" / "palace_persona_corpus.json"
 CHARACTER_REGISTRY_PATH = ROOT / "data" / "character_registry.json"
 WORLD_STORY_TEMPLATES_PATH = ROOT / "data" / "world_story_templates.json"
 SOURCE_MANIFEST_PATH = ROOT / "data" / "source_manifest.json"
+FACT_CARDS_PATH = ROOT / "data" / "palace_fact_cards.json"
 CORPUS_MANIFEST_PATH = ROOT / "data" / "corpus_manifest.json"
 MANIFEST_PATH = ROOT / "manifest.json"
 INDEX_PATH = ROOT / "index.html"
@@ -97,6 +98,7 @@ def validate() -> list[str]:
     character_registry = _read_json(CHARACTER_REGISTRY_PATH)
     story_templates = _read_json(WORLD_STORY_TEMPLATES_PATH)
     source_manifest = _read_json(SOURCE_MANIFEST_PATH)
+    fact_cards = _read_json(FACT_CARDS_PATH)
     corpus_manifest = _read_json(CORPUS_MANIFEST_PATH)
     manifest = _read_json(MANIFEST_PATH)
 
@@ -361,6 +363,83 @@ def validate() -> list[str]:
                 errors.append(
                     f"character_registry.json: missing portrait state {character_id}.{state_name}"
                 )
+
+    fact_artifacts = (
+        fact_cards.get("artifacts")
+        if isinstance(fact_cards, dict)
+        else None
+    )
+    source_ids = set((source_manifest.get("sources") or {}).keys())
+    if not isinstance(fact_artifacts, dict) or not fact_artifacts:
+        errors.append("palace_fact_cards.json: artifacts must be a non-empty object")
+        fact_artifacts = {}
+    fact_gallery_ids = fact_cards.get("gallery_ids")
+    if not isinstance(fact_gallery_ids, list) or set(fact_gallery_ids) != set(gallery_ids):
+        errors.append("palace_fact_cards.json: gallery_ids must cover every gallery")
+    missing_cards = sorted(set(artifact_ids) - set(fact_artifacts))
+    unexpected_cards = sorted(set(fact_artifacts) - set(artifact_ids))
+    if missing_cards:
+        errors.append(
+            "palace_fact_cards.json: missing artifact cards "
+            + ", ".join(missing_cards)
+        )
+    if unexpected_cards:
+        errors.append(
+            "palace_fact_cards.json: unknown artifact cards "
+            + ", ".join(unexpected_cards)
+        )
+    for artifact_id, card in fact_artifacts.items():
+        if artifact_id not in artifact_ids:
+            errors.append(
+                f"palace_fact_cards.json: unknown artifact {artifact_id}"
+            )
+            continue
+        if not isinstance(card, dict):
+            errors.append(f"palace_fact_cards.json: {artifact_id} must be an object")
+            continue
+        errors.extend(
+            _require_fields(
+                card,
+                (
+                    "scope_type",
+                    "evidence_level",
+                    "title",
+                    "claims",
+                    "unsupported_patterns",
+                    "safe_fallback",
+                ),
+                f"fact_cards.{artifact_id}",
+            )
+        )
+        for pattern in card.get("unsupported_patterns") or []:
+            try:
+                re.compile(str(pattern))
+            except re.error as exc:
+                errors.append(
+                    f"palace_fact_cards.json: {artifact_id} invalid pattern {pattern!r}: {exc}"
+                )
+        for claim in card.get("claims") or []:
+            if not isinstance(claim, dict):
+                errors.append(
+                    f"palace_fact_cards.json: {artifact_id} claim must be an object"
+                )
+                continue
+            errors.extend(
+                _require_fields(
+                    claim,
+                    ("id", "text", "status", "source_ids"),
+                    f"fact_cards.{artifact_id}.claim",
+                )
+            )
+            if claim.get("status") not in {"verified", "source-scoped"}:
+                errors.append(
+                    f"palace_fact_cards.json: {artifact_id} claim has invalid status"
+                )
+            for source_id in claim.get("source_ids") or []:
+                if source_id not in source_ids:
+                    errors.append(
+                        f"palace_fact_cards.json: {artifact_id} references unknown source {source_id}"
+                    )
 
     story_scenes = (
         story_templates.get("scenes")

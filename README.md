@@ -2,7 +2,7 @@
 
 > 一个面向文化遗产导览场景的虚拟博物馆 Agent：把故宫展馆地图、文物知识库、RAG 检索、角色化讲解、多 Agent 对话、语音讲解和 StackChan 实体设备联动整合成一个可演示的沉浸式 Demo。
 
-> **2026-12-07 整合版：** 九馆统一为全屏会客厅，换入 Q 版人物与各馆独立场景，支持逐句气泡、角色声线、专题人物接话、参观记忆与乾隆赠礼。背景主图完整等比显示，留边采用纯色；已修复切换文物后重播旧讲解与本地预览旧缓存问题。当前能力与限制、启动方式和测试说明见 [整合版说明](LOCAL_INTEGRATION.md)。下文部分截图与体验流程记录此前版本。
+> **2026-12-07 整合版：** 九馆统一为全屏会客厅，换入 Q 版人物与各馆独立场景，支持逐句气泡、角色声线、专题人物接话、参观记忆与乾隆赠礼。九馆 27 个馆藏条目现已接入统一只读事实卡；按人物知情范围隔离的事件记忆、未解决问题结案和受场景约束的导演行动贯穿九馆。当前来源仍主要是馆级资料，不能表述为逐件鉴定或“零幻觉”。能力与限制见 [整合版说明](LOCAL_INTEGRATION.md)。
 
 > **阶段成果与后续交接：** [阶段成果、开发交接与执行清单](NEXT_PHASE_HANDOFF.md)，包含本阶段已完成工作、老师建议、已实现与待开发边界、陶瓷馆首个完整切片、验收标准、模型与校内服务讨论，以及答辩创新点说明。当前暂不更换模型。
 
@@ -36,7 +36,7 @@
 | 三席会审 | 三位角色独立观点 | 文物主人、制度管理者与工艺管理者分别发言，再由场景导演整理成可语音播放的短会审 |
 | 路线奏折 | 主题路线与个人行迹 | 按“看权力、看工艺、看日常”重绘路线，并汇总已访问展馆与观物凭笺数量 |
 | 九馆小世界章节 | 连续剧情与用户接管 | 九个展馆都有可播放章节；乾隆统一接待，地方角色按馆接话，游客可选择文物、追问、纠错、打断或自由探索 |
-| 世界状态 | SQLite 会话记忆 | 保存剧情节点、问题、选择、纠正、关系、凭笺、路线事件和播放状态 |
+| 世界状态 | SQLite 会话记忆 | 保存剧情节点、问题、选择、纠正、关系、凭笺、路线事件、人物事件记忆、未解决问题和导演动作 |
 | RAG 讲解 | 本地知识增强 | 基于展馆数据和人物语料构建轻量检索，回答尽量依据可追溯资料 |
 | 角色系统 | 三条稳定人物主线 | 乾隆皇帝、内务府总管、造办处总管负责审美、宫廷事务与工艺制度；御窑厂督陶官等专业人物保留独立讲解视角 |
 | 多 Agent | 双人讲解与场景导演 | 两个角色分别输出观点，再整合为适合语音播放的对话 |
@@ -97,7 +97,7 @@ flowchart TB
     subgraph Backend["FastAPI app.py"]
         API["REST API"]
         RAG["RAG 检索"]
-        LLM["DashScope / Qwen"]
+        LLM["MiniMax M4"]
         TTS["edge-tts"]
         State["web_state / stackchan_state"]
     end
@@ -202,9 +202,10 @@ npm run test:browser
 本地可参考 `.env.example`：
 
 ```env
-CULTURE_AGENT_DASHSCOPE_API_KEY=your_dashscope_api_key_here
-DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-DASHSCOPE_MODEL=qwen-plus
+CULTURE_AGENT_LLM_API_KEY=your_minimax_api_key_here
+LLM_PROVIDER=minimax
+LLM_BASE_URL=https://tokenhub.tencentmaas.com/v1
+LLM_MODEL=minimax-m4
 EDGE_TTS_VOICE=zh-CN-YunxiNeural
 XIAOZHI_MCP_ENDPOINT=wss://api.xiaozhi.me/mcp/?token=replace_with_your_token
 ENABLE_STACKCHAN_MCP_BRIDGE=false
@@ -215,7 +216,10 @@ TRUST_PROXY_HEADERS=false
 LLM_TIMEOUT_SECONDS=35
 LLM_MAX_RETRIES=1
 AI_CIRCUIT_BREAKER_SECONDS=120
+AI_CIRCUIT_FAILURE_THRESHOLD=2
 TTS_TIMEOUT_SECONDS=25
+INTERJECTION_TIMEOUT_SECONDS=1.8
+SPEAKER_INTERJECTION_COOLDOWN_SECONDS=12
 AUDIO_TTL_HOURS=24
 AUDIO_CLEANUP_INTERVAL_SECONDS=3600
 STATE_TTL_HOURS=168

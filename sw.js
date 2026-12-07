@@ -1,14 +1,14 @@
-const CACHE_NAME = "palace-v58-matte-stage";
+const CACHE_NAME = "palace-v63-all-gallery-audit";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./",
   "./index.html",
   "./web/styles.css?v=20261206-character-integration-v30",
-  "./web/app.js?v=20261207-local-preview-v42",
-  "./web/visit-arrival.js?v=20261207-rooms-v40",
-  "./web/visit-room.js?v=20261207-rooms-v40",
-  "./web/visit-room.css?v=20261207-rooms-v41",
-  "./web/story-stage.js?v=20261207-rooms-v40",
+  "./web/app.js?v=20261207-facts-memory-v2",
+  "./web/visit-arrival.js?v=20261207-fact-coverage-v2",
+  "./web/visit-room.js?v=20261207-fact-coverage-v2",
+  "./web/visit-room.css?v=20261207-fact-coverage-v2",
+  "./web/story-stage.js?v=20261207-voice-fast-v1",
   "./web/story-stage.css?v=20261207-matte-v43",
   "./assets/palace-story-room-v1.webp",
   "./assets/scenes/architecture-room-v1.webp",

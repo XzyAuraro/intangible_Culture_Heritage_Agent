@@ -42,7 +42,11 @@ async function run() {
           ? { speaker_id: 'qianlong', text: '唐英，你向来客说明其中的门道。' } : null;
         const speaker = delegation ? 'tang_ying' : body.target_character_id || 'tang_ying';
         const text = body.text.includes('慢回答') ? '过期回答，不应再出现在舞台。' : speaker === 'qianlong' ? '朕看重器形与陈设相宜，也想听听来客的眼光。' : '先看胎、釉和彩绘。御窑需要不同工种协作，督陶不等于一人亲手制器。';
-        const data = { speaker_id: speaker, text, delegation, source: 'llm', contexts: [] };
+        const data = { speaker_id: speaker, text, delegation, source: 'llm', contexts: [], scene_actions: [
+          { action: 'clarify', target: 'stackchan', label: '没听懂，换简单点' },
+          { action: 'answer', target: 'tang_ying', label: '只听本馆讲解者' },
+          { action: 'invite_observe', target: 'tang_ying', label: '观察一处细节' },
+        ] };
         if (body.text.includes('接话演示')) data.turns = [
           { speaker_id: 'tang_ying', text: '先看胎釉，再看器形。', to: 'visitor' },
           { speaker_id: 'qianlong', text: '朕也想听听来客看中了哪处。', to: 'tang_ying', kind: 'interjection' },
@@ -93,6 +97,13 @@ async function run() {
       await page.waitForFunction(() => document.querySelector('#storyActors').dataset.speaker === 'tang_ying' && document.querySelector('.story-speech:not([hidden])').textContent.includes('督陶'));
       assert.equal(requests.at(-1).artifact_id, 'qing_imperial_porcelain');
       assert.equal(requests.at(-1).history.filter((line) => line.text === '这件瓷器是怎样烧造的？').length, 0);
+      assert.equal(await page.locator('#roomSceneActions .story-tool').count(), 3);
+      await page.click('#roomSimpleBtn');
+      await page.waitForFunction(() => document.querySelector('#storyActors').dataset.speaker === 'stackchan');
+      assert.equal(requests.at(-1).target_character_id, 'stackchan');
+      assert.equal(requests.at(-1).ensemble, false);
+      assert(requests.at(-1).text.includes('没听懂'));
+      assert.equal(requests.at(-1).artifact_id, 'qing_imperial_porcelain');
       await page.waitForTimeout(700);
       await page.screenshot({ path: path.join(output, `${label}-conversation.png`) });
       const layout = await page.evaluate(() => {

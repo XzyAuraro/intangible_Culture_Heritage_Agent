@@ -7,10 +7,12 @@ services:
     startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
-      - key: DASHSCOPE_BASE_URL
-        value: https://dashscope.aliyuncs.com/compatible-mode/v1
-      - key: DASHSCOPE_MODEL
-        value: qwen-plus
+      - key: LLM_PROVIDER
+        value: minimax
+      - key: LLM_BASE_URL
+        value: https://tokenhub.tencentmaas.com/v1
+      - key: LLM_MODEL
+        value: minimax-m4
       - key: EDGE_TTS_VOICE
         value: zh-CN-YunxiNeural
       - key: CULTURE_AGENT_DASHSCOPE_API_KEY

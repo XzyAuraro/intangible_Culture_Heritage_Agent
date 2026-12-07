@@ -12,7 +12,16 @@ from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
 import app as application
+from palace_services.agent_runtime import build_turn_candidates
 from palace_services.ai import AICircuitOpenError
+from palace_services.director import scene_actions, validate_scene_action
+from palace_services.facts import fact_card_for, ground_with_fact_card
+from palace_services.memory import (
+    apply_memory_events,
+    character_memory_brief,
+    detect_user_signals,
+    retrieve_character_memory,
+)
 
 
 class PalaceAppTests(unittest.TestCase):
@@ -226,7 +235,7 @@ class PalaceAppTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         state = response.json()
-        self.assertEqual(state["version"], 2)
+        self.assertEqual(state["version"], 5)
         self.assertEqual(state["story_progress"]["clocks-chapter"], "briefing")
         self.assertEqual(
             state["story_progress"]["calligraphy-chapter"],
@@ -457,10 +466,18 @@ class PalaceAppTests(unittest.TestCase):
         completion = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="乾隆皇帝：唐英这话倒提醒朕，来客也不妨先说说看中了哪处。"))])
         with patch.object(application.ai_service, "stream", new=fake_stream), patch.object(application.ai_service, "complete", new=AsyncMock(return_value=completion)):
             response = self.client.post("/api/world/chat/stream", json={"session_id": "ensemble", "gallery_id": "ceramics", "artifact_id": "song_ceramic", "text": "讲讲制作工艺", "ensemble": True})
-        events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
-        done = events[-1]
+        blocks = [block for block in response.text.split("\n\n") if block.strip()]
+        event_names = [block.splitlines()[0].split(":", 1)[1].strip() for block in blocks]
+        events = [
+            json.loads(next(line[6:] for line in block.splitlines() if line.startswith("data: ")))
+            for block in blocks
+        ]
+        done = events[event_names.index("done")]
+        actor_line = events[event_names.index("actor_line")]
+        self.assertLess(event_names.index("done"), event_names.index("actor_line"))
         self.assertEqual(done["speaker_id"], "tang_ying")
-        self.assertEqual([turn["speaker_id"] for turn in done["turns"]], ["tang_ying", "qianlong", "tang_ying"])
+        self.assertEqual([turn["speaker_id"] for turn in done["turns"]], ["tang_ying", "tang_ying"])
+        self.assertEqual(actor_line["turn"]["speaker_id"], "qianlong")
         self.assertLessEqual(len(done["turns"]), 4)
         self.assertFalse(any(turn["text"].startswith(("唐英：", "乾隆皇帝：")) for turn in done["turns"]))
         self.assertEqual(len(application.read_world_state("ensemble")["question_log"]), 1)
@@ -472,7 +489,8 @@ class PalaceAppTests(unittest.TestCase):
             response = self.client.post("/api/world/chat/stream", json={"gallery_id": "ceramics", "text": "讲讲制作工艺", "ensemble": True})
         done = json.loads([line[6:] for line in response.text.splitlines() if line.startswith("data: ")][-1])
         self.assertEqual(done["source"], "llm")
-        self.assertEqual(len(done["turns"]), 1)
+        self.assertEqual(len(done["turns"]), 2)
+        self.assertNotIn("event: actor_line", response.text)
 
     def test_tts_uses_the_assigned_identity_without_reading_role_labels(self):
         with patch.object(application, "synthesize_with_timeout", new=AsyncMock(return_value="/static/test.mp3")) as synthesize:
@@ -652,6 +670,505 @@ class PalaceAppTests(unittest.TestCase):
             params={"session_id": "stream-session"},
         ).json()
         self.assertEqual(state["question_log"][-1]["text"], "皇上，你听见了吗？")
+
+    def test_fact_cards_correct_unsupported_claims_across_all_galleries(self):
+        registry = application.load_palace_fact_cards()
+        cases = (
+            ("corner_tower_model", "我亲手制作了这座角楼模型。", "display_officer"),
+            ("automaton_clock", "这座钟每小时都准。", "clockmaker"),
+            ("jade_treasure", "这是和田玉。", "neiwufu_manager"),
+            ("qing_imperial_porcelain", "唐英亲手制作每一件御用瓷。", "tang_ying"),
+            ("landscape_painting_tradition", "这幅画一定是北宋真迹。", "calligraphy_editor"),
+            ("buddhist_sculpture", "惠善是宫廷中的皇室成员。", "sculpture_artisan"),
+            ("inscribed_bronzes", "颂鼎铭文由乾隆皇帝亲手刻写。", "bronze_editor"),
+            ("red_lacquer_table", "这张桌的木胎是紫檀。", "neiwufu_manager"),
+            ("taihe_hall", "所有陈设都是明代原物。", "display_officer"),
+        )
+        for artifact_id, text, speaker_id in cases:
+            with self.subTest(artifact_id=artifact_id):
+                result = ground_with_fact_card(
+                    text,
+                    fact_card_for(registry, artifact_id),
+                    "请介绍。",
+                    speaker_id,
+                )
+                self.assertTrue(result["changed"])
+                self.assertEqual(result["status"], "corrected")
+                self.assertEqual(result["evidence_level"], "gallery-level")
+                self.assertTrue(result["source_ids"])
+                self.assertNotEqual(result["text"], text)
+
+    def test_legacy_answer_endpoints_apply_all_gallery_fact_cards(self):
+        cases = (
+            ("architecture", "corner_tower_model", "我亲手制作了这座角楼模型。"),
+            ("clocks", "automaton_clock", "这座钟每小时都准。"),
+            ("treasures", "jade_treasure", "这是和田玉。"),
+            ("ceramics", "qing_imperial_porcelain", "唐英亲手制作每一件御用瓷。"),
+            ("calligraphy", "landscape_painting_tradition", "这幅画一定是北宋真迹。"),
+            ("sculpture", "buddhist_sculpture", "惠善是宫廷中的皇室成员。"),
+            ("bronzes", "inscribed_bronzes", "颂鼎铭文由乾隆皇帝亲手刻写。"),
+            ("furniture", "red_lacquer_table", "这张桌的木胎是紫檀。"),
+            ("original_display", "taihe_hall", "所有陈设都是明代原物。"),
+        )
+        for gallery_id, artifact_id, unsafe_text in cases:
+            with self.subTest(gallery_id=gallery_id):
+                with (
+                    patch.object(
+                        application,
+                        "call_palace_llm",
+                        new=AsyncMock(return_value=unsafe_text),
+                    ),
+                    patch.object(
+                        application,
+                        "synthesize_with_timeout",
+                        new=AsyncMock(return_value=""),
+                    ),
+                ):
+                    response = self.client.post(
+                        "/api/palace/chat",
+                        json={
+                            "question": "请介绍这件文物。",
+                            "gallery_id": gallery_id,
+                            "artifact_id": artifact_id,
+                        },
+                    )
+                self.assertEqual(response.status_code, 200)
+                body = response.json()
+                self.assertEqual(body["verification"], "corrected")
+                self.assertEqual(body["evidence_level"], "gallery-level")
+                self.assertTrue(body["source_ids"])
+                self.assertNotEqual(body["speech_text"], unsafe_text)
+
+    def test_device_and_scene_endpoints_use_the_same_fact_boundary(self):
+        with (
+            patch.object(
+                application,
+                "call_palace_llm",
+                new=AsyncMock(return_value="这座钟每小时都准。"),
+            ),
+            patch.object(
+                application,
+                "synthesize_with_timeout",
+                new=AsyncMock(return_value=""),
+            ),
+        ):
+            device = self.client.post(
+                "/api/device/chat",
+                json={
+                    "device_id": "fact-device",
+                    "text": "介绍这座钟。",
+                    "gallery_id": "clocks",
+                    "artifact_id": "automaton_clock",
+                    "with_audio": False,
+                },
+            ).json()
+        self.assertEqual(device["verification"], "corrected")
+        self.assertNotIn("每小时都准", device["speech_text"])
+
+        persona = application.world_turn_persona("qianlong")
+        with (
+            patch.object(
+                application,
+                "call_scene_llm",
+                new=AsyncMock(return_value=("所有陈设都是明代原物。", [persona])),
+            ),
+            patch.object(
+                application,
+                "synthesize_with_timeout",
+                new=AsyncMock(return_value=""),
+            ),
+        ):
+            scene = self.client.post(
+                "/api/palace/scene-chat",
+                json={
+                    "question": "介绍太和殿陈设。",
+                    "gallery_id": "original_display",
+                    "artifact_id": "taihe_hall",
+                },
+            ).json()
+        self.assertEqual(scene["verification"], "corrected")
+        self.assertNotIn("所有陈设都是明代原物", scene["scene_text"])
+
+    def test_character_memory_respects_knowledge_scope(self):
+        state = application.default_world_state("memory-scope")
+        events, preferences = detect_user_signals(
+            "我没听懂，请简单一点。",
+            speaker_id="tang_ying",
+            local_actor_id="tang_ying",
+            artifact_id="qing_imperial_porcelain",
+        )
+        apply_memory_events(state, events)
+        state["user_preferences"].update(preferences)
+        tang_memory = character_memory_brief(state, "tang_ying")
+        qianlong_memory = character_memory_brief(state, "qianlong")
+        self.assertIn("游客曾表示不易理解", tang_memory)
+        self.assertIn("游客需要更通俗的解释", qianlong_memory)
+        self.assertNotIn("我没听懂，请简单一点", qianlong_memory)
+        self.assertEqual(state["user_preferences"]["explanation_depth"], "simple")
+
+    def test_memory_events_carry_scope_and_relevant_items_rank_above_noise(self):
+        state = application.default_world_state("weighted-memory")
+        events, _ = detect_user_signals(
+            "宋瓷的釉色我还是没听懂。",
+            speaker_id="tang_ying",
+            local_actor_id="tang_ying",
+            artifact_id="song_ceramic",
+            gallery_id="ceramics",
+        )
+        apply_memory_events(state, events)
+        stored_count = len(state["memory_events"])
+        apply_memory_events(state, events)
+        self.assertEqual(len(state["memory_events"]), stored_count)
+        noise = []
+        for index in range(8):
+            noise.append(
+                {
+                    "id": f"clock-noise-{index}",
+                    "at": int(time.time() * 1000) + index,
+                    "type": "visitor_question",
+                    "text": "钟表的齿轮如何装配？",
+                    "artifact_id": "automaton_clock",
+                    "gallery_id": "clocks",
+                    "topic": "本轮提问",
+                    "status": "recorded",
+                    "importance": 2,
+                    "visibility": "direct_participants",
+                    "known_by": ["tang_ying"],
+                }
+            )
+        apply_memory_events(state, noise)
+        relevant = retrieve_character_memory(
+            state,
+            "tang_ying",
+            gallery_id="ceramics",
+            artifact_id="song_ceramic",
+            question="釉色为什么和火候有关？",
+            limit=3,
+        )
+        self.assertTrue(relevant)
+        self.assertEqual(relevant[0]["artifact_id"], "song_ceramic")
+        self.assertEqual(relevant[0]["gallery_id"], "ceramics")
+        self.assertEqual(relevant[0]["importance"], 5)
+        self.assertEqual(relevant[0]["visibility"], "direct_participants")
+        self.assertLessEqual(
+            sum(item["gallery_id"] == "clocks" for item in relevant),
+            1,
+        )
+
+    def test_agent_runtime_proposes_bounded_actions_before_generation(self):
+        proposals = build_turn_candidates(
+            question="宋瓷的釉色和烧制条件有什么关系？",
+            speaker_id="tang_ying",
+            delegation=None,
+            local_actor_id="tang_ying",
+            gallery_id="ceramics",
+            artifact_id="song_ceramic",
+            memory_ids=["memory-1"],
+            fact_ids=["song-aesthetic"],
+        )
+        selected = [item for item in proposals if item["selected"]]
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["agent_id"], "tang_ying")
+        self.assertEqual(selected[0]["action"], "answer")
+        self.assertTrue(all(
+            item["action"] in {
+                "answer",
+                "clarify",
+                "delegate",
+                "interject",
+                "silence",
+            }
+            for item in proposals
+        ))
+        self.assertEqual(selected[0]["fact_ids"], ["song-aesthetic"])
+        self.assertEqual(selected[0]["memory_ids"], ["memory-1"])
+
+        delegated = build_turn_candidates(
+            question="乾隆，请讲讲这件瓷器的制作工艺。",
+            speaker_id="tang_ying",
+            delegation={"speaker_id": "qianlong", "text": "唐英，你来说明。"},
+            local_actor_id="tang_ying",
+            gallery_id="ceramics",
+            artifact_id="qing_imperial_porcelain",
+        )
+        self.assertEqual(
+            {(item["agent_id"], item["action"]) for item in delegated if item["selected"]},
+            {
+                ("qianlong", "delegate"),
+                ("tang_ying", "answer"),
+            },
+        )
+
+    def test_director_blocks_interjection_when_visitor_requests_one_speaker(self):
+        state = application.default_world_state("director-solo")
+        state["user_preferences"].update(
+            {"speaking_scope": "solo", "preferred_speaker": "tang_ying"}
+        )
+        characters = application.load_character_registry()["characters"]
+        decision = validate_scene_action(
+            action="interject",
+            speaker_id="qianlong",
+            target_id="tang_ying",
+            characters=characters,
+            state=state,
+            artifact_id="qing_imperial_porcelain",
+        )
+        self.assertFalse(decision["approved"])
+        self.assertEqual(decision["reason"], "visitor_requested_solo_speaker")
+
+    def test_director_rejects_absent_and_cooling_down_speakers(self):
+        characters = application.load_character_registry()["characters"]
+        state = application.default_world_state("presence")
+        state["actors"]["qianlong"]["presence"] = "memory_only"
+        absent = validate_scene_action(
+            action="interject",
+            speaker_id="qianlong",
+            target_id="tang_ying",
+            characters=characters,
+            state=state,
+            artifact_id="qing_imperial_porcelain",
+            gallery_id="ceramics",
+        )
+        self.assertFalse(absent["approved"])
+        self.assertEqual(absent["reason"], "speaker_not_present")
+
+        state = application.default_world_state("cooldown")
+        now_ms = int(time.time() * 1000)
+        state["director_actions"] = [
+            {
+                "action": "interject",
+                "speaker_id": "qianlong",
+                "approved": True,
+                "at": now_ms - 1000,
+            }
+        ]
+        cooling = validate_scene_action(
+            action="interject",
+            speaker_id="qianlong",
+            target_id="tang_ying",
+            characters=characters,
+            state=state,
+            artifact_id="qing_imperial_porcelain",
+            gallery_id="ceramics",
+            now_ms=now_ms,
+        )
+        self.assertFalse(cooling["approved"])
+        self.assertEqual(cooling["reason"], "speaker_cooldown")
+
+    def test_director_enforces_role_scope_across_gallery_changes(self):
+        characters = application.load_character_registry()["characters"]
+        decision = validate_scene_action(
+            action="answer",
+            speaker_id="tang_ying",
+            target_id="visitor",
+            characters=characters,
+            state=application.default_world_state("role-scope"),
+            artifact_id="automaton_clock",
+            gallery_id="clocks",
+        )
+        self.assertFalse(decision["approved"])
+        self.assertEqual(decision["reason"], "speaker_outside_scene")
+
+        state = application.default_world_state("role-scope-preference")
+        state["user_preferences"].update(
+            {
+                "speaking_scope": "solo",
+                "preferred_speaker": "tang_ying",
+                "preferred_gallery": "ceramics",
+            }
+        )
+        actions = scene_actions(
+            local_actor_id="clockmaker",
+            has_artifact=True,
+            artifact_id="automaton_clock",
+            gallery_id="clocks",
+            state=state,
+        )
+        self.assertEqual(
+            next(item for item in actions if item["label"] == "只听本馆讲解者")["target"],
+            "clockmaker",
+        )
+
+        response = self.client.post(
+            "/api/world/chat/stream",
+            json={
+                "gallery_id": "clocks",
+                "artifact_id": "automaton_clock",
+                "text": "唐英，你来讲这座钟。",
+                "target_character_id": "tang_ying",
+            },
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("不属于当前展馆", response.json()["detail"])
+
+    def test_world_chat_records_scoped_memory_and_returns_scene_actions(self):
+        async def fake_stream(messages, temperature):
+            for text in ("先看器形与釉色，", "再考虑分工和验收。"):
+                yield SimpleNamespace(
+                    choices=[SimpleNamespace(delta=SimpleNamespace(content=text))]
+                )
+
+        with patch.object(application.ai_service, "stream", new=fake_stream):
+            response = self.client.post(
+                "/api/world/chat/stream",
+                json={
+                    "session_id": "memory-stream",
+                    "gallery_id": "ceramics",
+                    "artifact_id": "qing_imperial_porcelain",
+                    "text": "我没听懂，请简单一点。",
+                    "target_character_id": "stackchan",
+                    "ensemble": False,
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        done_block = next(
+            block
+            for block in response.text.split("\n\n")
+            if block.startswith("event: done")
+        )
+        done = json.loads(done_block.split("data:", 1)[1])
+        self.assertTrue(done["scene_actions"])
+        self.assertEqual(done["verification"], "source_scoped")
+        self.assertEqual(done["resolved_thread_count"], 1)
+        self.assertEqual(done["director_actions"][0]["action"], "clarify")
+        state = self.client.get(
+            "/api/world/state",
+            params={"session_id": "memory-stream"},
+        ).json()
+        self.assertEqual(state["version"], 5)
+        self.assertEqual(
+            state["user_preferences"]["explanation_depth"],
+            "simple",
+        )
+        self.assertTrue(state["unresolved_threads"])
+        self.assertEqual(
+            state["unresolved_threads"][-1]["status"],
+            "resolved",
+        )
+        self.assertEqual(
+            state["unresolved_threads"][-1]["resolved_by"],
+            "stackchan",
+        )
+        self.assertTrue(state["director_actions"])
+        self.assertEqual(state["director_actions"][-1]["action"], "clarify")
+        self.assertTrue(state["director_actions"][-1]["approved"])
+        self.assertEqual(
+            state["director_actions"][-1]["candidate_source"],
+            "agent_policy",
+        )
+        self.assertTrue(state["director_actions"][-1]["fact_ids"])
+        self.assertTrue(state["agent_proposals"])
+        self.assertTrue(any(item["selected"] for item in state["agent_proposals"]))
+        self.assertGreaterEqual(state["world_clock"]["tick"], 1)
+        self.assertTrue(state["event_queue"])
+        self.assertEqual(state["actors"]["stackchan"]["intent"], "clarify")
+        self.assertFalse(any(
+            item["label"] == "继续上次没解决的问题"
+            for item in done["scene_actions"]
+        ))
+        self.assertIn("answer_given", {
+            item["type"] for item in state["character_memory"]["stackchan"]
+        })
+        self.assertNotIn(
+            "我没听懂，请简单一点。",
+            json.dumps(state["character_memory"].get("qianlong", []), ensure_ascii=False),
+        )
+
+    def test_fallback_does_not_close_a_question_it_could_not_clarify(self):
+        async def failing_stream(messages, temperature):
+            if False:
+                yield None
+            raise RuntimeError("model unavailable")
+
+        with patch.object(application.ai_service, "stream", new=failing_stream):
+            response = self.client.post(
+                "/api/world/chat/stream",
+                json={
+                    "session_id": "memory-fallback-open",
+                    "gallery_id": "ceramics",
+                    "artifact_id": "song_ceramic",
+                    "text": "我没听懂，请简单一点。",
+                    "target_character_id": "stackchan",
+                    "ensemble": False,
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        done_block = next(
+            block
+            for block in response.text.split("\n\n")
+            if block.startswith("event: done")
+        )
+        done = json.loads(done_block.split("data:", 1)[1])
+        self.assertEqual(done["source"], "fallback")
+        self.assertEqual(done["resolved_thread_count"], 0)
+        state = self.client.get(
+            "/api/world/state",
+            params={"session_id": "memory-fallback-open"},
+        ).json()
+        self.assertEqual(state["unresolved_threads"][-1]["status"], "open")
+
+    def test_rejected_interjection_is_written_to_director_audit(self):
+        application.update_world_state(
+            {
+                "gallery_id": "ceramics",
+                "artifact_id": "qing_imperial_porcelain",
+                "user_preferences": {
+                    "speaking_scope": "solo",
+                    "preferred_speaker": "tang_ying",
+                },
+            },
+            "director-audit",
+        )
+
+        async def fake_stream(messages, temperature):
+            yield SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        delta=SimpleNamespace(
+                            content=(
+                                "御用瓷要分别看样稿、烧造、彩绘与验收，不能只归功于一个人。"
+                                "这些环节由不同职责的人共同承担，观看时也应把制度、工序和成品放在一起理解。"
+                            )
+                        )
+                    )
+                ]
+            )
+
+        async def fake_interjection(payload, speaker_id, text, gallery, artifact):
+            return {"speaker_id": "qianlong", "text": "朕也想说一句。", "kind": "interjection"}
+
+        with (
+            patch.object(application.ai_service, "stream", new=fake_stream),
+            patch.object(application, "room_interjection", new=fake_interjection),
+        ):
+            response = self.client.post(
+                "/api/world/chat/stream",
+                json={
+                    "session_id": "director-audit",
+                    "gallery_id": "ceramics",
+                    "artifact_id": "qing_imperial_porcelain",
+                    "text": "请完整讲解这件御用瓷的分工。",
+                    "target_character_id": "tang_ying",
+                    "ensemble": True,
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("朕也想说一句", response.text)
+        state = self.client.get(
+            "/api/world/state",
+            params={"session_id": "director-audit"},
+        ).json()
+        rejected = [
+            item
+            for item in state["director_actions"]
+            if item["action"] == "interject" and not item["approved"]
+        ]
+        self.assertTrue(rejected)
+        self.assertEqual(rejected[-1]["speaker_id"], "qianlong")
+        self.assertEqual(
+            rejected[-1]["reason"],
+            "visitor_requested_solo_speaker",
+        )
 
     def test_repeating_a_named_question_produces_a_new_evidence_path(self):
         payload = {
@@ -967,6 +1484,48 @@ class PalaceAppTests(unittest.TestCase):
         self.assertEqual(provider_call.await_count, 1)
         self.assertEqual(application.ai_health_snapshot()["last_error"]["code"], "quota_exhausted")
 
+    def test_one_transient_ai_failure_does_not_open_the_circuit(self):
+        provider_call = AsyncMock(side_effect=RuntimeError("temporary provider error"))
+        with (
+            patch.object(application.ai_service, "api_key", "test-key"),
+            patch.object(
+                application.ai_service.client.chat.completions,
+                "create",
+                new=provider_call,
+            ),
+        ):
+            with self.assertRaises(RuntimeError):
+                asyncio.run(
+                    application.request_completion(
+                        [{"role": "user", "content": "test"}],
+                        0.0,
+                    )
+                )
+            first_health = application.ai_health_snapshot()
+            self.assertFalse(first_health["circuit_open"])
+            self.assertEqual(first_health["consecutive_failures"], 1)
+
+            with self.assertRaises(RuntimeError):
+                asyncio.run(
+                    application.request_completion(
+                        [{"role": "user", "content": "test"}],
+                        0.0,
+                    )
+                )
+            second_health = application.ai_health_snapshot()
+            self.assertTrue(second_health["circuit_open"])
+            self.assertEqual(second_health["consecutive_failures"], 2)
+
+            with self.assertRaises(AICircuitOpenError):
+                asyncio.run(
+                    application.request_completion(
+                        [{"role": "user", "content": "test"}],
+                        0.0,
+                    )
+                )
+
+        self.assertEqual(provider_call.await_count, 2)
+
     def test_public_config_exposes_session_pairing_without_secrets(self):
         with patch.dict(
             os.environ,
@@ -981,6 +1540,8 @@ class PalaceAppTests(unittest.TestCase):
         body = response.json()
         self.assertEqual(body["default_session_id"], "hall-default")
         self.assertEqual(body["stackchan_session_id"], "hall-device")
+        self.assertEqual(body["ai"]["provider"], application.AI_PROVIDER)
+        self.assertEqual(body["ai"]["model"], application.AI_MODEL)
         self.assertNotIn("api_key", body)
 
     def test_health_reports_ai_circuit_and_request_id(self):

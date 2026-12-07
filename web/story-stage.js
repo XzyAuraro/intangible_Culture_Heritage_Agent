@@ -50,31 +50,46 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.lines = lines;
     this.index = -1;
     this.urls = [];
+    this.urlPromises = [];
     this.paused = false;
     this.finished = false;
     this.voiceRequestDone = false;
     const epoch = this.epoch;
     this.controller = new AbortController();
-    this.voicesReady = this.loadVoices(lines, this.controller.signal).then((urls) => {
-      if (epoch === this.epoch) { this.urls = urls; this.voiceRequestDone = true; }
+    this.urlPromises = lines.map((line, index) => (
+      this.loadVoiceForLine(line, index, this.controller.signal)
+    ));
+    Promise.allSettled(this.urlPromises).then(() => {
+      if (epoch === this.epoch) this.voiceRequestDone = true;
     });
     this.present(0, record);
   }
 
-  async loadVoices(lines, signal) {
+  async loadVoiceForLine(line, index, signal) {
+    if (line.character_id === 'visitor') return '';
+    const epoch = this.epoch;
     try {
       const response = await fetch(`${this.apiBase}/api/world/tts`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
-        body: JSON.stringify({ turns: lines.filter((line) => line.character_id !== 'visitor')
-          .map((line) => ({ speaker_id: line.character_id, text: line.text })) }),
+        body: JSON.stringify({
+          turns: [{ speaker_id: line.character_id, text: line.text }],
+        }),
       });
-      if (!response.ok) return [];
+      if (!response.ok) return '';
       const data = await response.json();
-      let offset = 0;
-      return lines.map((line) => line.character_id === 'visitor' ? '' : data.turns?.[offset++]?.audio_url || '');
+      const url = data.turns?.[0]?.audio_url || '';
+      if (epoch === this.epoch) this.urls[index] = url;
+      return url;
     } catch {
-      return [];
+      return '';
     }
+  }
+
+  async voiceUrl(index, current) {
+    if (this.urls[index]) return this.urls[index];
+    const pending = this.urlPromises[index];
+    const url = pending ? await pending : '';
+    return current() ? url : '';
   }
 
   pair(line) {
@@ -160,9 +175,8 @@ window.PalaceStoryStage = class PalaceStoryStage {
       return;
     }
     this.status(`${name} · 正在准备语音`);
-    await this.voicesReady;
+    const url = await this.voiceUrl(index, current);
     if (!current()) return;
-    const url = this.urls[index];
     if (!url) {
       this.status('本句语音暂不可用，可阅读气泡或继续下一句');
       this.onPlayback('failed', line);
@@ -214,14 +228,31 @@ window.PalaceStoryStage = class PalaceStoryStage {
     if (this.index + 1 < this.lines.length) this.present(this.index + 1);
   }
 
+  append(line) {
+    if (!line?.text) return;
+    const index = this.lines.length;
+    this.lines.push(line);
+    this.urlPromises[index] = this.loadVoiceForLine(line, index, this.controller?.signal);
+    if (this.finished) {
+      this.present(index);
+    } else {
+      this.status(this.lines[this.index]?.character_id === line.character_id
+        ? '这段话后还有一句补充'
+        : '对方准备接一句');
+    }
+  }
+
   replay() {
-    if (this.voice && this.voiceRequestDone && (!this.urls[this.index] || this.audio.error)) {
-      this.controller?.abort();
-      this.controller = new AbortController();
+    if (this.voice && (!this.urls[this.index] || this.audio.error)) {
       const epoch = this.epoch;
       this.voiceRequestDone = false;
-      this.voicesReady = this.loadVoices(this.lines, this.controller.signal).then((urls) => {
-        if (epoch === this.epoch) { this.urls = urls; this.voiceRequestDone = true; }
+      this.urlPromises[this.index] = this.loadVoiceForLine(
+        this.lines[this.index],
+        this.index,
+        this.controller?.signal,
+      );
+      this.urlPromises[this.index].then(() => {
+        if (epoch === this.epoch) this.voiceRequestDone = true;
       });
     }
     this.present(this.index, false);

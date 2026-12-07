@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import hashlib
 import hmac
 import json
@@ -22,7 +23,24 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from palace_services.agent_runtime import actor_runtime_defaults, build_turn_candidates
 from palace_services.ai import AIClient
+from palace_services.director import (
+    character_allowed_in_scene,
+    scene_actions,
+    validate_scene_action,
+)
+from palace_services.facts import fact_card_for, ground_with_fact_card, load_fact_cards
+from palace_services.memory import (
+    apply_memory_events,
+    build_answer_memory,
+    character_memory_brief,
+    detect_user_signals,
+    open_understanding_threads,
+    resolve_unresolved_threads,
+    retrieve_character_memory,
+    unresolved_threads_for,
+)
 
 
 logger = logging.getLogger("palace_agent")
@@ -40,6 +58,7 @@ PERSONA_CORPUS_PATH = DATA_DIR / "palace_persona_corpus.json"
 CHARACTER_REGISTRY_PATH = DATA_DIR / "character_registry.json"
 WORLD_STORY_TEMPLATES_PATH = DATA_DIR / "world_story_templates.json"
 SOURCE_MANIFEST_PATH = DATA_DIR / "source_manifest.json"
+FACT_CARDS_PATH = DATA_DIR / "palace_fact_cards.json"
 STATE_DB_PATH = DATA_DIR / "palace_state.db"
 
 AUDIO_DIR.mkdir(exist_ok=True)
@@ -148,15 +167,33 @@ def stackchan_mcp_enabled() -> bool:
     return flag in {"1", "true", "yes", "on"} and bool(endpoint)
 
 
+DEFAULT_LLM_PROVIDER = "minimax"
+DEFAULT_LLM_MODEL = "minimax-m4"
+DEFAULT_LLM_BASE_URL = "https://tokenhub.tencentmaas.com/v1"
+
 API_KEY = (
-    os.getenv("CULTURE_AGENT_DASHSCOPE_API_KEY")
+    os.getenv("CULTURE_AGENT_LLM_API_KEY")
+    or os.getenv("LLM_API_KEY")
+    or os.getenv("CULTURE_AGENT_DASHSCOPE_API_KEY")
     or os.getenv("DASHSCOPE_API_KEY")
     or os.getenv("ALIYUN_API_KEY")
 )
+AI_PROVIDER = os.getenv("LLM_PROVIDER", DEFAULT_LLM_PROVIDER).strip() or DEFAULT_LLM_PROVIDER
+AI_MODEL = (
+    os.getenv("LLM_MODEL")
+    or os.getenv("DASHSCOPE_MODEL")
+    or DEFAULT_LLM_MODEL
+).strip()
+AI_BASE_URL = (
+    os.getenv("LLM_BASE_URL")
+    or os.getenv("DASHSCOPE_BASE_URL")
+    or DEFAULT_LLM_BASE_URL
+).strip()
 ai_service = AIClient(
     API_KEY,
-    model=os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
-    base_url=os.getenv("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+    provider=AI_PROVIDER,
+    model=AI_MODEL,
+    base_url=AI_BASE_URL,
     timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "35")),
     max_retries=int(os.getenv("LLM_MAX_RETRIES", "1")),
 )
@@ -173,8 +210,8 @@ def ai_health_snapshot() -> dict[str, Any]:
 def initial_ai_status() -> dict[str, Any]:
     return {
         "status": "ready" if API_KEY else "disabled",
-        "provider": "dashscope",
-        "model": os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
+        "provider": AI_PROVIDER,
+        "model": AI_MODEL,
     }
 
 
@@ -305,7 +342,7 @@ def publish_web_state(payload: dict[str, Any], session_id: str | None = None) ->
     return publish_persisted_state("web_state", "updated_at", payload, session_id)
 
 
-WORLD_STATE_VERSION = 2
+WORLD_STATE_VERSION = 5
 
 
 def default_world_state(session_id: str | None = None) -> dict[str, Any]:
@@ -331,6 +368,20 @@ def default_world_state(session_id: str | None = None) -> dict[str, Any]:
         "cards": [],
         "unlocked_route_stops": [],
         "relationships": {},
+        "memory_events": [],
+        "character_memory": {},
+        "unresolved_threads": [],
+        "user_preferences": {
+            "explanation_depth": "standard",
+            "speaking_scope": "ensemble",
+            "preferred_speaker": None,
+            "preferred_gallery": None,
+        },
+        "director_actions": [],
+        "agent_proposals": [],
+        "world_clock": {"tick": 0, "updated_at": None},
+        "event_queue": [],
+        "active_actions": [],
         "triggered_events": [],
         "playback": {"status": "idle", "line_id": None},
         "actors": {
@@ -340,6 +391,7 @@ def default_world_state(session_id: str | None = None) -> dict[str, Any]:
                 "activity": "reviewing_memorials",
                 "emotion": "curious",
                 "attention": None,
+                **actor_runtime_defaults(),
             },
             "stackchan": {
                 "presence": "on_site",
@@ -347,6 +399,7 @@ def default_world_state(session_id: str | None = None) -> dict[str, Any]:
                 "activity": "guiding_visitor",
                 "emotion": "friendly",
                 "attention": None,
+                **actor_runtime_defaults(),
             },
             "visitor": {
                 "presence": "on_site",
@@ -354,6 +407,7 @@ def default_world_state(session_id: str | None = None) -> dict[str, Any]:
                 "activity": "visiting_palace",
                 "emotion": "curious",
                 "attention": None,
+                **actor_runtime_defaults(),
             },
         },
         "current_turn_id": None,
@@ -368,6 +422,16 @@ def read_world_state(session_id: str | None = None) -> dict[str, Any]:
     if not persisted.get("active"):
         return state
     state.update(persisted)
+    for actor_id, actor in (state.get("actors") or {}).items():
+        state["actors"][actor_id] = {
+            **actor_runtime_defaults(),
+            **actor,
+        }
+    state["world_clock"] = {
+        "tick": 0,
+        "updated_at": None,
+        **(state.get("world_clock") or {}),
+    }
     state["version"] = WORLD_STATE_VERSION
     return state
 
@@ -385,6 +449,9 @@ def update_world_state(payload: dict[str, Any], session_id: str | None = None) -
     state["active"] = True
     now = int(time.time() * 1000)
     state["world_time"] = now
+    clock = state.setdefault("world_clock", {"tick": 0, "updated_at": None})
+    clock["tick"] = int(clock.get("tick") or 0) + 1
+    clock["updated_at"] = now
     previous_artifact = state.get("artifact_id")
 
     for field in (
@@ -431,7 +498,11 @@ def update_world_state(payload: dict[str, Any], session_id: str | None = None) -
         value = payload.get(item_field)
         if value:
             values = state.setdefault(field, [])
-            values.append({"at": now, "text": str(value)[:600]})
+            record = {"at": now, "text": str(value)[:600]}
+            if field == "question_log":
+                record["gallery_id"] = payload.get("gallery_id")
+                record["artifact_id"] = payload.get("artifact_id")
+            values.append(record)
             state[field] = values[-50:]
 
     character_id = payload.get("relationship_character_id")
@@ -442,6 +513,133 @@ def update_world_state(payload: dict[str, Any], session_id: str | None = None) -
         current["score"] = max(1, min(50, int(current.get("score", 1)) + delta))
         current["last_at"] = now
         relationships[character_id] = current
+
+    preferences = payload.get("user_preferences")
+    if isinstance(preferences, dict):
+        current_preferences = state.setdefault("user_preferences", {})
+        for key in (
+            "explanation_depth",
+            "speaking_scope",
+            "preferred_speaker",
+            "preferred_gallery",
+        ):
+            if preferences.get(key) is not None:
+                current_preferences[key] = preferences[key]
+        current_preferences["updated_at"] = now
+
+    memory_events = payload.get("memory_events")
+    if isinstance(memory_events, list):
+        apply_memory_events(state, memory_events)
+
+    director_action = payload.get("director_action")
+    director_actions = [
+        director_action,
+        *(payload.get("director_actions") or []),
+    ]
+    characters = load_character_registry().get("characters", {})
+    action_records = state.setdefault("director_actions", [])
+    for action in director_actions:
+        if not isinstance(action, dict) or not action.get("action"):
+            continue
+        try:
+            confidence = float(action.get("confidence") or 0)
+        except (TypeError, ValueError):
+            confidence = 0.0
+        action_records.append(
+            {
+                "id": uuid.uuid4().hex,
+                "at": now,
+                "action": str(action.get("action"))[:80],
+                "speaker_id": action.get("speaker_id"),
+                "target_id": action.get("target_id"),
+                "approved": bool(action.get("approved", True)),
+                "reason": str(action.get("reason") or "")[:160],
+                "candidate_source": str(action.get("candidate_source") or "")[:80],
+                "confidence": max(0.0, min(1.0, confidence)),
+                "fact_ids": [
+                    str(item)[:120]
+                    for item in action.get("fact_ids") or []
+                ][:24],
+                "memory_ids": [
+                    str(item)[:120]
+                    for item in action.get("memory_ids") or []
+                ][:24],
+                "proposed_reason": str(action.get("proposed_reason") or "")[:240],
+            }
+        )
+        speaker_id = str(action.get("speaker_id") or "")
+        if speaker_id and speaker_id in characters:
+            actors = state.setdefault("actors", {})
+            actor = {
+                **actor_runtime_defaults(),
+                **actors.get(speaker_id, {}),
+            }
+            actor["character_id"] = speaker_id
+            actor["intent"] = str(action.get("action") or "idle")[:80]
+            actor["last_action_at"] = now
+            if action.get("approved", True):
+                actor["last_spoke_at"] = now
+                if action.get("action") == "interject":
+                    cooldown_ms = max(
+                        0,
+                        int(
+                            float(
+                                os.getenv(
+                                    "SPEAKER_INTERJECTION_COOLDOWN_SECONDS",
+                                    "12",
+                                )
+                            )
+                            * 1000
+                        ),
+                    )
+                    actor["cooldown_until"] = max(
+                        int(actor.get("cooldown_until") or 0),
+                        now + cooldown_ms,
+                    )
+            actors[speaker_id] = actor
+    state["director_actions"] = action_records[-50:]
+
+    proposals = payload.get("agent_proposals")
+    if isinstance(proposals, list):
+        stored_proposals = state.setdefault("agent_proposals", [])
+        for proposal in proposals[:16]:
+            if not isinstance(proposal, dict) or not proposal.get("agent_id"):
+                continue
+            stored_proposals.append(
+                {
+                    "id": uuid.uuid4().hex,
+                    "at": now,
+                    "agent_id": str(proposal.get("agent_id"))[:80],
+                    "action": str(proposal.get("action") or "silence")[:80],
+                    "target_id": proposal.get("target_id"),
+                    "intent": str(proposal.get("intent") or "")[:80],
+                    "priority": max(
+                        0.0,
+                        min(1.0, float(proposal.get("priority") or 0)),
+                    ),
+                    "selected": bool(proposal.get("selected")),
+                    "reason": str(proposal.get("reason") or "")[:240],
+                    "gallery_id": proposal.get("gallery_id"),
+                    "artifact_id": proposal.get("artifact_id"),
+                    "fact_ids": [
+                        str(item)[:120]
+                        for item in proposal.get("fact_ids") or []
+                    ][:24],
+                    "memory_ids": [
+                        str(item)[:120]
+                        for item in proposal.get("memory_ids") or []
+                    ][:24],
+                }
+            )
+        state["agent_proposals"] = stored_proposals[-100:]
+
+    resolved_thread_ids = payload.get("resolved_thread_ids")
+    if isinstance(resolved_thread_ids, list):
+        resolve_unresolved_threads(
+            state,
+            [str(item) for item in resolved_thread_ids if item],
+            resolver_id=str(payload.get("resolved_by") or "stackchan")[:80],
+        )
 
     event = payload.get("event")
     if isinstance(event, dict) and event.get("type"):
@@ -455,6 +653,9 @@ def update_world_state(payload: dict[str, Any], session_id: str | None = None) -
         events = state.setdefault("event_log", [])
         events.append(event_record)
         state["event_log"] = events[-100:]
+        queue = state.setdefault("event_queue", [])
+        queue.append({**event_record, "status": "processed", "processed_at": now})
+        state["event_queue"] = queue[-100:]
         append_unique("triggered_events", event_record["type"], 200)
 
     if payload.get("story_completed"):
@@ -468,7 +669,6 @@ def update_world_state(payload: dict[str, Any], session_id: str | None = None) -
         payload.get("actor"),
         *(payload.get("actors") or []),
     ]
-    characters = load_character_registry().get("characters", {})
     for actor_patch in actor_patches:
         if not isinstance(actor_patch, dict) or not actor_patch.get("character_id"):
             continue
@@ -480,11 +680,23 @@ def update_world_state(payload: dict[str, Any], session_id: str | None = None) -
             **actors.get(actor_id, {}),
             **{
                 key: actor_patch[key]
-                for key in ("presence", "location_id", "activity", "emotion", "attention")
+                for key in (
+                    "presence",
+                    "location_id",
+                    "activity",
+                    "emotion",
+                    "attention",
+                    "intent",
+                    "available",
+                    "last_spoke_at",
+                    "last_action_at",
+                    "cooldown_until",
+                )
                 if actor_patch.get(key) is not None
             },
             "character_id": actor_id,
         }
+        actor = {**actor_runtime_defaults(), **actor}
         actors[actor_id] = actor
     if payload.get("interrupt"):
         state["interruption_token"] = int(state.get("interruption_token") or 0) + 1
@@ -676,6 +888,10 @@ def load_source_manifest() -> dict[str, Any]:
         return {"version": 0, "accessed_at": "", "sources": {}}
 
 
+def load_palace_fact_cards() -> dict[str, Any]:
+    return load_fact_cards(FACT_CARDS_PATH)
+
+
 def load_world_story_templates() -> dict[str, Any]:
     try:
         return json.loads(WORLD_STORY_TEMPLATES_PATH.read_text(encoding="utf-8"))
@@ -700,6 +916,7 @@ def load_palace() -> dict[str, Any]:
     source_manifest = load_source_manifest()
     sources = source_manifest.get("sources", {})
     palace["character_registry"] = load_character_registry()
+    palace["fact_cards"] = load_palace_fact_cards()
     palace["world_local_actors"] = WORLD_LOCAL_ACTORS
     palace["world_story_templates"] = load_world_story_templates()
     palace["source_manifest"] = {
@@ -1761,6 +1978,11 @@ class WorldActorPatch(BaseModel):
     activity: str | None = Field(default=None, max_length=80)
     emotion: str | None = Field(default=None, max_length=40)
     attention: str | None = Field(default=None, max_length=120)
+    intent: str | None = Field(default=None, max_length=80)
+    available: bool | None = None
+    last_spoke_at: int | None = Field(default=None, ge=0)
+    last_action_at: int | None = Field(default=None, ge=0)
+    cooldown_until: int | None = Field(default=None, ge=0)
 
 
 class WorldStateRequest(BaseModel):
@@ -1780,6 +2002,13 @@ class WorldStateRequest(BaseModel):
     card_id: str | None = Field(default=None, max_length=160)
     route_stop: str | None = Field(default=None, max_length=80)
     playback: dict[str, Any] | None = None
+    memory_events: list[dict[str, Any]] | None = Field(default=None, max_length=12)
+    user_preferences: dict[str, Any] | None = None
+    director_action: dict[str, Any] | None = None
+    director_actions: list[dict[str, Any]] | None = Field(default=None, max_length=8)
+    agent_proposals: list[dict[str, Any]] | None = Field(default=None, max_length=16)
+    resolved_thread_ids: list[str] | None = Field(default=None, max_length=8)
+    resolved_by: str | None = Field(default=None, max_length=80)
     event: WorldEventRequest | None = None
     actor: WorldActorPatch | None = None
     interrupt: bool = False
@@ -1973,8 +2202,8 @@ async def public_config():
         "default_session_id": default_session_id(),
         "stackchan_session_id": stackchan_session_id(),
         "ai": {
-            "provider": "dashscope",
-            "model": os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
+            "provider": ai_service.provider,
+            "model": ai_service.model,
             "configured": bool(API_KEY),
         },
     }
@@ -2150,6 +2379,8 @@ def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, An
     requested = characters.get(requested, {}).get("replaced_by", requested)
     if requested not in characters or not characters[requested].get("can_speak"):
         raise HTTPException(status_code=422, detail="该角色不能作为回答者。")
+    if not character_allowed_in_scene(requested, characters, gallery["id"]):
+        raise HTTPException(status_code=422, detail="该角色不属于当前展馆，请选择本馆讲解者。")
     personal = any(word in payload.text for word in ("喜欢", "审美", "趣味", "你觉得", "感受", "题诗", "点评", "怎么看", "你是谁", "介绍自己", "介绍你"))
     technical = any(word in payload.text for word in ("讲解", "介绍", "烧", "釉", "工艺", "制作", "结构", "来源", "材质", "为什么", "重要", "年代", "用途", "制度", "尺寸", "是什么", "工序", "怎么做"))
     if requested == "qianlong" and technical and not personal and payload.reply_style != "perspective":
@@ -2222,7 +2453,8 @@ async def room_interjection(payload: WorldChatStreamRequest, speaker_id: str, te
     request = [{"role": "system", "content": system},
                {"role": "user", "content": json.dumps(context, ensure_ascii=False)}]
     try:
-        completion = await asyncio.wait_for(ai_service.complete(request, temperature=0.8), timeout=3.5)
+        timeout = max(0.8, float(os.getenv("INTERJECTION_TIMEOUT_SECONDS", "1.8")))
+        completion = await asyncio.wait_for(ai_service.complete(request, temperature=0.8), timeout=timeout)
         line = clean_world_dialogue(str(completion.choices[0].message.content or ""), speaker_id)
         if not line:
             return None
@@ -2239,10 +2471,9 @@ def room_dialogue_turns(speaker_id: str, text: str, delegation: dict[str, str] |
     if delegation:
         turns.append({**delegation, "to": speaker_id, "action": "nod", "kind": "delegation"})
     head, tail = text, ""
-    if interjection:
-        first = re.match(r"^(.{12,}?[。！？])(.{12,})$", text, re.DOTALL)
-        if first:
-            head, tail = first.groups()
+    first = re.match(r"^(.{12,}?[。！？])(.{12,})$", text, re.DOTALL)
+    if first:
+        head, tail = first.groups()
     turns.append({"speaker_id": speaker_id, "text": head, "to": "visitor", "kind": "answer"})
     if interjection:
         turns.append({**interjection, "to": speaker_id, "action": "curious"})
@@ -2291,6 +2522,27 @@ def build_world_chat_messages(
         .get(speaker_id, {})
         .get("score", 1)
     )
+    scoped_memory = character_memory_brief(
+        world_state,
+        speaker_id,
+        gallery_id=gallery["id"],
+        artifact_id=payload.artifact_id,
+        question=payload.text,
+    )
+    unresolved = unresolved_threads_for(
+        world_state,
+        speaker_id,
+        payload.artifact_id,
+    )
+    preferences = world_state.get("user_preferences") or {}
+    unresolved_text = "；".join(
+        item.get("text", "") for item in unresolved if item.get("text")
+    ) or "没有与当前文物相关、且你有权引用的未解决问题。"
+    preference_text = (
+        f"解释深度：{preferences.get('explanation_depth', 'standard')}；"
+        f"发言范围：{preferences.get('speaking_scope', 'ensemble')}；"
+        f"指定主讲：{preferences.get('preferred_speaker') or '未指定'}"
+    )
     system = f"""你正在参与一个可实时对话的故宫虚拟小世界。
 你现在只扮演“{persona.get('name', speaker_id)}”，由真实游客直接与你交谈。
 
@@ -2308,7 +2560,9 @@ def build_world_chat_messages(
 【可核对资料】
 {evidence}
 
-【世界记忆】{world_memory_brief(world_state)}
+【你能引用的角色记忆】{scoped_memory}
+【你可以接续的未解决问题】{unresolved_text}
+【游客明确偏好】{preference_text}
 【当前关系】第{max(1, relationship_score)}次交流，{describe_relationship(relationship_score)}
 
 回答要求：
@@ -2376,17 +2630,115 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
     state = read_world_state(payload.session_id)
     speaker_id, delegation = world_chat_assignment(payload, gallery, artifact)
     persona = world_turn_persona(speaker_id)
+    local_actor_id = WORLD_LOCAL_ACTORS.get(gallery["id"], "display_officer")
+    solo_requested = any(
+        phrase in payload.text
+        for phrase in ("只听", "只让", "不要乾隆插话", "不要别人插话")
+    )
+    signal_events, preference_patch = detect_user_signals(
+        payload.text,
+        speaker_id=speaker_id,
+        local_actor_id=local_actor_id,
+        artifact_id=payload.artifact_id,
+        gallery_id=gallery["id"],
+        target_is_solo=solo_requested,
+    )
+    if preference_patch.get("preferred_speaker"):
+        preference_patch["preferred_gallery"] = gallery["id"]
+    effective_state = copy.deepcopy(state)
+    apply_memory_events(effective_state, signal_events)
+    effective_state.setdefault("user_preferences", {}).update(preference_patch)
+    memory_ids = [
+        str(item.get("id"))
+        for item in retrieve_character_memory(
+            effective_state,
+            speaker_id,
+            gallery_id=gallery["id"],
+            artifact_id=payload.artifact_id,
+            question=payload.text,
+            limit=6,
+        )
+        if item.get("id")
+    ]
+    card = fact_card_for(load_palace_fact_cards(), payload.artifact_id)
+    fact_ids = [
+        str(item.get("id"))
+        for item in (card or {}).get("claims") or []
+        if item.get("id")
+    ]
+    runtime_actors = effective_state.setdefault("actors", {})
+    for character_id, presence in (
+        (speaker_id, "on_site"),
+        (local_actor_id, "on_site"),
+        ("stackchan", "on_site"),
+        ("visitor", "on_site"),
+    ):
+        actor = {
+            **actor_runtime_defaults(),
+            **runtime_actors.get(character_id, {}),
+            "character_id": character_id,
+        }
+        actor["available"] = True
+        actor["location_id"] = gallery["id"]
+        actor["presence"] = presence
+        actor["attention"] = artifact["id"] if payload.artifact_id else gallery["id"]
+        runtime_actors[character_id] = actor
+    agent_proposals = build_turn_candidates(
+        question=payload.text,
+        speaker_id=speaker_id,
+        delegation=delegation,
+        local_actor_id=local_actor_id,
+        gallery_id=gallery["id"],
+        artifact_id=payload.artifact_id,
+        memory_ids=memory_ids,
+        fact_ids=fact_ids,
+    )
+    characters = load_character_registry().get("characters", {})
+    selected_candidates = [
+        item for item in agent_proposals if item.get("selected")
+    ]
+    scene_decisions: list[dict[str, Any]] = []
+    for candidate in selected_candidates:
+        decision = validate_scene_action(
+            action=str(candidate.get("action") or "answer"),
+            speaker_id=str(candidate.get("agent_id") or speaker_id),
+            target_id=str(candidate.get("target_id") or "visitor"),
+            characters=characters,
+            state=effective_state,
+            artifact_id=payload.artifact_id,
+            gallery_id=gallery["id"],
+            candidate_source="agent_policy",
+            confidence=float(candidate.get("priority") or 0),
+            fact_ids=fact_ids,
+            memory_ids=memory_ids,
+            proposed_reason=str(candidate.get("reason") or ""),
+        )
+        if not decision["approved"]:
+            raise HTTPException(
+                status_code=409,
+                detail=f"当前场景不能执行该人物行动：{decision['reason']}",
+            )
+        scene_decisions.append(
+            {
+                "action": candidate.get("action"),
+                "speaker_id": candidate.get("agent_id"),
+                "target_id": candidate.get("target_id"),
+                **decision,
+            }
+        )
+    main_decision = scene_decisions[-1]
     messages = build_world_chat_messages(
         payload,
         gallery,
         artifact,
-        state,
+        effective_state,
         speaker_id,
     )
 
     async def generate():
         full_text = ""
         source = "llm"
+        verification = "provisional"
         ai_status: dict[str, Any] = initial_ai_status()
         yield sse_event(
             "meta",
@@ -2396,6 +2748,7 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
                 "gallery_id": gallery["id"],
                 "artifact_id": payload.artifact_id,
                 "delegation": delegation,
+                "verification": verification,
             },
         )
         try:
@@ -2457,10 +2810,48 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
         if grounded != full_text:
             full_text = grounded
             source = "grounded"
+        fact_result = ground_with_fact_card(
+            full_text,
+            card,
+            payload.text,
+            speaker_id,
+        )
+        if fact_result["changed"]:
+            full_text = fact_result["text"]
+            source = "grounded"
+        verification = fact_result["status"]
         full_text = limit_world_reply(full_text, speaker_id)
-        companion_id = room_interjection_speaker(payload, speaker_id, full_text, delegation)
-        interjection = await room_interjection(payload, companion_id, full_text, gallery, artifact) if companion_id and source == "llm" else None
-        turns = room_dialogue_turns(speaker_id, full_text, delegation, interjection)
+        resolved_thread_ids = (
+            open_understanding_threads(
+                effective_state,
+                artifact_id=payload.artifact_id,
+                resolver_id=speaker_id,
+            )
+            if speaker_id == "stackchan"
+            and not delegation
+            and main_decision["approved"]
+            and source != "fallback"
+            else []
+        )
+        if resolved_thread_ids:
+            resolve_unresolved_threads(
+                effective_state,
+                resolved_thread_ids,
+                resolver_id=speaker_id,
+            )
+        turns = room_dialogue_turns(speaker_id, full_text, delegation, None)
+        answer_memory = build_answer_memory(
+            visitor_text=payload.text,
+            speaker_id=speaker_id,
+            artifact_id=payload.artifact_id,
+            answer_text=full_text,
+            delegation=delegation,
+            interjection=None,
+            gallery_id=gallery["id"],
+            verification=verification,
+            evidence_level=fact_result["evidence_level"],
+            source_ids=fact_result["source_ids"],
+        )
         latest_web = read_web_state(payload.session_id)
         context_current = not latest_web.get("active") or (
             latest_web.get("gallery_id") == gallery["id"]
@@ -2486,6 +2877,12 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
                         "attention": artifact["id"],
                     }
                 ],
+                "memory_events": [*signal_events, *answer_memory],
+                "user_preferences": preference_patch,
+                "director_actions": scene_decisions,
+                "agent_proposals": agent_proposals,
+                "resolved_thread_ids": resolved_thread_ids,
+                "resolved_by": speaker_id,
                 "event": {
                     "type": "world_chat_completed",
                     "text": payload.text,
@@ -2499,10 +2896,71 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
                 "display_name": persona.get("name", speaker_id),
                 "text": full_text,
                 "source": source,
+                "verification": verification,
                 "ai_status": ai_status,
                 "delegation": delegation,
                 "contexts": retrieve_palace_contexts(payload.text, gallery, artifact),
                 "turns": turns,
+                "resolved_thread_count": len(resolved_thread_ids),
+                "director_actions": scene_decisions,
+                "agent_proposals": agent_proposals,
+                "scene_actions": scene_actions(
+                    local_actor_id=local_actor_id,
+                    has_artifact=bool(payload.artifact_id),
+                    artifact_id=payload.artifact_id,
+                    gallery_id=gallery["id"],
+                    state=effective_state,
+                ),
+            },
+        )
+        # Optional reactions never hold up the main answer or its first voice clip.
+        # The browser keeps reading this stream and appends an approved line when it arrives.
+        companion_id = room_interjection_speaker(payload, speaker_id, full_text, delegation)
+        interjection = (
+            await room_interjection(payload, companion_id, full_text, gallery, artifact)
+            if companion_id and source == "llm"
+            else None
+        )
+        if not interjection:
+            return
+        interjection_action = "clarify" if interjection["speaker_id"] == "stackchan" else "interject"
+        interjection_decision = validate_scene_action(
+            action=interjection_action,
+            speaker_id=interjection["speaker_id"],
+            target_id=speaker_id,
+            characters=characters,
+            state=effective_state,
+            artifact_id=payload.artifact_id,
+            gallery_id=gallery["id"],
+            candidate_source="companion_rule",
+            confidence=0.7,
+            fact_ids=fact_ids,
+            memory_ids=memory_ids,
+            proposed_reason="a bounded second speaker matched the current scene",
+        )
+        decision = {
+            "action": interjection_action,
+            "speaker_id": interjection["speaker_id"],
+            "target_id": speaker_id,
+            **interjection_decision,
+        }
+        if context_current:
+            update_world_state(
+                {"director_action": decision},
+                payload.session_id,
+            )
+        if not interjection_decision["approved"]:
+            return
+        yield sse_event(
+            "actor_line",
+            {
+                "turn": {
+                    **interjection,
+                    "to": speaker_id,
+                    "action": "curious",
+                    "kind": "interjection",
+                },
+                "director_action": decision,
             },
         )
 
@@ -2527,6 +2985,27 @@ async def world_turn_endpoint(payload: WorldTurnRequest):
     artifact = find_artifact(gallery, payload.artifact_id)
     state = read_world_state(payload.session_id)
     response = build_world_turn_response(payload, gallery, artifact, state)
+    card = fact_card_for(load_palace_fact_cards(), artifact["id"])
+    turn_checks = []
+    for turn in response["turns"]:
+        check = ground_with_fact_card(
+            turn["text"],
+            card,
+            payload.text,
+            turn.get("speaker_id"),
+        )
+        turn["text"] = check["text"]
+        turn["verification"] = check["status"]
+        turn_checks.append(check)
+    response["verification"] = (
+        "corrected"
+        if any(check["status"] == "corrected" for check in turn_checks)
+        else turn_checks[0]["status"]
+        if turn_checks
+        else "unscoped"
+    )
+    response["evidence_level"] = turn_checks[0]["evidence_level"] if turn_checks else None
+    response["source_ids"] = turn_checks[0]["source_ids"] if turn_checks else []
     if payload.with_audio and response["turns"]:
         audio_results = await asyncio.gather(
             *[
@@ -3116,6 +3595,13 @@ async def palace_chat(payload: PalaceChatRequest):
         error = classify_ai_error(exc)
         warnings.append(error["message"])
         ai_status = {"status": "fallback", **error}
+    fact_result = ground_with_fact_card(
+        speech_text,
+        fact_card_for(load_palace_fact_cards(), artifact["id"]),
+        payload.question,
+        resolve_character_id(requested_persona),
+    )
+    speech_text = fact_result["text"]
     try:
         audio_url = await synthesize_with_timeout(speech_text)
     except Exception:
@@ -3139,6 +3625,9 @@ async def palace_chat(payload: PalaceChatRequest):
         "contexts": bundle["contexts"],
         "audio_url": audio_url,
         "ai_status": ai_status,
+        "verification": fact_result["status"],
+        "evidence_level": fact_result["evidence_level"],
+        "source_ids": fact_result["source_ids"],
     }
 
 
@@ -3167,6 +3656,13 @@ async def device_chat(payload: DeviceChatRequest, request: Request):
         error = classify_ai_error(exc)
         warnings.append(error["message"])
         ai_status = {"status": "fallback", **error}
+    fact_result = ground_with_fact_card(
+        speech_text,
+        fact_card_for(load_palace_fact_cards(), artifact["id"]),
+        question,
+        resolve_character_id(persona),
+    )
+    speech_text = fact_result["text"]
     if payload.with_audio:
         try:
             audio_url = await synthesize_with_timeout(speech_text)
@@ -3201,6 +3697,9 @@ async def device_chat(payload: DeviceChatRequest, request: Request):
         "audio_absolute_url": audio_absolute_url,
         "with_audio": payload.with_audio,
         "ai_status": ai_status,
+        "verification": fact_result["status"],
+        "evidence_level": fact_result["evidence_level"],
+        "source_ids": fact_result["source_ids"],
         "device_contract": {
             "request": {
                 "device_id": device_id,
@@ -3233,6 +3732,13 @@ async def palace_scene_chat(payload: PalaceSceneRequest):
         error = classify_ai_error(exc)
         warnings.append(error["message"])
         ai_status = {"status": "fallback", **error}
+    fact_result = ground_with_fact_card(
+        scene_text,
+        fact_card_for(load_palace_fact_cards(), artifact["id"]),
+        payload.question,
+        None,
+    )
+    scene_text = fact_result["text"]
     try:
         audio_url = await synthesize_with_timeout(strip_dialogue_speakers(scene_text, personas))
     except Exception:
@@ -3255,6 +3761,9 @@ async def palace_scene_chat(payload: PalaceSceneRequest):
         "contexts": bundle["contexts"],
         "audio_url": audio_url,
         "ai_status": ai_status,
+        "verification": fact_result["status"],
+        "evidence_level": fact_result["evidence_level"],
+        "source_ids": fact_result["source_ids"],
     }
 
 

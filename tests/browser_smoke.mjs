@@ -10,7 +10,8 @@ const python = process.env.PYTHON || (existsSync('.venv/Scripts/python.exe') ? '
   : existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3');
 const base = `http://127.0.0.1:${port}`;
 const server = spawn(python, ['-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', String(port)], {
-  env: { ...process.env, CULTURE_AGENT_DASHSCOPE_API_KEY: '', DASHSCOPE_API_KEY: '', ALIYUN_API_KEY: '',
+  env: { ...process.env, CULTURE_AGENT_LLM_API_KEY: '', LLM_API_KEY: '',
+    CULTURE_AGENT_DASHSCOPE_API_KEY: '', DASHSCOPE_API_KEY: '', ALIYUN_API_KEY: '',
     ENABLE_STACKCHAN_MCP_BRIDGE: 'false', RATE_LIMIT_PER_MINUTE: '1200', AI_RATE_LIMIT_PER_MINUTE: '120' },
   stdio: ['ignore', 'ignore', 'pipe'],
 });
@@ -23,7 +24,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
   if (!ready) throw new Error(`Local test server failed to start.\n${log}`);
-  for (const file of ['tests/local_preview_cache.cjs', 'tests/visit_arrival.cjs', 'tests/room_context.cjs', 'tests/visit_room.cjs', 'tests/specialist_cast.cjs', 'tests/gallery_scenes.cjs', 'tests/story_stage.cjs']) {
+  for (const file of ['tests/local_preview_cache.cjs', 'tests/visit_arrival.cjs', 'tests/voice_latency.cjs', 'tests/room_context.cjs', 'tests/visit_room.cjs', 'tests/specialist_cast.cjs', 'tests/gallery_scenes.cjs', 'tests/story_stage.cjs']) {
     const test = spawn(process.execPath, [file], {
       env: { ...process.env, TEST_BASE_URL: base }, stdio: 'inherit',
     });
