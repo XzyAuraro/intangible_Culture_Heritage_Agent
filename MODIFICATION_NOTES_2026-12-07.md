@@ -14,6 +14,20 @@
 6. 首句语音优先与后续台词并行预取。
 7. 模型瞬时失败恢复与熔断阈值。
 
+## 模型配置
+
+本分支已合并队友最新的官方 DeepSeek 适配：
+
+- 默认提供商为 `deepseek`。
+- 默认模型为 `deepseek-flash`。
+- 主讲启用 high 思考策略。
+- 可选短插话关闭思考，并限制为 128 输出 tokens。
+- DeepSeek 只接受官方 HTTPS API 地址。
+- 服务器环境优先于本地 `.env.local` 和 `.env.deepseek.local`。
+- 没有 DeepSeek 密钥时可显式回退到 DashScope 兼容配置。
+
+真实 API Key 只从环境变量或被忽略的本地文件读取，不进入提交。
+
 ## 九馆事实卡
 
 `data/palace_fact_cards.json` 现已覆盖九个展馆的全部 27 个馆藏条目。
