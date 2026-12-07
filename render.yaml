@@ -5,6 +5,7 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
     envVars:
       - key: DASHSCOPE_BASE_URL
         value: https://dashscope.aliyuncs.com/compatible-mode/v1
@@ -18,3 +19,31 @@ services:
         sync: false
       - key: ENABLE_STACKCHAN_MCP_BRIDGE
         value: true
+      - key: DEFAULT_SESSION_ID
+        value: public-demo
+      - key: STACKCHAN_SESSION_ID
+        value: public-demo
+      - key: AUDIO_TTL_HOURS
+        value: 24
+      - key: AUDIO_CLEANUP_INTERVAL_SECONDS
+        value: 3600
+      - key: STATE_TTL_HOURS
+        value: 168
+      - key: DEVICE_RELATIONSHIP_TTL_DAYS
+        value: 365
+      - key: LLM_TIMEOUT_SECONDS
+        value: 35
+      - key: LLM_MAX_RETRIES
+        value: 1
+      - key: AI_CIRCUIT_BREAKER_SECONDS
+        value: 120
+      - key: TTS_TIMEOUT_SECONDS
+        value: 25
+      - key: AI_RATE_LIMIT_PER_MINUTE
+        value: 12
+      - key: RATE_LIMIT_PER_MINUTE
+        value: 60
+      - key: TRUST_PROXY_HEADERS
+        value: true
+      - key: DEVICE_API_TOKEN
+        sync: false

@@ -1,29 +1,46 @@
 import asyncio
+import hashlib
+import hmac
 import json
+import logging
 import math
 import os
 import re
+import sqlite3
+import threading
 import time
 import uuid
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import edge_tts
-from fastapi import FastAPI, File, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from openai import OpenAI
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from palace_services.ai import AIClient
+
+
+logger = logging.getLogger("palace_agent")
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(handler)
+logger.setLevel(logging.INFO)
 
 ROOT = Path(__file__).parent
 AUDIO_DIR = ROOT / "static_audio"
 DATA_DIR = ROOT / "data"
-KNOWLEDGE_PATH = DATA_DIR / "canglang_pavilion_knowledge.json"
 PALACE_PATH = DATA_DIR / "palace_museum_demo.json"
-STACKCHAN_STATE_PATH = DATA_DIR / "stackchan_state.json"
-WEB_STATE_PATH = DATA_DIR / "web_state.json"
+PERSONA_CORPUS_PATH = DATA_DIR / "palace_persona_corpus.json"
+CHARACTER_REGISTRY_PATH = DATA_DIR / "character_registry.json"
+WORLD_STORY_TEMPLATES_PATH = DATA_DIR / "world_story_templates.json"
+SOURCE_MANIFEST_PATH = DATA_DIR / "source_manifest.json"
+STATE_DB_PATH = DATA_DIR / "palace_state.db"
 
 AUDIO_DIR.mkdir(exist_ok=True)
 DATA_DIR.mkdir(exist_ok=True)
@@ -43,18 +60,86 @@ def load_local_env() -> None:
 load_local_env()
 
 
-app = FastAPI(title="Song Literati Garden Museum Agent")
+def default_session_id() -> str:
+    value = os.getenv("DEFAULT_SESSION_ID", "public-demo").strip()
+    return re.sub(r"[^a-zA-Z0-9_.:-]", "_", value)[:80] or "public-demo"
+
+
+def stackchan_session_id() -> str:
+    value = os.getenv("STACKCHAN_SESSION_ID", "").strip() or default_session_id()
+    return re.sub(r"[^a-zA-Z0-9_.:-]", "_", value)[:80] or "public-demo"
+
+
+def normalize_session_id(value: str | None) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_.:-]", "_", (value or "").strip())[:80]
+    return cleaned or default_session_id()
+
+
+def allowed_origins() -> list[str]:
+    configured = [
+        item.strip()
+        for item in os.getenv("ALLOWED_ORIGINS", "").split(",")
+        if item.strip()
+    ]
+    if configured:
+        return configured
+    return [
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8001",
+        "http://localhost:8001",
+    ]
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global _stackchan_mcp_task, _audio_cleanup_task
+    cleanup_audio()
+    cleanup_expired_state()
+    cleanup_runtime_caches()
+    _audio_cleanup_task = asyncio.create_task(audio_cleanup_loop())
+    if stackchan_mcp_enabled():
+        from xiaozhi_mcp_bridge import run_forever
+
+        _stackchan_mcp_task = asyncio.create_task(run_forever())
+    try:
+        yield
+    finally:
+        tasks = [_stackchan_mcp_task, _audio_cleanup_task]
+        for task in tasks:
+            if task is not None:
+                task.cancel()
+        for task in tasks:
+            if task is None:
+                continue
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        _stackchan_mcp_task = None
+        _audio_cleanup_task = None
+
+
+app = FastAPI(title="Palace Museum Virtual Guide Agent", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins(),
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Cache-Control"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.mount("/static", StaticFiles(directory=AUDIO_DIR), name="static")
 app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
+app.mount("/web", StaticFiles(directory=ROOT / "web"), name="web")
 
 
 _stackchan_mcp_task: asyncio.Task | None = None
+_audio_cleanup_task: asyncio.Task | None = None
+_state_lock = threading.Lock()
+_catalog_cache_lock = threading.Lock()
+_tts_locks: dict[str, asyncio.Lock] = {}
+_palace_index_cache: dict[str, Any] | None = None
+APP_STARTED_AT = time.time()
 
 
 def stackchan_mcp_enabled() -> bool:
@@ -63,163 +148,617 @@ def stackchan_mcp_enabled() -> bool:
     return flag in {"1", "true", "yes", "on"} and bool(endpoint)
 
 
-@app.on_event("startup")
-async def start_stackchan_mcp_bridge() -> None:
-    global _stackchan_mcp_task
-    if not stackchan_mcp_enabled():
-        return
-    from xiaozhi_mcp_bridge import run_forever
-
-    _stackchan_mcp_task = asyncio.create_task(run_forever())
-
-
-@app.on_event("shutdown")
-async def stop_stackchan_mcp_bridge() -> None:
-    global _stackchan_mcp_task
-    if _stackchan_mcp_task is None:
-        return
-    _stackchan_mcp_task.cancel()
-    try:
-        await _stackchan_mcp_task
-    except asyncio.CancelledError:
-        pass
-    _stackchan_mcp_task = None
-
-
 API_KEY = (
     os.getenv("CULTURE_AGENT_DASHSCOPE_API_KEY")
     or os.getenv("DASHSCOPE_API_KEY")
     or os.getenv("ALIYUN_API_KEY")
 )
-client = OpenAI(
-    api_key=API_KEY or "missing-key",
+ai_service = AIClient(
+    API_KEY,
+    model=os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
     base_url=os.getenv("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+    timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "35")),
+    max_retries=int(os.getenv("LLM_MAX_RETRIES", "1")),
 )
 
-DEVICE_RELATIONSHIPS: dict[str, int] = {}
+
+def classify_ai_error(exc: Exception) -> dict[str, Any]:
+    return ai_service.classify_error(exc)
 
 
-def read_stackchan_state() -> dict[str, Any]:
-    if not STACKCHAN_STATE_PATH.exists():
-        return {"active": False}
+def ai_health_snapshot() -> dict[str, Any]:
+    return ai_service.health()
+
+
+def initial_ai_status() -> dict[str, Any]:
+    return {
+        "status": "ready" if API_KEY else "disabled",
+        "provider": "dashscope",
+        "model": os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
+    }
+
+
+def reset_ai_circuit_breaker() -> None:
+    ai_service.reset()
+
+
+async def request_completion(messages: list[dict[str, str]], temperature: float):
+    return await ai_service.complete(messages, temperature)
+
+
+@contextmanager
+def state_connection():
+    # SQLite's transaction context commits but does not close its file handle.
+    conn = sqlite3.connect(STATE_DB_PATH, timeout=5)
     try:
-        return json.loads(STACKCHAN_STATE_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"active": False}
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
-def publish_stackchan_state(payload: dict[str, Any]) -> dict[str, Any]:
+def init_state_db() -> None:
+    with _state_lock:
+        with state_connection() as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS web_state (
+                    session_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS stackchan_state (
+                    session_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS world_state (
+                    session_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS device_relationships (
+                    device_id TEXT NOT NULL,
+                    artifact_id TEXT NOT NULL,
+                    persona_name TEXT NOT NULL,
+                    score INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    PRIMARY KEY (device_id, artifact_id, persona_name)
+                );
+                CREATE TABLE IF NOT EXISTS rate_limit_events (
+                    bucket_key TEXT NOT NULL,
+                    observed_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rate_limit_events_bucket
+                    ON rate_limit_events (bucket_key, observed_at);
+                """
+            )
+
+
+init_state_db()
+
+
+def read_persisted_state(table: str, session_id: str | None = None) -> dict[str, Any]:
+    session = normalize_session_id(session_id)
+    with _state_lock:
+        with state_connection() as conn:
+            row = conn.execute(
+                f"SELECT payload FROM {table} WHERE session_id = ?",
+                (session,),
+            ).fetchone()
+    if not row:
+        return {"active": False, "session_id": session}
+    try:
+        payload = json.loads(row[0])
+    except (TypeError, json.JSONDecodeError):
+        return {"active": False, "session_id": session}
+    payload["session_id"] = session
+    return payload
+
+
+def publish_persisted_state(
+    table: str,
+    timestamp_field: str,
+    payload: dict[str, Any],
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    session = normalize_session_id(session_id)
+    now = int(time.time() * 1000)
     state = {
         "active": True,
+        "session_id": session,
         "event_id": uuid.uuid4().hex,
-        "created_at": int(time.time() * 1000),
+        timestamp_field: now,
         **payload,
     }
-    temp_path = STACKCHAN_STATE_PATH.with_suffix(".tmp")
-    temp_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp_path.replace(STACKCHAN_STATE_PATH)
+    encoded = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+    with _state_lock:
+        with state_connection() as conn:
+            conn.execute(
+                f"""
+                INSERT INTO {table} (session_id, payload, {timestamp_field})
+                VALUES (?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    payload = excluded.payload,
+                    {timestamp_field} = excluded.{timestamp_field}
+                """,
+                (session, encoded, now),
+            )
     return state
 
 
-def read_web_state() -> dict[str, Any]:
-    if not WEB_STATE_PATH.exists():
-        return {"active": False}
-    try:
-        return json.loads(WEB_STATE_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"active": False}
+def read_stackchan_state(session_id: str | None = None) -> dict[str, Any]:
+    return read_persisted_state("stackchan_state", session_id)
 
 
-def publish_web_state(payload: dict[str, Any]) -> dict[str, Any]:
-    state = {
-        "active": True,
-        "event_id": uuid.uuid4().hex,
-        "updated_at": int(time.time() * 1000),
-        **payload,
+def publish_stackchan_state(payload: dict[str, Any], session_id: str | None = None) -> dict[str, Any]:
+    return publish_persisted_state("stackchan_state", "created_at", payload, session_id)
+
+
+def read_web_state(session_id: str | None = None) -> dict[str, Any]:
+    return read_persisted_state("web_state", session_id)
+
+
+def publish_web_state(payload: dict[str, Any], session_id: str | None = None) -> dict[str, Any]:
+    return publish_persisted_state("web_state", "updated_at", payload, session_id)
+
+
+WORLD_STATE_VERSION = 2
+
+
+def default_world_state(session_id: str | None = None) -> dict[str, Any]:
+    return {
+        "active": False,
+        "session_id": normalize_session_id(session_id),
+        "version": WORLD_STATE_VERSION,
+        "world_time": None,
+        "scene_id": "palace",
+        "gallery_id": None,
+        "artifact_id": None,
+        "previous_artifact_id": None,
+        "story_beat": "idle",
+        "story_progress": {},
+        "story_completed": [],
+        "current_speaker": None,
+        "event_log": [],
+        "question_log": [],
+        "choice_log": [],
+        "correction_log": [],
+        "gallery_history": [],
+        "artifact_history": [],
+        "cards": [],
+        "unlocked_route_stops": [],
+        "relationships": {},
+        "triggered_events": [],
+        "playback": {"status": "idle", "line_id": None},
+        "actors": {
+            "qianlong": {
+                "presence": "remote_voice",
+                "location_id": "original_display",
+                "activity": "reviewing_memorials",
+                "emotion": "curious",
+                "attention": None,
+            },
+            "stackchan": {
+                "presence": "on_site",
+                "location_id": "map",
+                "activity": "guiding_visitor",
+                "emotion": "friendly",
+                "attention": None,
+            },
+            "visitor": {
+                "presence": "on_site",
+                "location_id": "map",
+                "activity": "visiting_palace",
+                "emotion": "curious",
+                "attention": None,
+            },
+        },
+        "current_turn_id": None,
+        "interruption_token": 0,
     }
-    temp_path = WEB_STATE_PATH.with_suffix(".tmp")
-    temp_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp_path.replace(WEB_STATE_PATH)
+
+
+def read_world_state(session_id: str | None = None) -> dict[str, Any]:
+    session = normalize_session_id(session_id)
+    state = default_world_state(session)
+    persisted = read_persisted_state("world_state", session)
+    if not persisted.get("active"):
+        return state
+    state.update(persisted)
+    state["version"] = WORLD_STATE_VERSION
     return state
 
 
-DEFAULT_KNOWLEDGE: dict[str, Any] = {
-    "museum": {
-        "title": "沧浪亭虚拟展馆",
-        "subtitle": "与宋代文人同游园林",
-        "opening": "此馆以沧浪亭为第一处样例园林，将水、竹、亭、窗与文人居游拆成可游、可听、可问的展区。",
-    },
-    "spots": [
-        {
-            "id": "water",
-            "title": "水景与沧浪之意",
-            "era": "北宋",
-            "keywords": ["水", "沧浪", "濯缨", "清流", "临水", "园林"],
-            "summary": "沧浪亭以水为园外之景，借清流营造疏朗、清远的文人居游气质。",
-            "source": "北宋·苏舜钦《沧浪亭记》",
-            "evidence": "沧浪之名取意于“沧浪之水清兮，可以濯吾缨”。园中之水不只是景物，也是文人自持与退隐心境的象征。",
-            "plain": "水景让园林空间显得更开阔，也把“清”“远”“退隐”的文人气质放进了游览体验。",
-        },
-        {
-            "id": "bamboo",
-            "title": "修竹与文人品格",
-            "era": "北宋",
-            "keywords": ["竹", "修竹", "有节", "清高", "君子", "文人"],
-            "summary": "竹在文人园林中常被看作清劲、有节、虚心的象征。",
-            "source": "苏舜钦《沧浪亭记》及宋代文人咏竹传统",
-            "evidence": "沧浪亭叙事常与“前竹后水”的空间印象相连。竹之中空外直、有节不屈，适合承载宋代士人的人格想象。",
-            "plain": "竹子不只是装饰，它让游客把自然景物和文人的人格理想联系起来。",
-        },
-        {
-            "id": "pavilion",
-            "title": "亭名、题咏与身份",
-            "era": "北宋",
-            "keywords": ["亭", "沧浪亭", "题名", "苏舜钦", "退居", "隐逸"],
-            "summary": "亭是园林中最适合停步、远望、题咏和叙事的建筑节点。",
-            "source": "北宋·苏舜钦《沧浪亭记》",
-            "evidence": "苏舜钦退居吴中后营构沧浪亭，亭名与楚辞典故相连，既指景，也指人的处境与心志。",
-            "plain": "亭名不是普通命名，而是在表达主人如何看待自己的遭遇、志向和生活方式。",
-        },
-        {
-            "id": "window",
-            "title": "漏窗、框景与借景",
-            "era": "园林营造理论补充",
-            "keywords": ["窗", "漏窗", "框景", "借景", "空间", "游线"],
-            "summary": "窗让园林不是一次看尽，而是在行走中不断出现新的画面。",
-            "source": "园林营造理论与江南园林实践",
-            "evidence": "园林通过门窗、墙洞、曲折游线控制观看节奏，使一处景物被分割、遮掩、再显现，形成近似画卷展开的体验。",
-            "plain": "窗景的作用类似取景框，让游客边走边发现不同层次的景。",
-        },
-        {
-            "id": "literati",
-            "title": "文人居游与非遗讲解",
-            "era": "宋代文化语境",
-            "keywords": ["文人", "居游", "诗", "画", "审美", "非遗", "讲解"],
-            "summary": "园林讲解可以从“看建筑”转向“理解一种文人生活方式”。",
-            "source": "宋代文人诗文、园记与后世园林研究",
-            "evidence": "文人园林并非只陈列景点，而是把读书、会友、题咏、观水、听竹等活动组织成日常生活的审美秩序。",
-            "plain": "游客理解园林时，不只是在看景，更是在理解古人怎样生活、怎样表达志趣。",
-        },
-    ],
-}
+def reset_world_state(session_id: str | None = None) -> dict[str, Any]:
+    session = normalize_session_id(session_id)
+    with _state_lock:
+        with state_connection() as conn:
+            conn.execute("DELETE FROM world_state WHERE session_id = ?", (session,))
+    return default_world_state(session)
 
 
-def ensure_knowledge_file() -> None:
-    if KNOWLEDGE_PATH.exists():
-        return
-    KNOWLEDGE_PATH.write_text(
-        json.dumps(DEFAULT_KNOWLEDGE, ensure_ascii=False, indent=2),
-        encoding="utf-8",
+def update_world_state(payload: dict[str, Any], session_id: str | None = None) -> dict[str, Any]:
+    state = read_world_state(session_id)
+    state["active"] = True
+    now = int(time.time() * 1000)
+    state["world_time"] = now
+    previous_artifact = state.get("artifact_id")
+
+    for field in (
+        "scene_id",
+        "gallery_id",
+        "artifact_id",
+        "story_beat",
+        "current_speaker",
+        "current_turn_id",
+    ):
+        if payload.get(field) is not None or (field in {"current_speaker", "artifact_id"} and field in payload):
+            state[field] = payload[field]
+    story_progress = payload.get("story_progress")
+    if isinstance(story_progress, dict):
+        progress = state.setdefault("story_progress", {})
+        for scene_id, beat_id in list(story_progress.items())[:12]:
+            if isinstance(scene_id, str) and isinstance(beat_id, str):
+                progress[scene_id[:80]] = beat_id[:80]
+    if (
+        payload.get("artifact_id")
+        and previous_artifact
+        and payload["artifact_id"] != previous_artifact
+    ):
+        state["previous_artifact_id"] = previous_artifact
+
+    def append_unique(field: str, value: Any, limit: int = 100) -> None:
+        if value in (None, ""):
+            return
+        values = state.setdefault(field, [])
+        if value not in values:
+            values.append(value)
+            state[field] = values[-limit:]
+
+    append_unique("gallery_history", payload.get("gallery_id"), 30)
+    append_unique("artifact_history", payload.get("artifact_id"), 100)
+    append_unique("cards", payload.get("card_id"), 100)
+    append_unique("unlocked_route_stops", payload.get("route_stop"), 30)
+
+    for field, item_field in (
+        ("question_log", "question"),
+        ("choice_log", "choice"),
+        ("correction_log", "correction"),
+    ):
+        value = payload.get(item_field)
+        if value:
+            values = state.setdefault(field, [])
+            values.append({"at": now, "text": str(value)[:600]})
+            state[field] = values[-50:]
+
+    character_id = payload.get("relationship_character_id")
+    delta = int(payload.get("relationship_delta") or 0)
+    if character_id and delta:
+        relationships = state.setdefault("relationships", {})
+        current = relationships.get(character_id, {"score": 1, "last_at": None})
+        current["score"] = max(1, min(50, int(current.get("score", 1)) + delta))
+        current["last_at"] = now
+        relationships[character_id] = current
+
+    event = payload.get("event")
+    if isinstance(event, dict) and event.get("type"):
+        event_record = {
+            "id": uuid.uuid4().hex,
+            "at": now,
+            "type": str(event["type"])[:80],
+            "text": str(event.get("text") or "")[:600],
+            "character_id": event.get("character_id"),
+        }
+        events = state.setdefault("event_log", [])
+        events.append(event_record)
+        state["event_log"] = events[-100:]
+        append_unique("triggered_events", event_record["type"], 200)
+
+    if payload.get("story_completed"):
+        append_unique("story_completed", payload["story_completed"], 50)
+    if isinstance(payload.get("playback"), dict):
+        state["playback"] = {
+            "status": str(payload["playback"].get("status") or "idle")[:40],
+            "line_id": payload["playback"].get("line_id"),
+        }
+    actor_patches = [
+        payload.get("actor"),
+        *(payload.get("actors") or []),
+    ]
+    characters = load_character_registry().get("characters", {})
+    for actor_patch in actor_patches:
+        if not isinstance(actor_patch, dict) or not actor_patch.get("character_id"):
+            continue
+        actor_id = str(actor_patch["character_id"])
+        if actor_id not in characters:
+            continue
+        actors = state.setdefault("actors", {})
+        actor = {
+            **actors.get(actor_id, {}),
+            **{
+                key: actor_patch[key]
+                for key in ("presence", "location_id", "activity", "emotion", "attention")
+                if actor_patch.get(key) is not None
+            },
+            "character_id": actor_id,
+        }
+        actors[actor_id] = actor
+    if payload.get("interrupt"):
+        state["interruption_token"] = int(state.get("interruption_token") or 0) + 1
+    return publish_persisted_state("world_state", "updated_at", state, session_id)
+
+
+def get_device_relationship(device_id: str, artifact_id: str, persona_name: str) -> int:
+    with _state_lock:
+        with state_connection() as conn:
+            row = conn.execute(
+                """
+                SELECT score FROM device_relationships
+                WHERE device_id = ? AND artifact_id = ? AND persona_name = ?
+                """,
+                (device_id, artifact_id, persona_name),
+            ).fetchone()
+    return int(row[0]) if row else 1
+
+
+def advance_device_relationship(device_id: str, artifact_id: str, persona_name: str) -> int:
+    now = int(time.time() * 1000)
+    with _state_lock:
+        with state_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO device_relationships
+                    (device_id, artifact_id, persona_name, score, updated_at)
+                VALUES (?, ?, ?, 2, ?)
+                ON CONFLICT(device_id, artifact_id, persona_name) DO UPDATE SET
+                    score = MIN(50, device_relationships.score + 1),
+                    updated_at = excluded.updated_at
+                """,
+                (device_id, artifact_id, persona_name, now),
+            )
+            row = conn.execute(
+                """
+                SELECT score FROM device_relationships
+                WHERE device_id = ? AND artifact_id = ? AND persona_name = ?
+                """,
+                (device_id, artifact_id, persona_name),
+            ).fetchone()
+    return int(row[0]) if row else 1
+
+
+def cleanup_audio() -> int:
+    ttl_hours = max(1.0, float(os.getenv("AUDIO_TTL_HOURS", "24")))
+    cutoff = time.time() - ttl_hours * 3600
+    removed = 0
+    for path in AUDIO_DIR.glob("response_*.mp3"):
+        try:
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
+def cleanup_expired_state(ttl_hours: float | None = None) -> int:
+    """Remove stale visitor state while preserving unexpired sessions."""
+    retention_hours = (
+        max(1.0, float(os.getenv("STATE_TTL_HOURS", "168")))
+        if ttl_hours is None
+        else max(0.0, ttl_hours)
     )
+    cutoff = int((time.time() - retention_hours * 3600) * 1000)
+    relationship_retention_days = max(
+        1.0,
+        float(os.getenv("DEVICE_RELATIONSHIP_TTL_DAYS", "365")),
+    )
+    relationship_cutoff = int(
+        (time.time() - relationship_retention_days * 86400) * 1000
+    )
+    removed = 0
+    with _state_lock:
+        with state_connection() as conn:
+            for table, timestamp_field in (
+                ("web_state", "updated_at"),
+                ("stackchan_state", "created_at"),
+                ("world_state", "updated_at"),
+            ):
+                cursor = conn.execute(
+                    f"DELETE FROM {table} WHERE {timestamp_field} < ?",
+                    (cutoff,),
+                )
+                removed += max(0, cursor.rowcount)
+            cursor = conn.execute(
+                "DELETE FROM device_relationships WHERE updated_at < ?",
+                (relationship_cutoff,),
+            )
+            removed += max(0, cursor.rowcount)
+            conn.execute(
+                "DELETE FROM rate_limit_events WHERE observed_at < ?",
+                (time.time() - 60,),
+            )
+    return removed
 
 
-def load_knowledge() -> dict[str, Any]:
-    ensure_knowledge_file()
-    return json.loads(KNOWLEDGE_PATH.read_text(encoding="utf-8"))
+def cleanup_runtime_caches() -> tuple[int, int]:
+    """Drop unlocked synthesis locks; rate-limit rows expire in SQLite."""
+    removed_locks = 0
+    for digest, lock in list(_tts_locks.items()):
+        if not lock.locked():
+            del _tts_locks[digest]
+            removed_locks += 1
+    return 0, removed_locks
+
+
+async def audio_cleanup_loop() -> None:
+    interval = max(300.0, float(os.getenv("AUDIO_CLEANUP_INTERVAL_SECONDS", "3600")))
+    while True:
+        await asyncio.sleep(interval)
+        cleanup_audio()
+        cleanup_expired_state()
+        cleanup_runtime_caches()
+
+
+def load_persona_corpus() -> dict[str, Any]:
+    if not PERSONA_CORPUS_PATH.exists():
+        return {}
+    try:
+        return json.loads(PERSONA_CORPUS_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def load_character_registry() -> dict[str, Any]:
+    try:
+        return json.loads(CHARACTER_REGISTRY_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"version": 0, "characters": {}, "alias_to_id": {}}
+
+
+def resolve_character_id(persona: dict[str, Any] | None) -> str | None:
+    if not persona:
+        return None
+    if persona.get("character_id"):
+        character_id = str(persona["character_id"])
+        return load_character_registry().get("characters", {}).get(character_id, {}).get("replaced_by", character_id)
+    registry = load_character_registry()
+    alias_to_id = registry.get("alias_to_id", {})
+    names = [persona.get("name"), *persona.get("aliases", [])]
+    for name in names:
+        if name and alias_to_id.get(name):
+            return str(alias_to_id[name])
+    return None
+
+
+def enrich_character(persona: dict[str, Any] | None) -> dict[str, Any]:
+    if not persona:
+        return {"character_id": "unknown", "name": "讲解者"}
+    registry = load_character_registry()
+    character_id = resolve_character_id(persona)
+    definition = registry.get("characters", {}).get(character_id, {})
+    if not definition:
+        return {**persona, "character_id": character_id or "unknown"}
+    merged = {**persona}
+    for field in (
+        "goal",
+        "stance",
+        "knowledge_scope",
+        "boundaries",
+        "correction_policy",
+        "initiative",
+        "silence_conditions",
+        "voice_id",
+        "portrait",
+        "portrait_states",
+        "portrait_views",
+        "design_sheet",
+        "portrait_key",
+        "can_speak",
+        "primary_scenes",
+    ):
+        if definition.get(field) is not None:
+            merged[field] = definition[field]
+    merged["character_id"] = character_id
+    merged["name"] = definition.get("name", merged.get("name", "讲解者"))
+    merged["registry_role"] = definition.get("role", "")
+    if definition.get("voice") and not merged.get("voice"):
+        merged["voice"] = definition["voice"]
+    return merged
+
+
+def load_source_manifest() -> dict[str, Any]:
+    try:
+        return json.loads(SOURCE_MANIFEST_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"version": 0, "accessed_at": "", "sources": {}}
+
+
+def load_world_story_templates() -> dict[str, Any]:
+    try:
+        return json.loads(WORLD_STORY_TEMPLATES_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"version": 0, "scenes": {}, "cross_scene_rules": []}
+
+
+def merge_persona(base: dict[str, Any], update: dict[str, Any] | None) -> dict[str, Any]:
+    if not update:
+        return base
+    merged = {**base}
+    merged.update(update)
+    return merged
 
 
 def load_palace() -> dict[str, Any]:
-    return json.loads(PALACE_PATH.read_text(encoding="utf-8"))
+    palace = json.loads(PALACE_PATH.read_text(encoding="utf-8"))
+    scene_path = DATA_DIR / "gallery_experience.json"
+    scenes = json.loads(scene_path.read_text(encoding="utf-8")).get("scenes", {}) if scene_path.exists() else {}
+    for gallery in palace["galleries"]:
+        gallery["visit_scene"] = scenes.get(gallery["id"], {})
+    source_manifest = load_source_manifest()
+    sources = source_manifest.get("sources", {})
+    palace["character_registry"] = load_character_registry()
+    palace["world_local_actors"] = WORLD_LOCAL_ACTORS
+    palace["world_story_templates"] = load_world_story_templates()
+    palace["source_manifest"] = {
+        "version": source_manifest.get("version"),
+        "accessed_at": source_manifest.get("accessed_at"),
+    }
+    corpus = load_persona_corpus()
+    if not corpus:
+        return palace
+
+    persona_updates = corpus.get("gallery_personas", {})
+    artifact_updates = corpus.get("artifact_updates", {})
+    artifact_aliases = corpus.get("artifact_aliases", {})
+    palace["persona_corpus"] = {
+        "version": corpus.get("version"),
+        "sources": corpus.get("sources", []),
+        "institution_personas": corpus.get("institution_personas", {}),
+    }
+    for gallery in palace["galleries"]:
+        gallery["source_reference"] = sources.get(gallery.get("source_id"), {})
+        gallery["persona"] = merge_persona(
+            gallery.get("persona", {}),
+            persona_updates.get(gallery["id"]),
+        )
+        gallery["persona"] = enrich_character(gallery["persona"])
+        for artifact in gallery["artifacts"]:
+            artifact["source_reference"] = sources.get(artifact.get("source_id"), {})
+            if artifact_aliases.get(artifact["id"]):
+                artifact["spoken_aliases"] = artifact_aliases[artifact["id"]]
+            update = artifact_updates.get(artifact["id"])
+            if not update:
+                continue
+            if update.get("description_append"):
+                artifact["description"] = (
+                    f"{artifact.get('description', '').rstrip('。')}。"
+                    f"{update['description_append']}"
+                )
+            for field in (
+                "corpus_sources",
+                "content_notes",
+                "observation_cues",
+                "story_beats",
+                "guardrails",
+            ):
+                if update.get(field):
+                    artifact[field] = update[field]
+            trigger = artifact.setdefault("personaTrigger", {})
+            trigger["persona"] = merge_persona(trigger.get("persona", {}), update.get("persona"))
+            trigger["persona"] = enrich_character(trigger["persona"])
+            if update.get("trigger_reason"):
+                trigger["reason"] = update["trigger_reason"]
+            if update.get("trigger_tone"):
+                trigger["tone"] = update["trigger_tone"]
+            for field in ("keywords", "topics"):
+                additions = update.get(f"{field}_add", [])
+                if additions:
+                    current = trigger.setdefault(field, [])
+                    trigger[field] = list(dict.fromkeys([*current, *additions]))
+    return palace
 
 
 def tokenize(text: str) -> set[str]:
@@ -232,29 +771,8 @@ def tokenize(text: str) -> set[str]:
     return grams
 
 
-def retrieve(question: str, spot_id: str | None = None, limit: int = 3) -> list[dict[str, Any]]:
-    knowledge = load_knowledge()
-    query_tokens = tokenize(question)
-    ranked = []
-    for spot in knowledge["spots"]:
-        haystack = " ".join(
-            [
-                spot["title"],
-                spot["summary"],
-                spot["evidence"],
-                spot["plain"],
-                " ".join(spot.get("keywords", [])),
-            ]
-        )
-        score = len(query_tokens & tokenize(haystack))
-        if spot_id and spot["id"] == spot_id:
-            score += 8
-        if score > 0:
-            ranked.append((score, spot))
-    ranked.sort(key=lambda item: item[0], reverse=True)
-    if not ranked and spot_id:
-        ranked = [(1, spot) for spot in knowledge["spots"] if spot["id"] == spot_id]
-    return [spot for _, spot in ranked[:limit]]
+class EntityNotFound(ValueError):
+    pass
 
 
 def find_gallery(gallery_id: str | None) -> dict[str, Any]:
@@ -264,6 +782,7 @@ def find_gallery(gallery_id: str | None) -> dict[str, Any]:
         for gallery in galleries:
             if gallery["id"] == gallery_id:
                 return gallery
+        raise EntityNotFound(f"未知展馆：{gallery_id}")
     return galleries[0]
 
 
@@ -273,19 +792,654 @@ def find_artifact(gallery: dict[str, Any], artifact_id: str | None) -> dict[str,
         for artifact in artifacts:
             if artifact["id"] == artifact_id:
                 return artifact
+        raise EntityNotFound(f"展馆 {gallery['id']} 中不存在文物：{artifact_id}")
     return artifacts[0]
 
 
 def get_artifact_persona(gallery: dict[str, Any], artifact: dict[str, Any]) -> dict[str, Any]:
     trigger = artifact.get("personaTrigger") or {}
     persona = trigger.get("persona") or gallery["persona"]
-    return {
+    return enrich_character({
         **persona,
         "trigger_reason": trigger.get("reason", ""),
         "trigger_tone": trigger.get("tone", ""),
         "trigger_topics": trigger.get("topics", []),
         "trigger_keywords": trigger.get("keywords", []),
+    })
+
+
+def persona_for_question(
+    gallery: dict[str, Any],
+    artifact: dict[str, Any],
+    question: str,
+    relationship_score: int = 1,
+) -> dict[str, Any]:
+    default = get_artifact_persona(gallery, artifact)
+    registry = load_character_registry()
+    alias_to_id = registry.get("alias_to_id", {})
+    characters = registry.get("characters", {})
+    explicit_names = sorted(
+        (
+            alias
+            for alias in alias_to_id
+            if alias and alias in question
+        ),
+        key=len,
+        reverse=True,
+    )
+    if not explicit_names:
+        return default
+    requested_id = alias_to_id[explicit_names[0]]
+    candidates = [
+        default,
+        scene_partner_persona(gallery, artifact, default),
+    ]
+    for candidate in candidates:
+        if resolve_character_id(candidate) == requested_id:
+            candidate = {**candidate}
+            candidate["relationship_score"] = relationship_score
+            return candidate
+    definition = characters.get(requested_id)
+    if not definition:
+        return default
+    return enrich_character(
+        {
+            **definition,
+            "character_id": requested_id,
+            "trigger_reason": f"游客在当前问题中点名{definition.get('name', requested_id)}回答。",
+            "trigger_tone": definition.get("voice", ""),
+            "relationship_score": relationship_score,
+        }
+    )
+
+
+WORLD_LOCAL_ACTORS = {
+    "architecture": "yangshi_lei_craftsman",
+    "clocks": "clockmaker",
+    "treasures": "treasure_keeper",
+    "ceramics": "tang_ying",
+    "calligraphy": "calligrapher_editor",
+    "sculpture": "sculptor",
+    "bronzes": "bronze_editor",
+    "furniture": "display_officer",
+    "original_display": "display_officer",
+}
+
+WORLD_VOICE_PROFILES: dict[str, dict[str, Any]] = {
+    "qianlong": {
+        "openers": [
+            "朕先说在前头。",
+            "来客这问题，倒有点意思。",
+            "且慢，别忙着听一句套话。",
+            "朕听着，你继续问。",
+        ],
+        "repeat": "又来考朕？朕换个说法，不与你绕回原处。",
+        "lens": {
+            "craft": "细工不归朕抢话，朕只看成品是否经得起宫廷的眼光。",
+            "provenance": "朕先问来路，再谈它配不配进宫。",
+            "function": "器物先有用处，才有资格谈气派。",
+            "compare": "比较不是比谁更华贵，而是看各自解决了什么问题。",
+            "general": "名号容易传，证据却不会替人说话。",
+        },
+    },
+    "tang_ying": {
+        "openers": [
+            "陛下，臣先从器物本身回话。",
+            "窑务这层，臣不敢含糊。",
+            "容臣把工序拆开说。",
+            "这话若只说漂亮，就对不起窑场里的人了。",
+        ],
+        "repeat": "陛下，来客又问了一遍。臣补一层先前没展开的证据。",
+        "lens": {
+            "craft": "胎、釉、样稿、烧成与验收，要一层层对。",
+            "provenance": "臣只认记录能对上的来路，不替名号添光。",
+            "function": "器形与釉色先服务使用和观看，再谈宫廷审美。",
+            "compare": "不同时代的瓷器，材料、窑温和审美不能混作一谈。",
+            "general": "臣按窑务记录答，不把团队之功算到一人身上。",
+        },
+    },
+    "clockmaker": {
+        "openers": [
+            "这钟得按机关顺序说，急不得。",
+            "先听声音，再看齿轮怎样传力。",
+            "机械上的事，一处含糊，整件都会走偏。",
+            "我把报时和动作分开讲。",
+        ],
+        "repeat": "同一处机关又问到了。我换从传动和验收这一头说。",
+        "lens": {
+            "craft": "动力、传动、报时、动作和验收要逐级核对。",
+            "provenance": "西洋贡入与清宫自制要分开，不能一概而论。",
+            "function": "会动只是表象，还要看它是否报时、怎样动作。",
+            "compare": "钟表之间先比功能和结构，再比装饰。",
+            "general": "先确认机械链，再判断这件钟为何被宫廷观看。",
+        },
+    },
+    "calligrapher_editor": {
+        "openers": [
+            "按编修的办法，先把证据分开。",
+            "看画不能只凭一眼，也不能只听题跋。",
+            "我把画面、题跋、印章和著录逐项核对。",
+            "这问题要落到材料与递藏上。",
+        ],
+        "repeat": "此问前文已有记录。我再换一条著录线索核对。",
+        "lens": {
+            "craft": "笔墨与材料先看，装裱和修复另行记录。",
+            "provenance": "题跋印章只是线索，来源仍要互证。",
+            "function": "卷、轴、册页的形态也决定怎样观看与保存。",
+            "compare": "比较书画，先分笔墨、材料和递藏，不拿名头压证据。",
+            "general": "我先把能看见的和能互证的分开，再谈判断。",
+        },
+    },
+    "sculptor": {
+        "openers": [
+            "先别只看正面，绕到侧面看体量。",
+            "石头的脾气，会从刀口上露出来。",
+            "这件要看轮廓、衣纹和落地关系。",
+            "我按手上的做法说。",
+        ],
+        "repeat": "你又问到这一处。这次从刀法和侧面体量看。",
+        "lens": {
+            "craft": "石料、刀法、衣纹、体量要一起看。",
+            "provenance": "表面痕迹可能是制作，也可能是磨损和修复，不能乱归。",
+            "function": "造像的姿态与仪轨，会改变观看和安置方式。",
+            "compare": "陶俑、画像石和白石造像各有自己的观看路径。",
+            "general": "先看手怎样下刀，再谈它为何这样站立。",
+        },
+    },
+    "bronze_editor": {
+        "openers": [
+            "器形、纹饰、铭文、图录，一项一项核。",
+            "先读器，再读铭，最后查著录。",
+            "青铜器不能凭一句铭文就说完。",
+            "我把证据按先后摆开。",
+        ],
+        "repeat": "此问已有记录。我换从图录与今日定名的差别补证。",
+        "lens": {
+            "craft": "铸造、纹饰和器形先说明技术，再说礼制。",
+            "provenance": "器物进入清宫的收藏路径，要看图录和档案。",
+            "function": "礼器用途要放回宗庙、随葬和等级秩序中。",
+            "compare": "铭文与器形是两张证词，不能互相顶替。",
+            "general": "先证据后判断，含混处就留在含混处。",
+        },
+    },
+    "display_officer": {
+        "openers": [
+            "先量地方，再谈陈设。",
+            "我手里这把尺，比空泛的形容可靠。",
+            "器物放错位置，关系就读错了。",
+            "先看人从哪里进、站在哪里。",
+        ],
+        "repeat": "这处前面核过一次。我再按动线和陈设验收说。",
+        "lens": {
+            "craft": "制作与验收要看尺度、工序和交接。",
+            "provenance": "陈设来历要和位置、用途一起核。",
+            "function": "陈设是在组织人的行动，不只是摆一件东西。",
+            "compare": "不同空间有不同尺度，不能照搬同一套摆法。",
+            "general": "先问放在哪里，再判断它为何这样摆。",
+        },
+    },
+    "treasure_keeper": {
+        "openers": [
+            "先登记来历，再谈珍宝。",
+            "材质耀眼，不等于价值已经说清。",
+            "我先把来源、工艺和用途分开。",
+            "这件东西不能只用一个“贵”字打发。",
+        ],
+        "repeat": "这问法先前已记下。我换从保存和礼制用途说。",
+        "lens": {
+            "craft": "材质、工艺和制作组织要分别登记。",
+            "provenance": "朝贡、呈进与保存记录要能对得上。",
+            "function": "礼制用途和日常陈设会影响它的价值。",
+            "compare": "材料贵、工艺精、来路清，是三层判断。",
+            "general": "先保管好事实，再给它一个恰当名分。",
+        },
+    },
+    "yangshi_lei_craftsman": {
+        "openers": [
+            "先看梁架，再看屋顶怎样收住。",
+            "图上的线，要落到构件和施工现场。",
+            "这座角楼不是一堆屋顶随便叠起来。",
+            "我带你看构造关系。",
+        ],
+        "repeat": "同样的结构问题，我再从图档与施工现场补一层。",
+        "lens": {
+            "craft": "梁架、翼角、瓦作和彩画各有工序。",
+            "provenance": "图档、烫样和实物不是同一种证据。",
+            "function": "城墙、门禁与角楼共同成立一套防御和秩序。",
+            "compare": "模型解释关系，图档记录尺度，实物保留状态。",
+            "general": "先看构件怎样相接，再谈宫城气势。",
+        },
+    },
+    "neiwufu_manager": {
+        "openers": [
+            "先领办清楚，再谈器物。",
+            "账目、位置、验收，一项都不能漏。",
+            "我把承办链说清楚。",
+            "这件东西归谁管、放在哪里，先要说明白。",
+        ],
+        "repeat": "此事已有登记。我再从交库、陈设与验收补说。",
+        "lens": {
+            "craft": "工料、人员和验收要一并核对。",
+            "provenance": "来源与呈进记录不能凭传闻补齐。",
+            "function": "使用位置决定承办和验收办法。",
+            "compare": "材料、工艺和制度价值要分账来算。",
+            "general": "先核手续，再给判断。",
+        },
+    },
+    "zaobanchu_officer": {
+        "openers": [
+            "我按旨意、样稿和工序往下拆。",
+            "精工先看结构，再看纹饰。",
+            "一件成品背后是一条工种链。",
+            "先确认谁做什么，再谈精巧。",
+        ],
+        "repeat": "同一件工又问到了。我换从装配与失败风险补说。",
+        "lens": {
+            "craft": "材料、工种、装配和验收缺一不可。",
+            "provenance": "贡入与自制要按承办记录分开。",
+            "function": "宫廷用途决定尺寸、结构和技术选择。",
+            "compare": "不同材质不能用同一种工艺标准衡量。",
+            "general": "不把一个团队的手艺压成一个名字。",
+        },
+    },
+    "stackchan": {
+        "openers": [
+            "收到，我把问题带进小世界。",
+            "我先把事实、选择和人物立场分开。",
+            "这次由谁接话，我替你们把话递到。",
+            "我把刚才的记忆也一起带上。",
+        ],
+        "repeat": "这个问题我听过了。我换个入口，帮你找另一条线索。",
+        "lens": {
+            "craft": "工艺问题交给地方匠师，我来整理工序链。",
+            "provenance": "来源问题先留证据，不替人物补故事。",
+            "function": "先看用途，再听在场人物怎样判断。",
+            "compare": "我把不同人物的观点并排，不替他们合成一个声音。",
+            "general": "我会记住你问过什么，下一次不再从同一句开始。",
+        },
+    },
+}
+
+
+def world_turn_persona(character_id: str) -> dict[str, Any]:
+    character_id = resolve_character_id({"character_id": character_id}) or character_id
+    definition = load_character_registry().get("characters", {}).get(character_id, {})
+    return enrich_character({"character_id": character_id, **definition})
+
+
+def world_voice_material(
+    character_id: str,
+    intent: str,
+    turn_index: int,
+    repeated_question: bool,
+) -> tuple[str, str]:
+    profile = WORLD_VOICE_PROFILES.get(character_id, {})
+    prefix = (
+        profile.get("repeat")
+        if repeated_question and profile.get("repeat")
+        else world_pick(profile.get("openers") or [], turn_index)
+    )
+    lens = (profile.get("lens") or {}).get(
+        intent,
+        (profile.get("lens") or {}).get("general", ""),
+    )
+    return str(prefix or ""), str(lens or "")
+
+
+def classify_world_intent(text: str) -> str:
+    value = text.strip().lower()
+    groups = (
+        ("craft", ("工艺", "制作", "怎么造", "怎么做", "工序", "烧", "铸", "雕", "装配", "修复")),
+        ("provenance", ("来源", "来路", "哪来", "贡", "收藏", "流传", "真假", "可信", "证据")),
+        ("compare", ("区别", "不同", "比较", "相比", "差异")),
+        ("function", ("用途", "作用", "为什么", "重要", "意义", "怎么看", "评价")),
+        ("location", ("在哪", "怎么去", "路线", "位置", "哪座", "哪里")),
+        ("identity", ("你是谁", "叫什么", "身份", "介绍一下", "都有谁", "谁在")),
+        ("social", ("你好", "您好", "谢谢", "喜欢", "觉得", "心情", "生气")),
+    )
+    for intent, keywords in groups:
+        if any(keyword in value for keyword in keywords):
+            return intent
+    return "general"
+
+
+def world_pick(items: list[str], index: int, fallback: str = "") -> str:
+    values = [str(item).strip() for item in items if str(item).strip()]
+    if not values:
+        return fallback
+    return values[index % len(values)]
+
+
+def world_sentence(text: Any) -> str:
+    value = str(text or "").strip()
+    if not value:
+        return ""
+    return value if value[-1] in "。！？；：" else f"{value}。"
+
+
+def build_world_turn_response(
+    payload: "WorldTurnRequest",
+    gallery: dict[str, Any],
+    artifact: dict[str, Any],
+    world_state: dict[str, Any],
+) -> dict[str, Any]:
+    text = payload.text.strip()
+    local_actor_id = WORLD_LOCAL_ACTORS.get(gallery["id"], "neiwufu_manager")
+    aliases = load_character_registry().get("alias_to_id", {})
+    explicit_id = next(
+        (
+            aliases[alias]
+            for alias in sorted(aliases, key=len, reverse=True)
+            if alias and alias in text
+        ),
+        None,
+    )
+    insulted = bool(
+        re.search(r"(蠢|废物|滚|闭嘴|垃圾|白痴|去死|羞辱)", text)
+    )
+    intent = classify_world_intent(text)
+    turn_index = len(world_state.get("question_log") or [])
+    previous_questions = [
+        str(item.get("text") or "")
+        for item in (world_state.get("question_log") or [])[-5:]
+    ]
+    repeated_question = bool(text and text in previous_questions)
+    local_persona = world_turn_persona(local_actor_id)
+    local_name = local_persona.get("name", "地方讲解角色")
+
+    if payload.event_type == "enter_palace":
+        speaker_ids = ["stackchan", "qianlong"]
+    elif payload.event_type == "location_enter":
+        speaker_ids = ["qianlong", local_actor_id]
+    elif payload.event_type == "idle_prompt":
+        speaker_ids = [local_actor_id]
+    elif explicit_id:
+        speaker_ids = [explicit_id]
+    elif insulted:
+        speaker_ids = ["qianlong"]
+    elif intent == "location":
+        speaker_ids = ["qianlong"]
+    elif intent == "identity":
+        speaker_ids = ["stackchan", "qianlong", local_actor_id]
+    elif intent == "social":
+        speaker_ids = ["qianlong"] if turn_index % 2 == 0 else [local_actor_id, "qianlong"]
+    elif intent == "craft":
+        speaker_ids = [local_actor_id]
+        if turn_index % 2 == 1:
+            speaker_ids.append("qianlong")
+    elif intent in {"provenance", "compare"}:
+        speaker_ids = [local_actor_id, "qianlong"]
+    elif intent == "function":
+        speaker_ids = ["qianlong"]
+        if turn_index % 2 == 0:
+            speaker_ids.append(local_actor_id)
+    elif turn_index % 3 == 0:
+        speaker_ids = ["stackchan", local_actor_id]
+    elif turn_index % 3 == 1:
+        speaker_ids = [local_actor_id]
+    else:
+        speaker_ids = [local_actor_id, "qianlong"]
+    speaker_ids = list(dict.fromkeys(speaker_ids))[:3]
+
+    notes = artifact.get("content_notes") or []
+    observations = artifact.get("observation_cues") or []
+    story_beats = artifact.get("story_beats") or []
+    fact = world_sentence(world_pick(notes, turn_index, artifact.get("description", "")))
+    second_fact = world_sentence(
+        world_pick(notes, turn_index + 1, gallery.get("summary", ""))
+    )
+    observation = world_pick(observations, turn_index, "")
+    story_step = world_sentence(world_pick(story_beats, turn_index, ""))
+    observation_sentence = f"可以留意{world_sentence(observation)}" if observation else ""
+    turns: list[dict[str, Any]] = []
+    actor_states: list[dict[str, Any]] = []
+    for index, speaker_id in enumerate(speaker_ids):
+        persona = world_turn_persona(speaker_id)
+        name = persona.get("name", speaker_id)
+        voice_prefix, voice_lens = world_voice_material(
+            speaker_id,
+            intent,
+            turn_index + index,
+            repeated_question,
+        )
+        if speaker_id == "qianlong":
+            if payload.event_type == "enter_palace":
+                line = "来客自另一个时代而来，朕且看看你们如何看这座宫城。"
+            elif payload.event_type == "location_enter":
+                line = f"{local_name}，来客到了。你先说明{artifact['title']}，朕听你的。"
+            elif insulted:
+                line = "来客，这句措辞不妥。我们可以争论事实，但不必以羞辱代替问题。"
+            elif intent == "identity":
+                line = (
+                    f"{voice_prefix}朕是乾隆皇帝。这里由{local_name}先看实物，"
+                    f"朕补{gallery['name']}里的宫廷关系与取舍。"
+                )
+            elif intent == "location":
+                line = (
+                    f"{voice_prefix}你现在在{gallery['name']}，位于{gallery['zone']}。"
+                    f"先看眼前的{artifact['title']}，路线之后再慢慢讲。"
+                )
+            elif intent == "social":
+                line = f"{voice_prefix}{world_pick(
+                    [
+                        "来客有心了。既到了这里，就不必拘礼，先说你想看什么。",
+                        "朕听见了。寒暄到此便可，眼前这件器物更值得一问。",
+                        "宫中待客自有分寸，来客有话直说便是。",
+                    ],
+                    turn_index,
+                )}"
+            elif intent in {"function", "compare"}:
+                line = (
+                    f"{voice_prefix}{voice_lens}朕看{artifact['title']}承担的用途与位置。"
+                    f"{fact}{observation_sentence}"
+                )
+            elif intent == "craft":
+                line = (
+                    f"{voice_prefix}{voice_lens}细工的话由{local_name}说。朕只看成品：{fact}"
+                    f"{observation_sentence}"
+                )
+            elif intent == "provenance":
+                line = (
+                    f"{voice_prefix}{voice_lens}{fact}"
+                    f"要判断它为何进入宫廷，还得把来源和用途分开。"
+                )
+            else:
+                line = f"{voice_prefix}{world_pick(
+                    [
+                        f"{voice_lens}{fact}{observation_sentence}",
+                        f"这事不能只凭名号。{story_step or fact}",
+                        f"朕先补一层：{gallery['summary']}{fact}",
+                        f"{local_name}会看细处，朕只提醒你，{fact}",
+                    ],
+                    turn_index,
+                )}"
+            presence = "on_site" if gallery["id"] == "original_display" else "remote_voice"
+            emotion = "displeased" if insulted else "curious"
+        elif speaker_id == "stackchan":
+            if intent == "identity":
+                line = (
+                    f"{voice_prefix}我是 StackChan，负责把你们的问题带给小世界里的人。"
+                    f"现在由{local_name}回答实物，乾隆决定是否补充。"
+                )
+            elif intent == "location":
+                line = f"{voice_prefix}当前位置是{gallery['name']}。我会把路线和眼前文物一起标出来。"
+            elif intent == "social":
+                line = f"{voice_prefix}我把这句话带到人物面前，你也可以继续点名。"
+            else:
+                line = f"{voice_prefix}{world_pick(
+                    [
+                        f"{voice_lens}{local_name}先说实物线索，乾隆再判断是否补充。",
+                        f"已交给{local_name}。我会保留前文，不让答案重新变成同一段话。",
+                        f"你问的重点是：{fact}{observation_sentence}",
+                    ],
+                    turn_index,
+                )}"
+            presence = "on_site"
+            emotion = "friendly"
+        else:
+            if insulted:
+                line = "请先把问题说清楚。措辞可以激烈，但不必羞辱在场的人。"
+            elif local_actor_id == "tang_ying" and re.search(
+                r"亲手|亲手做|一个人|全部归",
+                text,
+            ):
+                line = "督陶、管理和亲手制器需要分开。没有记录支持，就不能把团队成果归给一个人。"
+            elif intent == "identity":
+                line = (
+                    f"{voice_prefix}我是{name}。{persona.get('role', '')}。"
+                )
+            elif intent == "craft":
+                line = f"{voice_prefix}{world_pick(
+                    [
+                        f"{voice_lens}{fact}{observation_sentence}",
+                        f"按顺序看：{story_step or fact}{second_fact}",
+                        f"{persona.get('goal', '我按资料解释工艺。')}{fact}",
+                    ],
+                    turn_index,
+                )}"
+            elif intent == "provenance":
+                line = f"{voice_prefix}{voice_lens}{fact}"
+            elif intent == "compare":
+                line = f"{voice_prefix}{voice_lens}{fact}{second_fact}"
+            elif re.search(r"亲手|亲手做|一个人|全部归", text):
+                line = f"{voice_prefix}具体制作、协作和验收要看工序记录，不能只凭身份把成果归给一个人。"
+            elif intent in {"function", "social"}:
+                line = f"{voice_prefix}{voice_lens}{fact}{observation_sentence}"
+            else:
+                line = f"{voice_prefix}{world_pick(
+                    [
+                        f"{voice_lens}{fact}{observation_sentence}",
+                        f"{persona.get('goal', '我按资料解释这件文物。')}{second_fact}",
+                        f"先记住这条：{story_step or fact}",
+                    ],
+                    turn_index,
+                )}"
+            presence = "on_site"
+            emotion = "thoughtful" if "?" in text or "？" in text else "calm"
+        turn_id = uuid.uuid4().hex
+        etiquette = (
+            {"bow": True, "address_to": "qianlong", "term": "陛下"}
+            if speaker_id not in {"qianlong", "stackchan", "visitor"}
+            and payload.event_type == "location_enter"
+            else None
+        )
+        turns.append(
+            {
+                "turn_id": turn_id,
+                "sequence": index + 1,
+                "speaker_id": speaker_id,
+                "display_name": name,
+                "channel_id": payload.channel_id,
+                "text": line,
+                "emotion": emotion,
+                "presence": presence,
+                "caption": True,
+                "etiquette": etiquette,
+                "status": "submitted",
+            }
+        )
+        actor_states.append(
+            {
+                "character_id": speaker_id,
+                "presence": presence,
+                "location_id": gallery["id"],
+                "activity": "speaking",
+                "emotion": emotion,
+                "attention": artifact["id"],
+            }
+        )
+
+    local_name = world_turn_persona(local_actor_id).get("name", "地方讲解角色")
+    if payload.event_type == "location_enter":
+        choices = ["让地方角色继续讲", "点名乾隆补充", "自己先看文物"]
+    elif explicit_id:
+        choices = ["继续追问证据", "请另一个人物补充", "进入自由探索"]
+    else:
+        choices = ["追问证据", "切换文物", "让乾隆评价"]
+    return {
+        "status": "success",
+        "event_type": payload.event_type,
+        "gallery_id": gallery["id"],
+        "artifact_id": artifact["id"],
+        "location_name": gallery["name"],
+        "speaker_ids": speaker_ids,
+        "turns": turns,
+        "intent": intent,
+        "turn_index": turn_index,
+        "repeated_question": repeated_question,
+        "choices": choices,
+        "actor_states": actor_states,
+        "host": {
+            "character_id": "qianlong",
+            "presence": "on_site" if gallery["id"] == "original_display" else "remote_voice",
+            "delegated_to": local_actor_id,
+            "delegated_name": local_name,
+        },
+        "world_memory": world_memory_brief(world_state),
     }
+
+
+def join_values(values: Any, separator: str = "；") -> str:
+    if isinstance(values, str):
+        return values.strip()
+    if not values:
+        return ""
+    return separator.join(str(value).strip() for value in values if str(value).strip())
+
+
+def persona_brief(persona: dict[str, Any]) -> str:
+    fields = [
+        ("角色ID", persona.get("character_id")),
+        ("身份", persona.get("role")),
+        ("身份说明", persona.get("identity")),
+        ("人物目标", persona.get("goal")),
+        ("基本立场", persona.get("stance")),
+        ("表达方式", persona.get("voice")),
+        ("说话风格", persona.get("speech_style")),
+        ("关注重点", join_values(persona.get("knowledge_focus"), "、")),
+        ("资料依据", join_values(persona.get("source_basis"), "、")),
+        ("讲解动作", join_values(persona.get("explanation_moves"), " -> ")),
+        ("互动规则", join_values(persona.get("interaction_rules"))),
+        ("角色边界", join_values(persona.get("boundaries"))),
+        ("资料范围", join_values(persona.get("knowledge_scope"), "、")),
+        ("主动行为", join_values(persona.get("initiative"), "、")),
+        ("纠错规则", persona.get("correction_policy")),
+    ]
+    return "；".join(f"{label}：{value}" for label, value in fields if value)
+
+
+def artifact_brief(artifact: dict[str, Any]) -> str:
+    fields = [
+        ("知识要点", join_values(artifact.get("content_notes"))),
+        ("观察线索", join_values(artifact.get("observation_cues"))),
+        ("讲解顺序", join_values(artifact.get("story_beats"), " -> ")),
+        ("讲解边界", join_values(artifact.get("guardrails"))),
+        ("补充来源", join_values(artifact.get("corpus_sources"), "、")),
+    ]
+    return "；".join(f"{label}：{value}" for label, value in fields if value)
+
+
+def world_memory_brief(state: dict[str, Any] | None) -> str:
+    if not state or not state.get("active"):
+        return "首次进入，没有既有世界记忆。"
+    questions = [item.get("text", "") for item in state.get("question_log", [])[-3:]]
+    corrections = [item.get("text", "") for item in state.get("correction_log", [])[-2:]]
+    choices = [item.get("text", "") for item in state.get("choice_log", [])[-3:]]
+    relationships = [
+        f"{character_id}:{value.get('score', 1)}"
+        for character_id, value in state.get("relationships", {}).items()
+    ]
+    return "；".join(
+        value
+        for value in (
+            f"当前剧情节拍：{state.get('story_beat') or 'idle'}",
+            f"最近问题：{'；'.join(questions)}" if questions else "",
+            f"最近选择：{'；'.join(choices)}" if choices else "",
+            f"已发生纠正：{'；'.join(corrections)}" if corrections else "",
+            f"角色关系：{'、'.join(relationships)}" if relationships else "",
+        )
+        if value
+    )
 
 
 def retrieve_palace(question: str, gallery_id: str | None = None, artifact_id: str | None = None) -> dict[str, Any]:
@@ -299,7 +1453,24 @@ def retrieve_palace(question: str, gallery_id: str | None = None, artifact_id: s
     return {"museum": palace["museum"], "gallery": gallery, "artifact": artifact, "contexts": contexts}
 
 
-def build_palace_documents() -> list[dict[str, Any]]:
+def _catalog_signature() -> tuple[tuple[str, int, int], ...]:
+    signature: list[tuple[str, int, int]] = []
+    for path in (PALACE_PATH, PERSONA_CORPUS_PATH, SOURCE_MANIFEST_PATH):
+        try:
+            stat = path.stat()
+            signature.append((str(path), stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            signature.append((str(path), -1, -1))
+    return tuple(signature)
+
+
+def reset_palace_cache() -> None:
+    global _palace_index_cache
+    with _catalog_cache_lock:
+        _palace_index_cache = None
+
+
+def _build_palace_documents_uncached() -> list[dict[str, Any]]:
     palace = load_palace()
     documents: list[dict[str, Any]] = [
         {
@@ -319,12 +1490,10 @@ def build_palace_documents() -> list[dict[str, Any]]:
         }
     ]
     for gallery in palace["galleries"]:
-        persona = gallery["persona"]
         gallery_text = " ".join(
             [
                 f"{gallery['name']}位于{gallery['zone']}。",
                 gallery["summary"],
-                f"讲解人物为{persona['name']}，身份是{persona['role']}，表达特点是{persona['voice']}",
             ]
         )
         documents.append(
@@ -335,12 +1504,12 @@ def build_palace_documents() -> list[dict[str, Any]]:
                 "artifact_id": None,
                 "gallery": gallery["name"],
                 "title": gallery["name"],
-                "source": gallery["source"],
+                "source": "；".join([gallery["source"], *gallery.get("corpus_sources", [])]),
+                "source_metadata": gallery.get("source_reference", {}),
                 "text": gallery_text,
             }
         )
         for artifact in gallery["artifacts"]:
-            artifact_persona = get_artifact_persona(gallery, artifact)
             documents.append(
                 {
                     "id": f"artifact:{artifact['id']}",
@@ -349,15 +1518,16 @@ def build_palace_documents() -> list[dict[str, Any]]:
                     "artifact_id": artifact["id"],
                     "gallery": gallery["name"],
                     "title": artifact["title"],
-                    "source": artifact["source"],
+                    "source": "；".join([artifact["source"], *artifact.get("corpus_sources", [])]),
+                    "source_metadata": artifact.get("source_reference", {}),
                     "text": " ".join(
                         [
                             f"{artifact['title']}属于{gallery['name']}，时代为{artifact['period']}。",
                             artifact["description"],
                             f"视觉线索：{artifact['image_hint']}。",
+                            f"口语别名：{'、'.join(artifact.get('spoken_aliases', []))}。",
                             f"展馆背景：{gallery['summary']}",
-                            f"文物绑定讲解人物为{artifact_persona['name']}，身份是{artifact_persona['role']}，表达特点是{artifact_persona['voice']}。",
-                            f"角色触发原因：{artifact_persona.get('trigger_reason', '')}。适合话题：{'、'.join(artifact_persona.get('trigger_topics', []))}。",
+                            artifact_brief(artifact),
                         ]
                     ),
                 }
@@ -373,14 +1543,37 @@ def document_frequency(documents: list[dict[str, Any]]) -> dict[str, int]:
     return frequency
 
 
+def _get_palace_index() -> tuple[list[dict[str, Any]], dict[str, int]]:
+    global _palace_index_cache
+    signature = _catalog_signature()
+    with _catalog_cache_lock:
+        cached = _palace_index_cache
+        if cached and cached["signature"] == signature:
+            return cached["documents"], cached["frequency"]
+
+    documents = _build_palace_documents_uncached()
+    frequency = document_frequency(documents)
+    with _catalog_cache_lock:
+        _palace_index_cache = {
+            "signature": signature,
+            "documents": documents,
+            "frequency": frequency,
+        }
+    return documents, frequency
+
+
+def build_palace_documents() -> list[dict[str, Any]]:
+    documents, _frequency = _get_palace_index()
+    return [dict(document) for document in documents]
+
+
 def retrieve_palace_contexts(
     question: str,
     gallery: dict[str, Any],
     artifact: dict[str, Any],
     limit: int = 6,
 ) -> list[dict[str, Any]]:
-    documents = build_palace_documents()
-    df = document_frequency(documents)
+    documents, df = _get_palace_index()
     expanded_query = " ".join(
         [
             question,
@@ -389,6 +1582,9 @@ def retrieve_palace_contexts(
             artifact["title"],
             artifact["period"],
             artifact["image_hint"],
+            " ".join(artifact.get("spoken_aliases", [])),
+            artifact_brief(artifact),
+            persona_brief(gallery.get("persona", {})),
         ]
     )
     query_tokens = tokenize(expanded_query)
@@ -418,6 +1614,9 @@ def retrieve_palace_contexts(
             "artifact_id": doc.get("artifact_id"),
             "title": doc["title"],
             "source": doc["source"],
+            "source_url": doc.get("source_metadata", {}).get("url"),
+            "citation_status": doc.get("source_metadata", {}).get("verification_status"),
+            "source_locator": doc.get("source_metadata", {}).get("locator"),
             "evidence": doc["text"],
             "score": round(score, 3),
         }
@@ -425,50 +1624,34 @@ def retrieve_palace_contexts(
     ]
 
 
-def build_prompt(question: str, contexts: list[dict[str, Any]], mode: str) -> list[dict[str, str]]:
-    context_text = "\n\n".join(
-        f"【展区】{item['title']}\n【依据】{item['evidence']}\n【现代释义】{item['plain']}\n【来源】{item['source']}"
-        for item in contexts
-    )
-    system = """你是一位陪游客同游江南园林的宋代文人讲解者。
-要求：
-1. 必须基于给定展区资料回答，不得编造书名、作者、时代和出处。
-2. 语气要文雅、节制、口语化，适合语音讲解；不要堆砌难懂文言。
-3. 如果问题超出园林、宋代文化、文人审美、非遗导览范围，请温和引导回园林主题。
-4. 回答分三段以内，总长度适合 30-60 秒语音播放。
-5. 不要提到“我是 AI”“根据资料库”等现代后台措辞。"""
-    if mode == "intro":
-        user = f"请为这个展区生成一段开场讲解。\n\n{context_text}"
-    else:
-        user = f"游客问题：{question}\n\n可用展区资料：\n{context_text}"
-    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
-
-
-def call_llm(question: str, contexts: list[dict[str, Any]], mode: str) -> str:
-    if not API_KEY:
-        fallback = contexts[0] if contexts else load_knowledge()["spots"][0]
-        return f"客且看此处：{fallback['summary']} {fallback['plain']} 此中妙处，不在繁华，而在清远有致。"
-    completion = client.chat.completions.create(
-        model=os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
-        messages=build_prompt(question, contexts, mode),
-        temperature=0.2,
-    )
-    return completion.choices[0].message.content.strip()
-
-
-async def synthesize(text: str) -> str:
-    clean_text = sanitize_tts_text(text)
-    audio_name = f"response_{uuid.uuid4().hex}.mp3"
+async def synthesize(text: str, voice_id: str | None = None) -> str:
+    clean_text = sanitize_tts_text(text)[:1200]
+    voice = voice_id or os.getenv("EDGE_TTS_VOICE", "zh-CN-YunxiNeural")
+    digest = hashlib.sha256(f"{voice}\0{clean_text}".encode("utf-8")).hexdigest()[:32]
+    audio_name = f"response_{digest}.mp3"
     audio_path = AUDIO_DIR / audio_name
-    voice = os.getenv("EDGE_TTS_VOICE", "zh-CN-YunxiNeural")
-    communicate = edge_tts.Communicate(clean_text, voice)
-    await communicate.save(str(audio_path))
+    lock = _tts_locks.setdefault(digest, asyncio.Lock())
+    async with lock:
+        if audio_path.exists():
+            os.utime(audio_path)
+            return f"/static/{audio_name}"
+        temp_path = AUDIO_DIR / f".{audio_name}.{uuid.uuid4().hex}.tmp"
+        try:
+            communicate = edge_tts.Communicate(clean_text, voice)
+            await communicate.save(str(temp_path))
+            temp_path.replace(audio_path)
+        finally:
+            temp_path.unlink(missing_ok=True)
     return f"/static/{audio_name}"
 
 
-async def synthesize_with_timeout(text: str) -> str:
-    timeout = float(os.getenv("TTS_TIMEOUT_SECONDS", "25"))
-    return await asyncio.wait_for(synthesize(text), timeout=timeout)
+async def synthesize_with_timeout(
+    text: str,
+    voice_id: str | None = None,
+    timeout_seconds: float | None = None,
+) -> str:
+    timeout = float(timeout_seconds or os.getenv("TTS_TIMEOUT_SECONDS", "25"))
+    return await asyncio.wait_for(synthesize(text, voice_id), timeout=timeout)
 
 
 def sanitize_tts_text(text: str) -> str:
@@ -489,7 +1672,7 @@ def strip_dialogue_speakers(text: str, personas: list[dict[str, Any]]) -> str:
 
 
 def build_stackchan_line(text: str, artifact: dict[str, Any], persona: dict[str, Any]) -> str:
-    clean_text = strip_dialogue_speakers(text, [persona])
+    clean_text = clean_world_dialogue(text, resolve_character_id(persona) or "unknown")
     clean_text = re.sub(r"【[^】]+】", "", clean_text)
     clean_text = re.sub(r"\s+", " ", clean_text).strip()
     sentences = [item.strip() for item in re.split(r"(?<=[。！？!?])", clean_text) if item.strip()]
@@ -510,54 +1693,291 @@ def stackchan_payload(line: str, artifact: dict[str, Any], persona: dict[str, An
             "face": "talk",
             "artifact_id": artifact["id"],
             "persona": persona.get("name", "讲解者"),
+            "character_id": persona.get("character_id"),
+            "voice_id": persona.get("voice_id"),
+            "can_speak": bool(persona.get("can_speak", True)),
         },
         "execute": False,
         "note": "仅用于预览未来 MCP 调用格式；当前不会连接或控制实体硬件。",
     }
 
 
-class ChatRequest(BaseModel):
-    question: str
-    spot_id: str | None = None
-    gallery_id: str | None = None
-    artifact_id: str | None = None
-    mode: str = "chat"
-
-
 class PalaceChatRequest(BaseModel):
-    question: str
-    gallery_id: str | None = None
-    artifact_id: str | None = None
-    mode: str = "chat"
-    relationship_score: int = 1
+    question: str = Field(min_length=1, max_length=600)
+    gallery_id: str | None = Field(default=None, max_length=80)
+    artifact_id: str | None = Field(default=None, max_length=80)
+    session_id: str | None = Field(default=None, max_length=80)
+    mode: Literal["chat", "intro"] = "chat"
+    relationship_score: int = Field(default=1, ge=1, le=50)
 
 
 class PalaceSceneRequest(BaseModel):
-    question: str = "请两位讲解者围绕当前文物进行一段双人讲解。"
-    gallery_id: str | None = None
-    artifact_id: str | None = None
-    relationship_score: int = 1
+    question: str = Field(
+        default="请三位讲解者围绕当前文物进行一次三席会审。",
+        min_length=1,
+        max_length=600,
+    )
+    gallery_id: str | None = Field(default=None, max_length=80)
+    artifact_id: str | None = Field(default=None, max_length=80)
+    session_id: str | None = Field(default=None, max_length=80)
+    relationship_score: int = Field(default=1, ge=1, le=50)
 
 
 class DeviceChatRequest(BaseModel):
-    device_id: str = "web-simulator"
-    text: str = "请讲解当前文物。"
-    gallery_id: str | None = None
-    artifact_id: str | None = None
-    mode: str = "chat"
+    device_id: str = Field(default="web-simulator", min_length=1, max_length=80)
+    text: str = Field(default="请讲解当前文物。", min_length=1, max_length=600)
+    gallery_id: str | None = Field(default=None, max_length=80)
+    artifact_id: str | None = Field(default=None, max_length=80)
+    session_id: str | None = Field(default=None, max_length=80)
+    mode: Literal["chat", "intro"] = "chat"
     with_audio: bool = True
 
 
+class StackchanPlaybackAck(BaseModel):
+    session_id: str | None = Field(default=None, max_length=80)
+    event_id: str = Field(min_length=1, max_length=80)
+    line_id: str | None = Field(default=None, max_length=120)
+    status: Literal["submitted", "started", "completed", "failed"]
+
+
 class WebStateRequest(BaseModel):
-    gallery_id: str
-    artifact_id: str | None = None
-    view: str = "gallery"
-    source: str = "web"
+    gallery_id: str = Field(min_length=1, max_length=80)
+    artifact_id: str | None = Field(default=None, max_length=80)
+    view: Literal["gallery", "detail"] = "gallery"
+    source: str = Field(default="web", max_length=80)
+    session_id: str | None = Field(default=None, max_length=80)
+
+
+class WorldEventRequest(BaseModel):
+    type: str = Field(min_length=1, max_length=80)
+    text: str = Field(default="", max_length=600)
+    character_id: str | None = Field(default=None, max_length=80)
+
+
+class WorldActorPatch(BaseModel):
+    character_id: str = Field(min_length=1, max_length=80)
+    presence: Literal["on_site", "remote_voice", "memory_only"] | None = None
+    location_id: str | None = Field(default=None, max_length=80)
+    activity: str | None = Field(default=None, max_length=80)
+    emotion: str | None = Field(default=None, max_length=40)
+    attention: str | None = Field(default=None, max_length=120)
+
+
+class WorldStateRequest(BaseModel):
+    session_id: str | None = Field(default=None, max_length=80)
+    scene_id: str | None = Field(default=None, max_length=80)
+    gallery_id: str | None = Field(default=None, max_length=80)
+    artifact_id: str | None = Field(default=None, max_length=80)
+    story_beat: str | None = Field(default=None, max_length=80)
+    story_progress: dict[str, str] | None = None
+    story_completed: str | None = Field(default=None, max_length=80)
+    current_speaker: str | None = Field(default=None, max_length=80)
+    question: str | None = Field(default=None, max_length=600)
+    choice: str | None = Field(default=None, max_length=200)
+    correction: str | None = Field(default=None, max_length=600)
+    relationship_character_id: str | None = Field(default=None, max_length=80)
+    relationship_delta: int = Field(default=0, ge=-10, le=10)
+    card_id: str | None = Field(default=None, max_length=160)
+    route_stop: str | None = Field(default=None, max_length=80)
+    playback: dict[str, Any] | None = None
+    event: WorldEventRequest | None = None
+    actor: WorldActorPatch | None = None
+    interrupt: bool = False
+
+
+class WorldTurnRequest(BaseModel):
+    session_id: str | None = Field(default=None, max_length=80)
+    event_type: Literal[
+        "enter_palace",
+        "location_enter",
+        "artifact_select",
+        "user_question",
+        "idle_prompt",
+        "npc_event",
+    ] = "user_question"
+    location_id: str | None = Field(default=None, max_length=80)
+    gallery_id: str | None = Field(default=None, max_length=80)
+    artifact_id: str | None = Field(default=None, max_length=80)
+    text: str = Field(default="", max_length=600)
+    channel_id: Literal["scene", "stackchan"] = "stackchan"
+    with_audio: bool = False
+
+
+class WorldTtsTurn(BaseModel):
+    speaker_id: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1, max_length=1200)
+
+
+class WorldTtsRequest(BaseModel):
+    turns: list[WorldTtsTurn] = Field(min_length=1, max_length=4)
+
+
+class WorldChatHistoryItem(BaseModel):
+    role: Literal["user", "assistant"]
+    speaker_id: str | None = Field(default=None, max_length=80)
+    text: str = Field(min_length=1, max_length=1200)
+
+
+class WorldChatStreamRequest(BaseModel):
+    session_id: str | None = Field(default=None, max_length=80)
+    gallery_id: str | None = Field(default=None, max_length=80)
+    artifact_id: str | None = Field(default=None, max_length=80)
+    text: str = Field(min_length=1, max_length=600)
+    history: list[WorldChatHistoryItem] = Field(default_factory=list, max_length=20)
+    target_character_id: str | None = Field(default=None, max_length=80)
+    reply_style: Literal["answer", "perspective"] = "answer"
+    record_question: bool = True
+    ensemble: bool = False
+
+
+def request_client_id(request: Request) -> str:
+    if os.getenv("TRUST_PROXY_HEADERS", "").strip().lower() in {"1", "true", "yes", "on"}:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
+        if forwarded:
+            return forwarded
+    return request.client.host if request.client else "unknown"
+
+
+def enforce_rate_limit(request: Request, key: str, limit: int) -> int | None:
+    """Record a request and return Retry-After seconds when the limit is hit."""
+    now = time.time()
+    window = 60.0
+    bucket_key = f"{key}:{request_client_id(request)}"
+    with _state_lock:
+        with state_connection() as conn:
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "DELETE FROM rate_limit_events WHERE bucket_key = ? AND observed_at <= ?",
+                (bucket_key, now - window),
+            )
+            count, oldest = conn.execute(
+                """
+                SELECT COUNT(*), MIN(observed_at)
+                FROM rate_limit_events
+                WHERE bucket_key = ?
+                """,
+                (bucket_key,),
+            ).fetchone()
+            if count >= limit:
+                return max(1, int(window - (now - float(oldest or now))))
+            conn.execute(
+                "INSERT INTO rate_limit_events (bucket_key, observed_at) VALUES (?, ?)",
+                (bucket_key, now),
+            )
+    return None
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    if request.method == "POST" and request.url.path in {
+        "/api/palace/chat",
+        "/api/palace/scene-chat",
+        "/api/device/chat",
+    }:
+        retry_after = enforce_rate_limit(
+            request,
+            "ai",
+            max(1, int(os.getenv("AI_RATE_LIMIT_PER_MINUTE", "12"))),
+        )
+    elif request.method == "POST":
+        retry_after = enforce_rate_limit(
+            request,
+            "write",
+            max(1, int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))),
+        )
+    else:
+        retry_after = None
+    if retry_after is not None:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "请求过于频繁，请稍后再试。"},
+            headers={"Retry-After": str(retry_after)},
+        )
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.hostname in {"127.0.0.1", "localhost", "::1"} and (
+        request.url.path in {"/", "/index.html", "/sw.js"} or request.url.path.startswith("/web/")
+    ):
+        response.headers["Cache-Control"] = "no-store"
+    connect_sources = " ".join(["'self'", *allowed_origins()])
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self'; "
+        "img-src 'self' data: blob:; "
+        "media-src 'self' data: blob:; "
+        f"connect-src {connect_sources}; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'self'"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip()
+    if request.url.scheme == "https" or forwarded_proto == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
+@app.middleware("http")
+async def request_observability_middleware(request: Request, call_next):
+    request_id = request.headers.get("x-request-id", "").strip() or uuid.uuid4().hex
+    started = time.perf_counter()
+    response = await call_next(request)
+    duration_ms = round((time.perf_counter() - started) * 1000, 2)
+    response.headers["X-Request-ID"] = request_id
+    if request.url.path.startswith("/api/"):
+        logger.info(
+            json.dumps(
+                {
+                    "event": "http_request",
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                    "duration_ms": duration_ms,
+                },
+                ensure_ascii=False,
+            )
+        )
+    return response
+
+
+@app.exception_handler(EntityNotFound)
+async def entity_not_found_handler(_request: Request, exc: EntityNotFound):
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "has_api_key": bool(API_KEY)}
+    return {
+        "status": "ok",
+        "has_api_key": bool(API_KEY),
+        "state_store": "sqlite",
+        "uptime_seconds": max(0, int(time.time() - APP_STARTED_AT)),
+        "ai": ai_health_snapshot(),
+    }
+
+
+@app.get("/api/config")
+async def public_config():
+    return {
+        "default_session_id": default_session_id(),
+        "stackchan_session_id": stackchan_session_id(),
+        "ai": {
+            "provider": "dashscope",
+            "model": os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
+            "configured": bool(API_KEY),
+        },
+    }
 
 
 @app.get("/")
@@ -580,24 +2000,6 @@ async def manifest():
     return FileResponse(ROOT / "manifest.json", media_type="application/manifest+json")
 
 
-@app.get("/api/museum")
-async def museum():
-    knowledge = load_knowledge()
-    return {
-        "museum": knowledge["museum"],
-        "spots": [
-            {
-                "id": spot["id"],
-                "title": spot["title"],
-                "era": spot["era"],
-                "summary": spot["summary"],
-                "keywords": spot["keywords"],
-            }
-            for spot in knowledge["spots"]
-        ],
-    }
-
-
 @app.get("/api/palace")
 async def palace():
     data = load_palace()
@@ -605,17 +2007,57 @@ async def palace():
 
 
 @app.get("/api/stackchan/state")
-async def stackchan_state():
+async def stackchan_state(session_id: str | None = Query(default=None, max_length=80)):
     return JSONResponse(
-        read_stackchan_state(),
+        read_stackchan_state(session_id),
         headers={"Cache-Control": "no-store"},
     )
 
 
+@app.post("/api/stackchan/playback-ack")
+async def stackchan_playback_ack(payload: StackchanPlaybackAck):
+    session = normalize_session_id(payload.session_id)
+    current = read_stackchan_state(session)
+    if not current.get("active"):
+        raise HTTPException(status_code=404, detail="没有待确认的 StackChan 讲解。")
+    if current.get("event_id") != payload.event_id:
+        raise HTTPException(status_code=409, detail="播放回执与当前讲解事件不一致。")
+    updated = {
+        **current,
+        "playback_ack": {
+            "status": payload.status,
+            "line_id": payload.line_id,
+            "acknowledged_at": int(time.time() * 1000),
+        },
+    }
+    encoded = json.dumps(updated, ensure_ascii=False, separators=(",", ":"))
+    with _state_lock:
+        with state_connection() as conn:
+            conn.execute(
+                "UPDATE stackchan_state SET payload = ? WHERE session_id = ?",
+                (encoded, session),
+            )
+    update_world_state(
+        {
+            "playback": {
+                "status": payload.status,
+                "line_id": payload.line_id or current.get("event_id"),
+            }
+        },
+        session,
+    )
+    return {
+        "status": "success",
+        "session_id": session,
+        "event_id": payload.event_id,
+        "playback_status": payload.status,
+    }
+
+
 @app.get("/api/web/state")
-async def web_state():
+async def web_state(session_id: str | None = Query(default=None, max_length=80)):
     return JSONResponse(
-        read_web_state(),
+        read_web_state(session_id),
         headers={"Cache-Control": "no-store"},
     )
 
@@ -624,7 +2066,7 @@ async def web_state():
 async def update_web_state(payload: WebStateRequest):
     gallery = find_gallery(payload.gallery_id)
     artifact = find_artifact(gallery, payload.artifact_id)
-    view = "detail" if payload.view == "detail" else "gallery"
+    view = payload.view
     state = publish_web_state(
         {
             "source": payload.source,
@@ -633,13 +2075,560 @@ async def update_web_state(payload: WebStateRequest):
             "gallery_name": gallery["name"],
             "artifact_id": artifact["id"],
             "artifact_title": artifact["title"],
-        }
+        },
+        payload.session_id,
     )
     return state
 
 
+@app.get("/api/world/state")
+async def world_state(session_id: str | None = Query(default=None, max_length=80)):
+    return JSONResponse(
+        read_world_state(session_id),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/world/state")
+async def update_world_state_endpoint(payload: WorldStateRequest):
+    if payload.gallery_id:
+        gallery = find_gallery(payload.gallery_id)
+        if payload.artifact_id:
+            find_artifact(gallery, payload.artifact_id)
+    if payload.relationship_character_id:
+        characters = load_character_registry().get("characters", {})
+        if payload.relationship_character_id not in characters:
+            raise HTTPException(status_code=404, detail="未知角色。")
+    updates = payload.model_dump(exclude_none=True, exclude={"session_id"})
+    if "current_speaker" in payload.model_fields_set:
+        updates["current_speaker"] = payload.current_speaker
+    if "artifact_id" in payload.model_fields_set:
+        updates["artifact_id"] = payload.artifact_id
+    return update_world_state(updates, payload.session_id)
+
+
+@app.delete("/api/world/state")
+async def reset_world_state_endpoint(
+    session_id: str | None = Query(default=None, max_length=80),
+):
+    return JSONResponse(
+        reset_world_state(session_id),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def select_world_chat_speaker(question: str, gallery: dict[str, Any], artifact: dict[str, Any] | None = None) -> str:
+    aliases = load_character_registry().get("alias_to_id", {})
+    explicit_id = next(
+        (
+            aliases[alias]
+            for alias in sorted(aliases, key=len, reverse=True)
+            if alias and (question.startswith(f"{alias}，") or question.startswith(f"{alias},")
+                          or question.startswith(f"{alias}：") or question.startswith(f"{alias}你"))
+        ),
+        None,
+    )
+    if explicit_id:
+        return explicit_id
+    local_actor_id = WORLD_LOCAL_ACTORS.get(gallery["id"], "display_officer")
+    if classify_world_intent(question) == "location":
+        return "stackchan"
+    if any(word in question for word in ("你喜欢", "你的审美", "收藏趣味", "你觉得", "御题")):
+        return "qianlong"
+    if artifact:
+        associated = resolve_character_id(get_artifact_persona(gallery, artifact))
+        if associated not in {"qianlong", "visitor", "stackchan"}:
+            return associated
+    return local_actor_id
+
+
+def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, Any], artifact: dict[str, Any]) -> tuple[str, dict[str, str] | None]:
+    requested = payload.target_character_id or select_world_chat_speaker(
+        payload.text, gallery, artifact if payload.artifact_id else None,
+    )
+    characters = load_character_registry().get("characters", {})
+    requested = characters.get(requested, {}).get("replaced_by", requested)
+    if requested not in characters or not characters[requested].get("can_speak"):
+        raise HTTPException(status_code=422, detail="该角色不能作为回答者。")
+    personal = any(word in payload.text for word in ("喜欢", "审美", "趣味", "你觉得", "感受", "题诗", "点评", "怎么看", "你是谁", "介绍自己", "介绍你"))
+    technical = any(word in payload.text for word in ("讲解", "介绍", "烧", "釉", "工艺", "制作", "结构", "来源", "材质", "为什么", "重要", "年代", "用途", "制度", "尺寸", "是什么", "工序", "怎么做"))
+    if requested == "qianlong" and technical and not personal and payload.reply_style != "perspective":
+        specialist = select_world_chat_speaker("请讲解器物", gallery, artifact if payload.artifact_id else None)
+        name = characters[specialist]["name"]
+        return specialist, {"speaker_id": "qianlong", "text": f"来客问得仔细。{name}，你把其中的门道讲清楚。"}
+    return requested, None
+
+
+def clean_world_dialogue(text: str, speaker_id: str, *, partial: bool = False) -> str:
+    """Keep only the assigned actor's lines; names belong to the caption, not speech."""
+    registry = load_character_registry()
+    names = dict(registry.get("alias_to_id", {}))
+    for character_id, character in registry.get("characters", {}).items():
+        target = character.get("replaced_by", character_id)
+        for name in (character.get("name"), *character.get("aliases", [])):
+            if name:
+                names[name] = target
+    text = text.strip().strip('`').strip()
+    if partial and any(name.startswith(text) for name in names if text):
+        return ""
+    pattern = re.compile(r"(?:^|\n|(?<=[。！？]))\s*(?:\*\*)?(" + "|".join(
+        re.escape(name) for name in sorted(names, key=len, reverse=True)
+    ) + r")(?:\*\*)?\s*[：:]\s*")
+    matches = list(pattern.finditer(text))
+    if matches:
+        lines = [text[:matches[0].start()].strip()]
+        for index, match in enumerate(matches):
+            if names[match.group(1)] == speaker_id:
+                end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+                lines.append(text[match.end():end].strip())
+        text = "".join(lines)
+    if speaker_id != "qianlong" and re.match(r"^朕[，、乃是看以要不]", text):
+        return ""
+    if re.search(r"(?:朕|我|臣)(?:当年|曾经|幼时|儿时|亲历|亲眼|亲手制|亲手做)", text):
+        return ""
+    return text.strip()
+
+
+def room_interjection_speaker(payload: WorldChatStreamRequest, speaker_id: str, text: str, delegation: dict[str, str] | None) -> str | None:
+    if not payload.ensemble or not payload.record_question or payload.reply_style != "answer" or delegation:
+        return None
+    if re.search(r"不要插话|别插话|别打断|只听|只让|只要.{0,8}回答|独自讲|单独讲", payload.text):
+        return None
+    if speaker_id == "stackchan" or classify_world_intent(payload.text) in {"social", "identity", "location"}:
+        return None
+    recent = [item.speaker_id for item in payload.history[-4:] if item.role == "assistant"]
+    if any(word in payload.text for word in ("没听懂", "听不懂", "简单点", "说简单", "现代", "今天", "未来", "机器人", "摄像头", "打比方")):
+        return "stackchan" if "stackchan" not in recent[-1:] else None
+    if speaker_id != "qianlong" and len(text) >= 55 and "qianlong" not in recent[-2:]:
+        return "qianlong"
+    return None
+
+
+async def room_interjection(payload: WorldChatStreamRequest, speaker_id: str, text: str, gallery: dict[str, Any], artifact: dict[str, Any]) -> dict[str, str] | None:
+    persona = world_turn_persona(speaker_id)
+    system = (f"你只扮演{persona['name']}。身份：{persona.get('role', '')}。语气：{persona.get('voice', '')}。"
+              "你正听专题人物向未来游客讲解，请针对他刚说的一个具体内容接一句话，18至45字。"
+              "只输出你的一句台词，不加角色名，不代替其他人说话，不重新讲整件文物。"
+              "只承接主讲已经说出的内容，不添加主讲未提及的具体形状、纹饰、参数、典故或归属，不新增私人回忆或亲历。"
+              "以一句观察或补充为主，不突然向游客提问等待作答，也不要照抄主讲刚说过的句子或比喻。")
+    if speaker_id == "qianlong":
+        system += "你是好奇而略带傲气的主人，以朕自称。可以对已讲内容补一个观看角度或温和打趣，不必训话，也不抢工匠的技术讲解。"
+    else:
+        system += "你是来自未来的StackChan，是游客的同行者与两个时代的翻译。用更直白的说法归纳一个关系，别只把主讲的比喻重复成问题，不编造游客的意见；没有相机数据，不得声称拍照或看见眼前的人、衣服与文物。"
+    context = {"展馆": gallery["name"], "馆藏介绍": gallery["summary"],
+               "选中文物": artifact["title"] if payload.artifact_id else None,
+               "资料": retrieve_palace_contexts(payload.text, gallery, artifact)[:3],
+               "游客刚问": payload.text, "主讲刚说": text}
+    request = [{"role": "system", "content": system},
+               {"role": "user", "content": json.dumps(context, ensure_ascii=False)}]
+    try:
+        completion = await asyncio.wait_for(ai_service.complete(request, temperature=0.8), timeout=3.5)
+        line = clean_world_dialogue(str(completion.choices[0].message.content or ""), speaker_id)
+        if not line:
+            return None
+        line = limit_world_reply(line, speaker_id)
+        line = re.split(r"(?<=[。！？])", line)[0][:60]
+        return {"speaker_id": speaker_id, "text": line, "kind": "interjection"}
+    except Exception:
+        # Optional reactions must not replace or hold up the useful main answer.
+        return None
+
+
+def room_dialogue_turns(speaker_id: str, text: str, delegation: dict[str, str] | None, interjection: dict[str, str] | None) -> list[dict[str, str]]:
+    turns = []
+    if delegation:
+        turns.append({**delegation, "to": speaker_id, "action": "nod", "kind": "delegation"})
+    head, tail = text, ""
+    if interjection:
+        first = re.match(r"^(.{12,}?[。！？])(.{12,})$", text, re.DOTALL)
+        if first:
+            head, tail = first.groups()
+    turns.append({"speaker_id": speaker_id, "text": head, "to": "visitor", "kind": "answer"})
+    if interjection:
+        turns.append({**interjection, "to": speaker_id, "action": "curious"})
+    if tail:
+        turns.append({"speaker_id": speaker_id, "text": tail, "to": "visitor", "kind": "continuation"})
+    return turns
+
+
+def limit_world_reply(text: str, speaker_id: str) -> str:
+    limit = 90 if speaker_id == "qianlong" else 120 if speaker_id == "stackchan" else 180
+    if len(text) <= limit:
+        return text
+    clipped = text[:limit]
+    endings = list(re.finditer(r"[。！？]", clipped))
+    return clipped[:endings[-1].end()] if endings and endings[-1].end() >= 25 else clipped.rstrip("，、；") + "……"
+
+
+def ground_world_reply(text: str, artifact: dict[str, Any], question: str, speaker_id: str | None = None) -> str:
+    """A category's mention of marks does not establish a particular reign mark."""
+    claims = re.findall(r"(?:大清|大明)[\u4e00-\u9fff]{2,6}年[制製]", text)
+    known = json.dumps([artifact.get("description", ""), artifact.get("content_notes", [])], ensure_ascii=False)
+    if any(claim not in known and claim not in question for claim in claims):
+        if speaker_id == "qianlong":
+            return "这处款识，还要先核对记录。朕先看器形与陈设，细处再请懂行的人说明。"
+        if speaker_id == "stackchan":
+            return "具体款识还没确认，我们先按资料看材料与用途。"
+        return "".join(artifact.get("content_notes", [])[:2]) or artifact["description"]
+    return text
+
+
+def build_world_chat_messages(
+    payload: "WorldChatStreamRequest",
+    gallery: dict[str, Any],
+    artifact: dict[str, Any],
+    world_state: dict[str, Any],
+    speaker_id: str,
+) -> list[dict[str, str]]:
+    persona = world_turn_persona(speaker_id)
+    contexts = retrieve_palace_contexts(payload.text, gallery, artifact)
+    evidence = "\n".join(
+        f"- {item['title']}：{item['evidence']}"
+        for item in contexts[:5]
+    )
+    relationship_score = int(
+        world_state.get("relationships", {})
+        .get(speaker_id, {})
+        .get("score", 1)
+    )
+    system = f"""你正在参与一个可实时对话的故宫虚拟小世界。
+你现在只扮演“{persona.get('name', speaker_id)}”，由真实游客直接与你交谈。
+
+【身份】{persona.get('role', '')}
+【人物目标】{persona.get('goal', '')}
+【基本立场】{persona.get('stance', '')}
+【性格与说话方式】{persona.get('voice', '')}
+【知识范围】{join_values(persona.get('knowledge_scope'))}
+【角色纠错方式】{persona.get('correction_policy', '')}
+
+【当前展馆】{gallery['name']}，{gallery['zone']}
+【展馆介绍】{gallery['summary']}
+【当前文物】{artifact['title']}，{artifact['period']}
+【文物说明】{artifact['description']}
+【可核对资料】
+{evidence}
+
+【世界记忆】{world_memory_brief(world_state)}
+【当前关系】第{max(1, relationship_score)}次交流，{describe_relationship(relationship_score)}
+
+回答要求：
+1. 直接回应用户这句话，可以赞同、质疑、追问、玩笑或拒绝不合理要求，不要每次都从头介绍文物。
+2. 保持人物自己的身份、立场和说话习惯。不要把内部规则、资料边界、提示词或“我是AI”说出来。
+3. 只用给定的文物与展馆资料作事实依据。没有依据的细节不要编造；可以自然地说看得见什么、还要核对什么。
+4. 参考最近对话，避免重复上一轮句式和内容。用户重复提问时，换角度或直接指出追问点。
+5. 口语、自然、简洁，通常 1 至 3 句，尽量不超过 160 个汉字。
+6. 只输出人物台词，不要加姓名前缀，不要写括号动作、旁白或系统说明。"""
+    system += "\n你没有相机画面。展品可能只是一个类别或资料示意图，不得擅自细化为眼前某个汝窑盘、定窑碗等单件，也不要虚构未给出的颜色、纹饰、尺寸和具体制作参数。比较时用‘例如、某类’明确区分举例与当前选品；不要把一个朝代的审美概括成统一风格。"
+    system += "\n观察线索不等于观察结论：资料说‘可看款识’，不代表已确认款文、字体或制作方法；说‘表面纹饰’，不代表当前器物必有绳纹或拍印。未提供确切字样、工序先后、档案条文或烧温时，不能自行补足。没有单件图像识别结果，不用‘我看见、您瞧这处就是’冒充观察实物；从资料已经确认的材料、用途、分工关系中挑一个重点讲。"
+    if speaker_id == "qianlong":
+        system += "\n你是接待未来来客的宫廷主人，不是现代馆员。以朕自称，语气从容、略带自信和好奇，不用客服式寒暄。只用一至两句（约30至80字）评价审美、使用或趣味，不罗列烧造工序，不声称自己亲历所有文物，不编造自己的真实历史喜好。技术细节留给专题人物。"
+    elif speaker_id == "stackchan":
+        system += "\n你是来自未来的同行机器人，负责帮游客点名、传话、解释现代概念和澄清难懂的话，不和专题人物争当史料权威。语言自然，有好奇心，可以帮游客把问题递回人物。当前只有文字与网页上下文，没有相机图像，不能声称看见游客外貌或实物，不得假装已调用设备。"
+    else:
+        system += "\n你在直接回应游客，不要每次都以陛下、臣开头。一次解释一至两个重点，约80至160字，讲完给游客留出追问空间；不要重复接待词。"
+        system += "不要逐项背资料或不断训诫；用一个可观察的细节接一个简短解释。你不是每件文物的主人或制作者，讲其他时代的器物时保持自己的身份，不冒充亲历者。"
+    if not payload.artifact_id:
+        system += "\n当前是整馆交流，游客尚未选定文物，不要把默认展品当成游客眼前唯一的对象。馆藏概览：" + "；".join(
+            f"{item['title']}：{item['description']}" for item in gallery["artifacts"]
+        )
+    if payload.reply_style == "perspective":
+        system += "\n这次只补充你自己的观察立场，不重复专题人物已解释的工艺。乾隆只从宫廷使用与审美作简短点评。"
+    messages: list[dict[str, str]] = [{"role": "system", "content": system}]
+    for item in payload.history[-12:]:
+        if item.role == "user":
+            messages.append({"role": "user", "content": item.text})
+        else:
+            history_id = resolve_character_id({"character_id": item.speaker_id or speaker_id})
+            speaker_name = world_turn_persona(history_id).get(
+                "name",
+                "人物",
+            )
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": f"{speaker_name}：{clean_world_dialogue(item.text, history_id)}",
+                }
+            )
+    focus = f"当前选中：{artifact['title']}（{artifact['period']}）" if payload.artifact_id else "当前未选定文物，是整馆交流"
+    messages.append({"role": "user", "content": (
+        f"本轮网页定位：{gallery['name']}；{focus}。"
+        "本轮的‘这件、这个、它’以此定位为准，不能沿用历史对话中另一件文物的指代。"
+        f"\n当前对象的已知说明：{artifact['description'] if payload.artifact_id else gallery['summary']}"
+        f"\n已核对知识：{join_values(artifact.get('content_notes')) if payload.artifact_id else ''}"
+        f"\n游客的问题：{payload.text}"
+    )})
+    return messages
+
+
+def sse_event(event: str, data: dict[str, Any]) -> bytes:
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    return f"event: {event}\ndata: {payload}\n\n".encode("utf-8")
+
+
+@app.post("/api/world/chat/stream")
+async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
+    requested_location = payload.gallery_id or "original_display"
+    try:
+        gallery = find_gallery(requested_location)
+    except EntityNotFound:
+        gallery = find_gallery("original_display")
+    artifact = find_artifact(gallery, payload.artifact_id)
+    state = read_world_state(payload.session_id)
+    speaker_id, delegation = world_chat_assignment(payload, gallery, artifact)
+    persona = world_turn_persona(speaker_id)
+    messages = build_world_chat_messages(
+        payload,
+        gallery,
+        artifact,
+        state,
+        speaker_id,
+    )
+
+    async def generate():
+        full_text = ""
+        source = "llm"
+        ai_status: dict[str, Any] = initial_ai_status()
+        yield sse_event(
+            "meta",
+            {
+                "speaker_id": speaker_id,
+                "display_name": persona.get("name", speaker_id),
+                "gallery_id": gallery["id"],
+                "artifact_id": payload.artifact_id,
+                "delegation": delegation,
+            },
+        )
+        try:
+            async for chunk in ai_service.stream(messages, temperature=0.5):
+                choices = getattr(chunk, "choices", None) or []
+                delta = (
+                    getattr(choices[0].delta, "content", None)
+                    if choices
+                    else None
+                )
+                if not delta:
+                    continue
+                full_text += delta
+                yield sse_event("token", {"text": clean_world_dialogue(full_text, speaker_id, partial=True), "replace": True})
+        except Exception as exc:
+            error = classify_ai_error(exc)
+            ai_status = {"status": "fallback", **error}
+            source = "fallback"
+            fallback = build_world_turn_response(
+                WorldTurnRequest(
+                    session_id=payload.session_id,
+                    event_type="user_question",
+                    gallery_id=gallery["id"],
+                    artifact_id=artifact["id"],
+                    text=payload.text,
+                ),
+                gallery,
+                artifact,
+                state,
+            )
+            fallback_turn = next(
+                (
+                    turn
+                    for turn in fallback.get("turns", [])
+                    if turn.get("speaker_id") == speaker_id
+                ),
+                None,
+            )
+            if fallback_turn:
+                full_text = fallback_turn.get("text", "")
+            elif speaker_id == "qianlong":
+                full_text = "来客不妨先看器形与陈设。细处让懂行的人说明，朕也听听你的看法。"
+            elif speaker_id == "stackchan":
+                full_text = f"我们在{gallery['name']}，可以挑选文物，再问它的材料、工艺或用途。"
+            else:
+                full_text = artifact["description"] if payload.artifact_id else gallery["summary"]
+            for start in range(0, len(full_text), 8):
+                yield sse_event("token", {"text": full_text[start:start + 8]})
+                await asyncio.sleep(0.015)
+        if not full_text:
+            source = "fallback"
+            full_text = "我先听你再问一次。"
+            yield sse_event("token", {"text": full_text})
+        full_text = clean_world_dialogue(full_text, speaker_id)
+        if not full_text:
+            source = "fallback"
+            full_text = "此事还得核对资料，来客不妨先说想看哪处细节。" if speaker_id == "qianlong" else artifact["description"] if payload.artifact_id else gallery["summary"]
+        grounded = ground_world_reply(full_text, artifact, payload.text, speaker_id) if payload.artifact_id else full_text
+        if grounded != full_text:
+            full_text = grounded
+            source = "grounded"
+        full_text = limit_world_reply(full_text, speaker_id)
+        companion_id = room_interjection_speaker(payload, speaker_id, full_text, delegation)
+        interjection = await room_interjection(payload, companion_id, full_text, gallery, artifact) if companion_id and source == "llm" else None
+        turns = room_dialogue_turns(speaker_id, full_text, delegation, interjection)
+        latest_web = read_web_state(payload.session_id)
+        context_current = not latest_web.get("active") or (
+            latest_web.get("gallery_id") == gallery["id"]
+            and latest_web.get("artifact_id") == payload.artifact_id
+        )
+        if context_current:
+            update_world_state({
+                "scene_id": f"{gallery['id']}-world",
+                "gallery_id": gallery["id"],
+                "artifact_id": payload.artifact_id,
+                "current_speaker": speaker_id,
+                "question": payload.text if payload.record_question else None,
+                "relationship_character_id": speaker_id,
+                "relationship_delta": 1,
+                "interrupt": True,
+                "actors": [
+                    {
+                        "character_id": speaker_id,
+                        "presence": "on_site",
+                        "location_id": gallery["id"],
+                        "activity": "speaking",
+                        "emotion": "curious",
+                        "attention": artifact["id"],
+                    }
+                ],
+                "event": {
+                    "type": "world_chat_completed",
+                    "text": payload.text,
+                    "character_id": speaker_id,
+                },
+            }, payload.session_id)
+        yield sse_event(
+            "done",
+            {
+                "speaker_id": speaker_id,
+                "display_name": persona.get("name", speaker_id),
+                "text": full_text,
+                "source": source,
+                "ai_status": ai_status,
+                "delegation": delegation,
+                "contexts": retrieve_palace_contexts(payload.text, gallery, artifact),
+                "turns": turns,
+            },
+        )
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@app.post("/api/world/turn")
+async def world_turn_endpoint(payload: WorldTurnRequest):
+    requested_location = payload.gallery_id or payload.location_id
+    try:
+        gallery = find_gallery(requested_location or "original_display")
+    except EntityNotFound:
+        gallery = find_gallery("original_display")
+    artifact = find_artifact(gallery, payload.artifact_id)
+    state = read_world_state(payload.session_id)
+    response = build_world_turn_response(payload, gallery, artifact, state)
+    if payload.with_audio and response["turns"]:
+        audio_results = await asyncio.gather(
+            *[
+                synthesize_with_timeout(
+                    turn["text"],
+                )
+                for turn in response["turns"]
+            ],
+            return_exceptions=True,
+        )
+        for turn, result in zip(response["turns"], audio_results):
+            turn["audio_url"] = result if isinstance(result, str) else ""
+        response["audio_status"] = (
+            "ready"
+            if all(turn.get("audio_url") for turn in response["turns"])
+            else "partial"
+            if any(turn.get("audio_url") for turn in response["turns"])
+            else "unavailable"
+        )
+    last_turn = response["turns"][-1] if response["turns"] else {}
+    update_world_state(
+        {
+            "scene_id": f"{gallery['id']}-world",
+            "gallery_id": gallery["id"],
+            "artifact_id": artifact["id"],
+            "current_speaker": last_turn.get("speaker_id"),
+            "current_turn_id": last_turn.get("turn_id"),
+            "question": payload.text if payload.event_type == "user_question" else None,
+            "choice": payload.event_type,
+            "relationship_character_id": last_turn.get("speaker_id"),
+            "relationship_delta": 1 if payload.event_type == "user_question" else 0,
+            "interrupt": payload.event_type == "user_question",
+            "actors": response["actor_states"],
+            "playback": {
+                "status": "submitted",
+                "line_id": last_turn.get("turn_id"),
+            },
+            "event": {
+                "type": f"world_{payload.event_type}",
+                "text": payload.text or response.get("location_name", ""),
+                "character_id": last_turn.get("speaker_id"),
+            },
+        },
+        payload.session_id,
+    )
+    return JSONResponse(
+        {
+            **response,
+            "interruption_token": (
+                int(state.get("interruption_token") or 0) + (1 if payload.event_type == "user_question" else 0)
+            ),
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/world/tts")
+async def world_tts_endpoint(payload: WorldTtsRequest):
+    characters = load_character_registry().get("characters", {})
+    for turn in payload.turns:
+        if turn.speaker_id not in characters:
+            raise HTTPException(status_code=404, detail="未知角色。")
+        turn.speaker_id = characters[turn.speaker_id].get("replaced_by", turn.speaker_id)
+        turn.text = clean_world_dialogue(turn.text, turn.speaker_id)
+        if not turn.text:
+            raise HTTPException(status_code=422, detail="台词与发言人物不一致，请重新生成。")
+    audio_results = await asyncio.gather(
+        *[
+            synthesize_with_timeout(
+                turn.text,
+                voice_id=characters[turn.speaker_id].get("voice_id"),
+            )
+            for turn in payload.turns
+        ],
+        return_exceptions=True,
+    )
+    turns = [
+        {
+            "speaker_id": turn.speaker_id,
+            "audio_url": result if isinstance(result, str) else "",
+        }
+        for turn, result in zip(payload.turns, audio_results)
+    ]
+    status = (
+        "ready"
+        if all(turn["audio_url"] for turn in turns)
+        else "partial"
+        if any(turn["audio_url"] for turn in turns)
+        else "unavailable"
+    )
+    return JSONResponse(
+        {"status": status, "turns": turns},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.get("/api/palace/search")
-async def palace_search(q: str, gallery_id: str | None = None, artifact_id: str | None = None):
+async def palace_search(
+    q: str = Query(min_length=1, max_length=600),
+    gallery_id: str | None = Query(default=None, max_length=80),
+    artifact_id: str | None = Query(default=None, max_length=80),
+):
     gallery = find_gallery(gallery_id)
     artifact = find_artifact(gallery, artifact_id)
     return {
@@ -658,80 +2647,164 @@ def describe_relationship(score: int) -> str:
     return "初次见面：语气保持礼貌、清楚、克制，先建立基本理解。"
 
 
-def scene_partner_persona(gallery: dict[str, Any], artifact: dict[str, Any], primary: dict[str, Any]) -> dict[str, str]:
+def scene_partner_persona(gallery: dict[str, Any], artifact: dict[str, Any], primary: dict[str, Any]) -> dict[str, Any]:
     gallery_id = gallery["id"]
-    artifact_id = artifact["id"]
-    primary_name = primary["name"]
-    partners: dict[str, dict[str, str]] = {
-        "qianlong": {
-            "name": "乾隆皇帝",
-            "role": "清高宗弘历",
-            "voice": "从帝王审美、收藏趣味和宫廷使用解释文物。",
-        },
-        "display_officer": {
-            "name": "内廷陈设官",
-            "role": "清代宫廷家具与陈设管理者",
-            "voice": "从陈设制度、空间秩序和使用痕迹解释器物。",
-        },
-        "ritual_officer": {
-            "name": "内廷礼制官",
-            "role": "清代宫廷礼仪与典章记录者",
-            "voice": "从礼制、秩序和仪式空间解释宫廷文物。",
-        },
-        "kiln_officer": {
-            "name": "御窑厂督陶官",
-            "role": "清代景德镇御窑督陶官",
-            "voice": "从窑口、釉色、烧造与宫廷使用解释陶瓷。",
-        },
-        "song_connoisseur": {
-            "name": "宋代瓷器鉴赏家",
-            "role": "熟悉宋代单色釉审美的文人鉴赏者",
-            "voice": "从釉色、器形和含蓄审美讲述宋瓷气韵。",
-        },
+    primary_id = resolve_character_id(primary)
+    institution_personas = load_persona_corpus().get("institution_personas", {})
+    qianlong = institution_personas.get("qianlong") or {
+        "name": "乾隆皇帝",
+        "role": "乾隆朝宫廷审美、收藏与使用的关联人物",
+        "voice": "从材料、工艺、收藏和宫廷使用解释文物。",
+        "identity": "以乾隆朝器物、题识和档案为依据的讲解角色。",
+        "stance": "宫廷器物既服务使用，也表达收藏趣味和文化形象。",
+        "knowledge_focus": ["宫廷收藏", "器物题识", "审美与自我观看"],
+        "speech_style": "从容、自信、略带审视，不虚构私人对话。",
+    }
+    neiwufu = institution_personas.get("neiwufu_manager") or {
+        "name": "内务府总管",
+        "role": "清代宫廷事务、物料、陈设与验收的统筹者",
+        "voice": "先问谁用、放在哪里、由谁承办、怎样验收。",
+        "identity": "综合内务府宫廷事务管理职能的合成讲解角色。",
+        "stance": "器物价值也来自人员、物料、陈设与验收组成的管理链。",
+        "knowledge_focus": ["宫廷事务", "陈设验收", "贡品接交"],
+        "speech_style": "沉稳、务实，重视程序与证据。",
+    }
+    zaobanchu = institution_personas.get("zaobanchu_officer") or {
+        "name": "造办处总管",
+        "role": "清代内廷造办处工艺组织与验收的统筹者",
+        "voice": "从旨意、画样、分工、制作、装配和验收解释器物。",
+        "identity": "综合造办处管理、样式协调和验收经验的合成讲解角色。",
+        "stance": "精巧器物由材料、技术、工种和宫廷要求共同完成。",
+        "knowledge_focus": ["旨意与样稿", "多工种协作", "验收与修缮"],
+        "speech_style": "精准、沉着，有工序感。",
+    }
+    partners: dict[str, dict[str, Any]] = {
+        "qianlong": qianlong,
+        "neiwufu": neiwufu,
+        "zaobanchu": zaobanchu,
+        "kiln_officer": world_turn_persona("tang_ying"),
         "craftsman": {
             "name": "样式雷匠师",
             "role": "清代宫廷营造世家匠师",
             "voice": "从尺度、结构、图档和施工管理解释宫廷建筑。",
+            "identity": "代表样式雷世家与协作工匠的集体知识。",
+            "stance": "建筑的威仪来自构造、工序和空间尺度的精确配合。",
+            "knowledge_focus": ["图档烫样", "木构瓦作", "工种协作"],
+            "speech_style": "像带看工地，先说怎么建，再说为何如此。",
         },
-        "clock_interpreter": {
-            "name": "内廷西洋钟表通事",
-            "role": "清宫接触西洋器物的译介者",
-            "voice": "从贡品、贸易和技术交流解释西洋钟表入宫。",
+        "calligrapher": {
+            "name": "《石渠宝笈》编修官",
+            "role": "清代宫廷书画整理、著录、钤印与鉴藏流程中的编修角色",
+            "voice": "从题跋、印章、纸绢、装裱和著录线索说明书画。",
+            "identity": "综合清宫书画编修与鉴藏工作的合成角色，不冒充具体编修官。",
+            "stance": "书画的审美价值与物质保存、流传记录彼此关联。",
+            "knowledge_focus": ["笔墨与章法", "题跋印章", "装裱与著录"],
+            "speech_style": "克制、精微、重证据。",
         },
-        "clockmaker": {
-            "name": "造办处钟表匠",
-            "role": "清代内廷造办处做钟处匠师",
-            "voice": "从机械联动、报时娱乐和宫廷制造解释钟表。",
+        "sculptor": {
+            "name": "曲阳白石匠师",
+            "role": "熟悉白石雕刻、佛教造像与地方工坊传统的合成匠师角色",
+            "voice": "从石料、刀法、衣纹、体量和保存状态解释雕塑。",
+            "identity": "代表曲阳及协作工匠的知识传统，不冒充具体历史工匠。",
+            "stance": "雕塑题材、仪轨与材料工艺共同形成观看方式。",
+            "knowledge_focus": ["白石雕刻", "衣纹与体量", "造像组合与保存"],
+            "speech_style": "朴素、具体，强调手作痕迹。",
         },
-        "treasure_curator": {
-            "name": "乾隆朝鉴藏宝臣",
-            "role": "清代内廷鉴藏与陈设官",
-            "voice": "从材质、礼制、祥瑞寓意和皇家审美解释珍宝。",
-        },
-        "daily_recorder": {
-            "name": "内廷起居注官",
-            "role": "清代宫廷日常记录者",
-            "voice": "从政务、起居、召对和内廷秩序解释宫殿空间。",
+        "bronze_editor": {
+            "name": "《西清古鉴》编修官",
+            "role": "清代宫廷青铜器整理、摹绘、著录与考订中的编修角色",
+            "voice": "从器形、纹饰、铭文和图录证据解释青铜器。",
+            "identity": "综合清宫青铜图录编修经验，不冒充具体作者。",
+            "stance": "青铜器同时是礼器、工艺作品、文字载体和皇家收藏。",
+            "knowledge_focus": ["器形与纹饰", "铭文释读", "清宫青铜图录"],
+            "speech_style": "严谨、古雅，先证据后判断。",
         },
     }
     if gallery_id == "ceramics":
-        choice = "kiln_officer" if primary_name != "御窑厂督陶官" else "song_connoisseur"
+        if primary_id == "tang_ying":
+            choice = "qianlong"
+        else:
+            choice = "kiln_officer"
     elif gallery_id == "furniture":
-        choice = "display_officer" if primary_name != "内廷陈设官" else "qianlong"
+        choice = "neiwufu" if primary_id == "qianlong" else "qianlong"
     elif gallery_id == "architecture":
-        choice = "craftsman" if primary_name != "样式雷匠师" else "ritual_officer"
+        if primary_id == "yangshi_lei_craftsman":
+            choice = "qianlong"
+        elif primary_id == "qianlong":
+            choice = "neiwufu"
+        else:
+            choice = "craftsman"
     elif gallery_id == "original_display":
-        choice = "ritual_officer" if artifact_id == "taihe_hall" else "daily_recorder"
+        choice = "neiwufu" if primary_id == "qianlong" else "qianlong"
     elif gallery_id == "clocks":
-        choice = "clockmaker" if "皇帝" in primary_name or "乾隆" in primary_name else "clock_interpreter"
+        choice = "zaobanchu" if primary_id == "qianlong" else "qianlong"
     elif gallery_id == "treasures":
-        choice = "treasure_curator" if primary_name != "乾隆朝鉴藏宝臣" else "ritual_officer"
+        choice = "neiwufu" if primary_id == "qianlong" else "qianlong"
+    elif gallery_id == "calligraphy":
+        choice = "qianlong" if primary_id == "calligrapher_editor" else "calligrapher"
+    elif gallery_id == "sculpture":
+        choice = "qianlong" if primary_id == "sculptor" else "sculptor"
+    elif gallery_id == "bronzes":
+        choice = "qianlong" if primary_id == "bronze_editor" else "bronze_editor"
     else:
-        choice = "display_officer"
+        choice = "neiwufu" if primary_id == "qianlong" else "qianlong"
     partner = partners[choice]
-    if partner["name"] == primary_name:
-        partner = partners["display_officer"] if artifact_id != "red_lacquer_table" else partners["qianlong"]
+    partner = enrich_character(partner)
+    if partner.get("character_id") == primary_id:
+        partner = enrich_character(
+            partners["neiwufu"] if primary_id == "qianlong" else partners["qianlong"]
+        )
     return partner
+
+
+def scene_third_persona(
+    gallery: dict[str, Any],
+    artifact: dict[str, Any],
+    personas: list[dict[str, Any]],
+) -> dict[str, Any]:
+    used_names = {persona.get("name") for persona in personas}
+    institution_personas = load_persona_corpus().get("institution_personas", {})
+    candidates = [
+        institution_personas.get("qianlong") or {
+            "name": "乾隆皇帝",
+            "role": "乾隆朝宫廷审美、收藏与空间使用视角",
+            "voice": "从收藏、陈设和皇权观看解释文物。",
+            "identity": "以乾隆朝器物、题识和档案为依据的讲解角色。",
+            "stance": "宫廷器物既服务使用，也塑造收藏与观看方式。",
+            "knowledge_focus": ["宫廷收藏", "器物题识", "空间使用"],
+            "speech_style": "从容、笃定，重具体证据。",
+        },
+        institution_personas.get("neiwufu_manager") or {
+            "name": "内务府总管",
+            "role": "清代宫廷事务、物料、陈设与验收的统筹者",
+            "voice": "从人员、物料、位置和验收程序追问器物的来路。",
+            "identity": "综合内务府宫廷事务管理职能的合成角色。",
+            "stance": "器物的价值也来自陈设、交接和验收的管理链。",
+            "knowledge_focus": ["宫廷事务", "陈设验收", "贡品接交"],
+            "speech_style": "沉稳、务实，重程序。",
+        },
+        institution_personas.get("zaobanchu_officer") or {
+            "name": "造办处总管",
+            "role": "清代内廷造办处工艺组织与验收的统筹者",
+            "voice": "从旨意、样稿、分工、制作和验收拆解器物。",
+            "identity": "综合造办处管理与工艺组织经验的合成角色。",
+            "stance": "精巧器物由材料、技术、工种与要求共同完成。",
+            "knowledge_focus": ["旨意样稿", "多工种协作", "验收修缮"],
+            "speech_style": "精准、沉着，有工序感。",
+        },
+    ]
+    for persona in candidates:
+        if persona.get("name") not in used_names:
+            return enrich_character(persona)
+    return enrich_character({
+        "name": "文物证据核验员",
+        "role": "只核对可见线索与资料支持的证据角色",
+        "voice": "指出哪些判断有证据，哪些仍需保留。",
+        "identity": "以公开展馆资料和展品字段为依据的解释性角色。",
+        "stance": "讲解必须区分观察、互证与推测。",
+        "knowledge_focus": ["可见线索", "资料互证", "判断边界"],
+        "speech_style": "简明、审慎。",
+    })
 
 
 def build_scene_prompt(
@@ -743,7 +2816,9 @@ def build_scene_prompt(
     artifact = bundle["artifact"]
     primary = get_artifact_persona(gallery, artifact)
     partner = scene_partner_persona(gallery, artifact, primary)
-    personas = [primary, partner]
+    third = scene_third_persona(gallery, artifact, [primary, partner])
+    third = scene_third_persona(gallery, artifact, [primary, partner])
+    personas = [primary, partner, third]
     retrieved_text = "\n\n".join(
         "\n".join(
             [
@@ -765,21 +2840,31 @@ def build_scene_prompt(
             f"【来源】{artifact['source']}",
             f"【角色甲】{primary['name']}，身份：{primary['role']}，表达特点：{primary['voice']}",
             f"【角色乙】{partner['name']}，身份：{partner['role']}，表达特点：{partner['voice']}",
+            f"【角色丙】{third['name']}，身份：{third['role']}，表达特点：{third['voice']}",
+            f"【角色甲档案】{persona_brief(primary)}",
+            f"【角色乙档案】{persona_brief(partner)}",
+            f"【角色丙档案】{persona_brief(third)}",
+            f"【展品知识档案】{artifact_brief(artifact)}",
+            f"【世界记忆】{world_memory_brief(bundle.get('world_state'))}",
             f"【观众关系】第{max(1, relationship_score)}次交流，{describe_relationship(relationship_score)}",
         ]
     )
     system = f"""你是故宫虚拟展馆的“场景导演”。
-你要协调两个历史讲解角色进行一段短对话：
+你要协调三位历史讲解角色进行一段“三席会审”式短对话：
 角色甲：{primary['name']}（{primary['role']}）
 角色乙：{partner['name']}（{partner['role']}）
+角色丙：{third['name']}（{third['role']}）
 
 要求：
 1. 必须围绕当前展馆、当前文物和检索资料，不得编造馆藏编号、尺寸、年代断语、出处或资料中没有的具体历史事件。
-2. 输出 4 句以内，每句单独一行，格式必须是“{primary['name']}：……”或“{partner['name']}：……”。
-3. 两个角色要有互补视角：一位讲文物自身，一位补充制度、工艺、审美或空间背景。
+2. 输出 5 至 6 句，每句单独一行，发言人只能是“{primary['name']}”“{partner['name']}”“{third['name']}”，格式为“姓名：……”。
+3. 三位角色分别承担“器物与观看”“制度与空间”“工艺或证据边界”三类视角，至少形成一处观点差异或互相校正。
 4. 可以有轻微观点张力，但不要争吵、不要写舞台动作、不要使用括号旁白。
-5. 语言适合语音讲解，总长度控制在 45-75 秒。
-6. 不要说“根据资料库”“作为 AI”。"""
+    5. 严格按照三人的“角色档案”区分知识重点、身份立场和说话方式，不能只替换姓名。
+    6. 优先使用“展品知识档案”中的知识要点和观察线索，并遵守其中的讲解边界。
+    7. 语言适合语音讲解，总长度控制在 60-100 秒。
+    8. 结合“世界记忆”承接最近问题、选择和纠正；只承接明确记录，不虚构用户经历。
+    9. 不要说“根据资料库”“作为 AI”。"""
     user = f"观众问题：{question}\n\n当前上下文：\n{context_text}\n\n检索资料：\n{retrieved_text}"
     return [{"role": "system", "content": system}, {"role": "user", "content": user}], personas
 
@@ -793,22 +2878,29 @@ def build_role_agent_prompt(
     gallery = bundle["gallery"]
     artifact = bundle["artifact"]
     evidence = "\n".join(f"- {item['title']}：{item['evidence']}" for item in bundle["contexts"][:4])
+    artifact_profile = artifact_brief(artifact)
     system = f"""你是一个独立历史角色 agent：{persona['name']}。
 身份：{persona['role']}
 表达特点：{persona['voice']}
+角色档案：{persona_brief(persona)}
 
-任务：只从你的角色视角，为稍后的双人讲解提供观点素材。
+任务：只从你的角色视角，为稍后的三席会审提供观点素材。
 要求：
 1. 必须基于文物说明和资料线索，不得编造资料中没有的事实。
 2. 只输出 2 条要点，每条不超过 45 个汉字。
 3. 不要直接写成最终对话，不要提“AI”或“资料库”。
-4. 观众关系：第{max(1, relationship_score)}次交流，{describe_relationship(relationship_score)}"""
+4. 两条要点必须体现这一角色特有的身份立场和知识重点，不能与普通导游稿相同。
+5. 遵守角色边界和展品讲解边界，显式避免资料不足处的武断判断。
+6. 观众关系：第{max(1, relationship_score)}次交流，{describe_relationship(relationship_score)}
+7. 若“世界记忆”中有相关纠正，必须采用最新纠正后的说法。"""
     user = "\n".join(
         [
             f"观众问题：{question}",
             f"展馆：{gallery['name']}",
             f"文物：{artifact['title']}，时代：{artifact['period']}",
             f"文物说明：{artifact['description']}",
+            f"展品知识档案：{artifact_profile}",
+            f"世界记忆：{world_memory_brief(bundle.get('world_state'))}",
             f"资料线索：\n{evidence}",
         ]
     )
@@ -824,34 +2916,42 @@ def build_scene_director_prompt(
 ) -> list[dict[str, str]]:
     gallery = bundle["gallery"]
     artifact = bundle["artifact"]
-    primary, partner = personas
+    primary, partner = personas[:2]
+    third = personas[2] if len(personas) > 2 else None
     notes_text = "\n\n".join(
         f"【{persona['name']}的独立观点】\n{note}"
         for persona, note in zip(personas, role_notes)
     )
     evidence = "\n".join(f"- {item['title']}：{item['evidence']}" for item in bundle["contexts"][:4])
+    artifact_profile = artifact_brief(artifact)
     system = f"""你是故宫虚拟展馆的场景导演 agent。
-你已经收到两个独立角色 agent 的观点，现在要把它们编排成一段双人讲解。
+你已经收到三位独立角色 agent 的观点，现在要把它们编排成一段“三席会审”。
 
 角色：
 1. {primary['name']}（{primary['role']}）
 2. {partner['name']}（{partner['role']}）
+{f"3. {third['name']}（{third['role']}）" if third else ""}
 
 要求：
-1. 输出 4 句以内，每句单独一行，格式必须是“{primary['name']}：……”或“{partner['name']}：……”。
-2. 两位角色要观点互补，不要互相重复；可以轻微接话，但不要争吵。
-3. 必须受当前文物、资料线索和两个角色独立观点约束，不得新增资料中没有的具体事实。
-4. 不写舞台动作、括号旁白；适合 45-75 秒语音讲解。
-5. 观众关系：第{max(1, relationship_score)}次交流，{describe_relationship(relationship_score)}
-6. 不要说“根据资料库”“作为 AI”。"""
+1. 输出 5 至 6 句，每句单独一行，发言人只能是三位角色，格式为“姓名：……”。
+2. 三位角色要观点互补，至少出现一次互相追问或校正，不要互相重复，也不要争吵。
+3. 必须受当前文物、资料线索和三个角色独立观点约束，不得新增资料中没有的具体事实。
+4. 不写舞台动作、括号旁白；适合 60-100 秒语音讲解。
+    5. 三位角色必须体现各自档案中的知识重点、说话风格和角色边界，不能互换成同一种声音。
+    6. 优先使用展品知识档案中的知识要点、观察线索和讲解顺序；资料不足时保留判断。
+    7. 观众关系：第{max(1, relationship_score)}次交流，{describe_relationship(relationship_score)}
+    8. 结合“世界记忆”承接最近问题、选择和纠正，不虚构“世界记忆”之外的用户经历。
+    9. 不要说“根据资料库”“作为 AI”。"""
     user = "\n".join(
         [
             f"观众问题：{question}",
             f"展馆：{gallery['name']}",
             f"文物：{artifact['title']}，时代：{artifact['period']}",
             f"文物说明：{artifact['description']}",
+            f"展品知识档案：{artifact_profile}",
             f"资料线索：\n{evidence}",
             notes_text,
+            f"世界记忆：{world_memory_brief(bundle.get('world_state'))}",
         ]
     )
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -862,38 +2962,61 @@ def build_scene_fallback(bundle: dict[str, Any]) -> tuple[str, list[dict[str, st
     artifact = bundle["artifact"]
     primary = get_artifact_persona(gallery, artifact)
     partner = scene_partner_persona(gallery, artifact, primary)
-    evidence_items = [item["evidence"] for item in bundle["contexts"][:2]]
-    evidence = " ".join(evidence_items) if evidence_items else artifact["description"]
+    third = scene_third_persona(gallery, artifact, [primary, partner])
+    notes = artifact.get("content_notes") or []
+    observation = (artifact.get("observation_cues") or [""])[0]
+    observation_sentence = f"观看时还可留意{observation}。" if observation else ""
     scene_text = "\n".join(
         [
-            f"{primary['name']}：请看《{artifact['title']}》。{artifact['description']}",
-            f"{partner['name']}：若从{gallery['name']}的脉络看，它还关系到{gallery['summary']}",
-            f"{primary['name']}：可参考的资料线索是：{evidence}",
-            f"{partner['name']}：所以这件文物不只可看其形，也要连同工艺、制度与空间一并理解。",
+            f"{primary['name']}：请看《{artifact['title'].strip('《》')}》。{artifact['description']}",
+            f"{partner['name']}：若从{gallery['name']}的脉络看，{notes[0] if notes else gallery['summary']}",
+            f"{third['name']}：我先核器物与档案。能对上的留下，对不上的不急着下结论。",
+            f"{primary['name']}：{notes[1] if len(notes) > 1 else gallery['summary']}",
+            f"{partner['name']}：{observation_sentence}这件文物不只可看其形，也要连同工艺、制度与空间一并理解。",
         ]
     )
-    return scene_text, [primary, partner]
+    return scene_text, [primary, partner, third]
 
 
-def call_scene_llm(question: str, bundle: dict[str, Any], relationship_score: int = 1) -> tuple[str, list[dict[str, str]]]:
+async def call_scene_llm(
+    question: str,
+    bundle: dict[str, Any],
+    relationship_score: int = 1,
+) -> tuple[str, list[dict[str, str]]]:
     if not API_KEY:
         return build_scene_fallback(bundle)
     _messages, personas = build_scene_prompt(question, bundle, relationship_score)
-    role_notes = []
-    for persona in personas:
-        role_completion = client.chat.completions.create(
-            model=os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
-            messages=build_role_agent_prompt(question, bundle, persona, relationship_score),
-            temperature=0.25,
-        )
-        role_notes.append(role_completion.choices[0].message.content.strip())
-    messages = build_scene_director_prompt(question, bundle, personas, role_notes, relationship_score)
-    completion = client.chat.completions.create(
-        model=os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
-        messages=messages,
-        temperature=0.35,
+    role_completions = await asyncio.gather(
+        *[
+            request_completion(
+                build_role_agent_prompt(question, bundle, persona, relationship_score),
+                temperature=0.25,
+            )
+            for persona in personas
+        ]
     )
+    role_notes = [
+        completion.choices[0].message.content.strip()
+        for completion in role_completions
+    ]
+    messages = build_scene_director_prompt(question, bundle, personas, role_notes, relationship_score)
+    completion = await request_completion(messages, temperature=0.35)
     return completion.choices[0].message.content.strip(), personas
+
+
+async def call_palace_llm(
+    question: str,
+    bundle: dict[str, Any],
+    mode: str,
+    relationship_score: int = 1,
+) -> str:
+    if not API_KEY:
+        return build_palace_fallback(bundle)
+    completion = await request_completion(
+        build_palace_prompt(question, bundle, mode, relationship_score),
+        temperature=0.25,
+    )
+    return completion.choices[0].message.content.strip()
 
 
 def build_palace_prompt(
@@ -904,7 +3027,7 @@ def build_palace_prompt(
 ) -> list[dict[str, str]]:
     gallery = bundle["gallery"]
     artifact = bundle["artifact"]
-    persona = get_artifact_persona(gallery, artifact)
+    persona = bundle.get("requested_persona") or get_artifact_persona(gallery, artifact)
     retrieved_text = "\n\n".join(
         "\n".join(
             [
@@ -926,6 +3049,9 @@ def build_palace_prompt(
             f"【视觉线索】{artifact['image_hint']}",
             f"【来源】{artifact['source']}",
             f"【讲解人物】{persona['name']}，身份：{persona['role']}，表达特点：{persona['voice']}",
+            f"【角色档案】{persona_brief(persona)}",
+            f"【展品知识档案】{artifact_brief(artifact)}",
+            f"【世界记忆】{world_memory_brief(bundle.get('world_state'))}",
             f"【文物触发原因】{persona.get('trigger_reason', '')}",
             f"【建议语气】{persona.get('trigger_tone', '')}",
             f"【专属话题】{'、'.join(persona.get('trigger_topics', []))}",
@@ -941,8 +3067,12 @@ def build_palace_prompt(
 5. 语言要有沉浸感，但保持清楚易懂，适合 30-60 秒语音播放。
 6. 若问题超出当前文物，可先简短回应，再引回当前展馆或相关历史语境。
 7. 优先使用“检索资料”中的证据；资料不足时说“这里还不能断定”，不要硬编。
-8. 结合“观众关系”调整亲疏程度：初见礼貌克制，多次交流可以更自然熟络，十次以上可像熟客一样多给一点引导。
-9. 不要说“根据资料库”“作为 AI”。"""
+    8. 严格遵循“角色档案”：回答要体现该讲解人物特有的身份立场、知识重点、说话风格和角色边界，不能只更换姓名。
+    9. 按“展品知识档案”中的讲解顺序组织内容，至少使用一个知识要点或观察线索，并避免其中列出的误区。
+    10. 结合“观众关系”调整亲疏程度：初见礼貌克制，多次交流可以更自然熟络，十次以上可像熟客一样多给一点引导。
+    11. 结合“世界记忆”承接最近问题、选择和纠正；若存在纠正，以最新纠错为准，不重复已被纠正的说法。
+    12. 若用户恶意辱骂，只简短提醒措辞并提供继续交流的机会，不威胁、不羞辱、不扩大冲突。
+    13. 不要说“根据资料库”“作为 AI”。"""
     if mode == "intro":
         user = f"请为观众生成当前文物的入馆讲解。\n\n当前上下文：\n{context_text}\n\n检索资料：\n{retrieved_text}"
     else:
@@ -950,47 +3080,47 @@ def build_palace_prompt(
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
-def call_palace_llm(question: str, bundle: dict[str, Any], mode: str, relationship_score: int = 1) -> str:
-    if not API_KEY:
-        return build_palace_fallback(bundle)
-    completion = client.chat.completions.create(
-        model=os.getenv("DASHSCOPE_MODEL", "qwen-plus"),
-        messages=build_palace_prompt(question, bundle, mode, relationship_score),
-        temperature=0.25,
-    )
-    return completion.choices[0].message.content.strip()
-
-
 def build_palace_fallback(bundle: dict[str, Any]) -> str:
     gallery = bundle["gallery"]
     artifact = bundle["artifact"]
-    persona = get_artifact_persona(gallery, artifact)
-    evidence_items = [item["evidence"] for item in bundle["contexts"][:2]]
-    evidence = " ".join(evidence_items) if evidence_items else artifact["description"]
+    persona = bundle.get("requested_persona") or get_artifact_persona(gallery, artifact)
+    notes = artifact.get("content_notes") or []
+    detail = " ".join(notes[:2])
     return (
-        f"{persona['name']}请诸位看《{artifact['title']}》。{artifact['description']}"
-        f"它所在的{gallery['name']}强调的是：{gallery['summary']}"
-        f"可参考的资料线索包括：{evidence}"
+        f"{persona['name']}请诸位看《{artifact['title'].strip('《》')}》。{artifact['description']}"
+        f"{detail}"
+        f"若再放回{gallery['name']}来看，{gallery['summary']}"
     )
 
 
 @app.post("/api/palace/chat")
 async def palace_chat(payload: PalaceChatRequest):
     bundle = retrieve_palace(payload.question, payload.gallery_id, payload.artifact_id)
+    bundle["world_state"] = read_world_state(payload.session_id)
     gallery = bundle["gallery"]
     artifact = bundle["artifact"]
-    warnings = []
     relationship_score = max(1, min(payload.relationship_score, 50))
+    requested_persona = persona_for_question(
+        gallery,
+        artifact,
+        payload.question,
+        relationship_score,
+    )
+    bundle["requested_persona"] = requested_persona
+    warnings = []
+    ai_status = initial_ai_status()
     try:
-        speech_text = call_palace_llm(payload.question, bundle, payload.mode, relationship_score)
+        speech_text = await call_palace_llm(payload.question, bundle, payload.mode, relationship_score)
     except Exception as exc:
         speech_text = build_palace_fallback(bundle)
-        warnings.append(f"模型生成暂时不可用，已改用本地 RAG 资料回答：{type(exc).__name__}")
+        error = classify_ai_error(exc)
+        warnings.append(error["message"])
+        ai_status = {"status": "fallback", **error}
     try:
         audio_url = await synthesize_with_timeout(speech_text)
-    except Exception as exc:
+    except Exception:
         audio_url = ""
-        warnings.append(f"语音合成暂时不可用：{type(exc).__name__}")
+        warnings.append("语音合成暂时不可用，可先阅读文字讲解。")
     return {
         "status": "success",
         "degraded": bool(warnings),
@@ -1000,7 +3130,7 @@ async def palace_chat(payload: PalaceChatRequest):
         "gallery_name": gallery["name"],
         "artifact_id": artifact["id"],
         "artifact_title": artifact["title"],
-        "persona": get_artifact_persona(gallery, artifact),
+        "persona": requested_persona,
         "relationship_score": relationship_score,
         "relationship_stage": describe_relationship(relationship_score),
         "speech_text": speech_text,
@@ -1008,35 +3138,44 @@ async def palace_chat(payload: PalaceChatRequest):
         "source": artifact["source"],
         "contexts": bundle["contexts"],
         "audio_url": audio_url,
+        "ai_status": ai_status,
     }
 
 
 @app.post("/api/device/chat")
 async def device_chat(payload: DeviceChatRequest, request: Request):
+    required_token = os.getenv("DEVICE_API_TOKEN", "").strip()
+    provided_token = request.headers.get("x-device-token", "").strip()
+    if required_token and not hmac.compare_digest(required_token, provided_token):
+        raise HTTPException(status_code=401, detail="设备令牌无效。")
     device_id = re.sub(r"[^a-zA-Z0-9_.:-]", "_", payload.device_id.strip() or "web-simulator")[:80]
     question = payload.text.strip() or "请讲解当前文物。"
     bundle = retrieve_palace(question, payload.gallery_id, payload.artifact_id)
+    bundle["world_state"] = read_world_state(payload.session_id)
     gallery = bundle["gallery"]
     artifact = bundle["artifact"]
     persona = get_artifact_persona(gallery, artifact)
-    relationship_key = f"{device_id}::{artifact['id']}::{persona['name']}"
-    relationship_score = max(1, min(DEVICE_RELATIONSHIPS.get(relationship_key, 1), 50))
+    relationship_score = get_device_relationship(device_id, artifact["id"], persona["name"])
+    persona = persona_for_question(gallery, artifact, question, relationship_score)
+    bundle["requested_persona"] = persona
     warnings = []
+    ai_status = initial_ai_status()
     try:
-        speech_text = call_palace_llm(question, bundle, payload.mode, relationship_score)
+        speech_text = await call_palace_llm(question, bundle, payload.mode, relationship_score)
     except Exception as exc:
         speech_text = build_palace_fallback(bundle)
-        warnings.append(f"模型生成暂时不可用，已改用本地 RAG 资料回答：{type(exc).__name__}")
+        error = classify_ai_error(exc)
+        warnings.append(error["message"])
+        ai_status = {"status": "fallback", **error}
     if payload.with_audio:
         try:
             audio_url = await synthesize_with_timeout(speech_text)
-        except Exception as exc:
+        except Exception:
             audio_url = ""
-            warnings.append(f"语音合成暂时不可用：{type(exc).__name__}")
+            warnings.append("语音合成暂时不可用，可先阅读文字讲解。")
     else:
         audio_url = ""
-    next_score = min(relationship_score + 1, 50)
-    DEVICE_RELATIONSHIPS[relationship_key] = next_score
+    next_score = advance_device_relationship(device_id, artifact["id"], persona["name"])
     base_url = str(request.base_url).rstrip("/")
     audio_absolute_url = f"{base_url}{audio_url}" if audio_url else ""
     stackchan_line = build_stackchan_line(speech_text, artifact, persona)
@@ -1061,6 +3200,7 @@ async def device_chat(payload: DeviceChatRequest, request: Request):
         "audio_url": audio_url,
         "audio_absolute_url": audio_absolute_url,
         "with_audio": payload.with_audio,
+        "ai_status": ai_status,
         "device_contract": {
             "request": {
                 "device_id": device_id,
@@ -1070,6 +3210,8 @@ async def device_chat(payload: DeviceChatRequest, request: Request):
                 "with_audio": payload.with_audio,
             },
             "playback": "硬件端可直接播放 audio_absolute_url；网页端可使用 audio_url。",
+            "playback_ack_endpoint": "/api/stackchan/playback-ack",
+            "playback_ack_required": True,
             "stackchan_line": "如果只让 Stack-chan 说出台词，可读取 stackchan_line；需要 MCP 时再把 mcp_preview 转成真实工具调用。",
         },
     }
@@ -1078,20 +3220,24 @@ async def device_chat(payload: DeviceChatRequest, request: Request):
 @app.post("/api/palace/scene-chat")
 async def palace_scene_chat(payload: PalaceSceneRequest):
     bundle = retrieve_palace(payload.question, payload.gallery_id, payload.artifact_id)
+    bundle["world_state"] = read_world_state(payload.session_id)
     gallery = bundle["gallery"]
     artifact = bundle["artifact"]
     warnings = []
+    ai_status = initial_ai_status()
     relationship_score = max(1, min(payload.relationship_score, 50))
     try:
-        scene_text, personas = call_scene_llm(payload.question, bundle, relationship_score)
+        scene_text, personas = await call_scene_llm(payload.question, bundle, relationship_score)
     except Exception as exc:
         scene_text, personas = build_scene_fallback(bundle)
-        warnings.append(f"双人讲解暂时改用本地 RAG 资料生成：{type(exc).__name__}")
+        error = classify_ai_error(exc)
+        warnings.append(error["message"])
+        ai_status = {"status": "fallback", **error}
     try:
         audio_url = await synthesize_with_timeout(strip_dialogue_speakers(scene_text, personas))
-    except Exception as exc:
+    except Exception:
         audio_url = ""
-        warnings.append(f"语音合成暂时不可用：{type(exc).__name__}")
+        warnings.append("语音合成暂时不可用，可先阅读文字讲解。")
     return {
         "status": "success",
         "degraded": bool(warnings),
@@ -1108,61 +3254,7 @@ async def palace_scene_chat(payload: PalaceSceneRequest):
         "speech_text": scene_text,
         "contexts": bundle["contexts"],
         "audio_url": audio_url,
-    }
-
-
-@app.post("/api/chat")
-async def chat_endpoint(
-    file: UploadFile = File(None),
-    text_fallback: str | None = None,
-    spot_id: str | None = None,
-    mode: str = "chat",
-):
-    question = text_fallback or "请讲讲沧浪亭。"
-    contexts = retrieve(question, spot_id=spot_id)
-    speech_text = call_llm(question, contexts, mode)
-    audio_url = await synthesize_with_timeout(speech_text)
-    primary = contexts[0] if contexts else None
-    return JSONResponse(
-        {
-            "status": "success",
-            "user_text": question,
-            "spot_id": primary["id"] if primary else spot_id,
-            "spot_title": primary["title"] if primary else "",
-            "speech_text": speech_text,
-            "plain_text": primary["plain"] if primary else "",
-            "source": primary["source"] if primary else "展馆资料库",
-            "contexts": [
-                {
-                    "id": item["id"],
-                    "title": item["title"],
-                    "source": item["source"],
-                    "evidence": item["evidence"],
-                    "plain": item["plain"],
-                }
-                for item in contexts
-            ],
-            "audio_url": audio_url,
-        }
-    )
-
-
-@app.post("/api/chat-json")
-async def chat_json(payload: ChatRequest):
-    contexts = retrieve(payload.question, spot_id=payload.spot_id)
-    speech_text = call_llm(payload.question, contexts, payload.mode)
-    audio_url = await synthesize_with_timeout(speech_text)
-    primary = contexts[0] if contexts else None
-    return {
-        "status": "success",
-        "user_text": payload.question,
-        "spot_id": primary["id"] if primary else payload.spot_id,
-        "spot_title": primary["title"] if primary else "",
-        "speech_text": speech_text,
-        "plain_text": primary["plain"] if primary else "",
-        "source": primary["source"] if primary else "展馆资料库",
-        "contexts": contexts,
-        "audio_url": audio_url,
+        "ai_status": ai_status,
     }
 
 

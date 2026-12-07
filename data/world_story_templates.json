@@ -1,0 +1,947 @@
+{
+  "version": 2,
+  "world_id": "palace-living-world",
+  "opening_chapter": "ceramics",
+  "max_beats_per_scene": 10,
+  "default_first_round_beats": 5,
+  "scenes": {
+    "ceramics": {
+      "chapter_id": "ceramics-chapter",
+      "title": "乾隆宫廷来客",
+      "status": "implemented",
+      "eyebrow": "Palace Living World · Chapter 01",
+      "start_beat": "arrival",
+      "actors": ["qianlong", "stackchan", "visitor", "tang_ying"],
+      "initial_activity": "乾隆在案前观察清宫御用瓷，唐英正在准备说明烧造分工。",
+      "objective": "完成接待、选瓷、唐英讲解、游客追问与纠错，再进入自由探索。",
+      "beats": ["StackChan带游客抵达", "乾隆接待", "乾隆试探StackChan", "游客选择陶瓷", "乾隆委派唐英", "唐英讲解", "游客追问", "唐英纠错", "乾隆补充", "自由探索"],
+      "max_beats": 10,
+      "entry_gallery": "ceramics",
+      "unlocks": ["tang_ying", "evidence_lens", "ceramic_route"],
+      "initiative": {
+        "character_id": "qianlong",
+        "text": "来客若还有疑问，可以先看证据，再问具体工序。"
+      },
+      "story_graph": {
+        "arrival": {
+          "ambient": "乾隆正在案前观察一件御用瓷，StackChan 带着现代来客进入殿内。",
+          "lines": [
+            {"character_id": "stackchan", "to": "visitor", "action": "wave", "text": "我们到了。这里是乾隆皇帝的宫廷，我先替你问候主人。"},
+            {"character_id": "qianlong", "to": "stackchan", "action": "curious", "text": "这方匣子竟会说话？你是哪一朝的奇物，又带了什么人来？"},
+            {"character_id": "stackchan", "to": "qianlong", "action": "bow", "text": "陛下，我叫 StackChan，来自未来。这位来客想看看您宫中的瓷器。"},
+            {"character_id": "qianlong", "to": "stackchan", "action": "nod", "text": "未来的来客？有趣。你们那个时代的人又怎样看一件瓷器？"}
+          ],
+          "choices": [
+            {"label": "随 StackChan 正式入内", "next": "reception"},
+            {"label": "让 StackChan 先回答", "next": "stackchan_trial"},
+            {"label": "直接看看清宫御用瓷", "next": "porcelain_choice", "artifact_id": "qing_imperial_porcelain"}
+          ]
+        },
+        "stackchan_trial": {
+          "ambient": "StackChan 上前半步，请求以实物而不是空话作答。",
+          "lines": [
+            {"character_id": "stackchan", "text": "我们不只看它像什么，还会核对材料、工序和资料。若证据不足，我会直接说不知道。"},
+            {"character_id": "qianlong", "text": "肯说不确定，比装懂更难得。既如此，来客想从哪一件看起？"}
+          ],
+          "choices": [
+            {"label": "看清宫御用瓷", "next": "porcelain_choice", "artifact_id": "qing_imperial_porcelain"},
+            {"label": "先看一件宋瓷", "next": "porcelain_choice", "artifact_id": "song_ceramic"},
+            {"label": "从最早的陶器开始", "next": "porcelain_choice", "artifact_id": "neolithic_pottery"}
+          ]
+        },
+        "reception": {
+          "ambient": "乾隆示意来客不必拘礼，随后把目光落回御用瓷。",
+          "lines": [
+            {"character_id": "qianlong", "text": "来者是客。先看器形与釉色，再由唐英讲烧造，免得朕把工艺的话都抢了。"}
+          ],
+          "choices": [
+            {"label": "就看这件清宫御用瓷", "next": "porcelain_choice", "artifact_id": "qing_imperial_porcelain"},
+            {"label": "宋瓷和清宫御用瓷有什么不同？", "next": "porcelain_choice", "artifact_id": "song_ceramic"}
+          ]
+        },
+        "porcelain_choice": {
+          "ambient": "人物注意力转向来客选中的陶瓷，故事开始围绕具体器物展开。",
+          "lines": [
+            {"character_id": "qianlong", "text": "既然选定了，便让懂窑务的人先说。唐英，你来回答来客。"},
+            {"character_id": "tang_ying", "text": "臣在。先看胎、釉与器形，再说烧成和分工；具体归属仍要看记录。"}
+          ],
+          "choices": [
+            {"label": "请唐英讲烧造", "next": "tang_intro"},
+            {"label": "先问：这是唐英亲手做的吗？", "next": "correction", "correction": "督陶官负责督理窑务，不等于亲手制作每一件器物。"},
+            {"label": "打开证据透镜自己看", "next": "evidence_bridge"}
+          ]
+        },
+        "tang_intro": {
+          "ambient": "唐英把器物转向光线，先指出可以核对的部分。",
+          "lines": [
+            {"character_id": "tang_ying", "text": "御用瓷往往跨越样稿、烧造、彩绘和验收多个环节，不能把一器之功归给一个人。"},
+            {"character_id": "stackchan", "text": "所以团队、工序和宫廷要求都要被看见，而不是只记住一个名号。"},
+            {"character_id": "qianlong", "text": "分工归分工，成品也要过宫廷这一道眼光。来客还想追问什么？"}
+          ],
+          "choices": [
+            {"label": "唐英是不是亲手制作？", "next": "correction", "correction": "督陶官负责督理窑务，不等于亲手制作每一件器物。"},
+            {"label": "一件御用瓷要经过哪些人？", "next": "collaboration"},
+            {"label": "先自己看证据", "next": "evidence_bridge"}
+          ]
+        },
+        "correction": {
+          "ambient": "唐英没有回避问题，而是把“督陶”和“制器”分开。",
+          "lines": [
+            {"character_id": "tang_ying", "text": "督陶是管理与验收，不等于每一件都由我亲手制作。没有记录支持，就不能把团队成果算到一人名下。"},
+            {"character_id": "qianlong", "text": "这一点要记住。名号容易流传，工序却常被忽略。"}
+          ],
+          "choices": [
+            {"label": "那团队具体怎样分工？", "next": "collaboration"},
+            {"label": "打开证据透镜看线索", "next": "evidence_bridge"},
+            {"label": "好，我自己继续参观", "next": "free_explore"}
+          ]
+        },
+        "collaboration": {
+          "ambient": "唐英用手指依次点过胎、釉、彩绘与款识的位置。",
+          "lines": [
+            {"character_id": "tang_ying", "text": "胎釉决定基础，画样规定样式，烧成和彩绘各有分工，完成后还要验收。"},
+            {"character_id": "stackchan", "text": "我把这条链记下来了：材料、样稿、制作、烧成、验收，任何一环都不能被名号替代。"},
+            {"character_id": "qianlong", "text": "你们若只看结果，便会以为一切都出自同一双手。看证据，才知道器物的来路。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "next": "evidence_bridge"},
+            {"label": "进入自由探索", "next": "free_explore"}
+          ]
+        },
+        "evidence_bridge": {
+          "ambient": "StackChan 将来客引到器物前，可观察的证据被逐一标出。",
+          "lines": [
+            {"character_id": "stackchan", "text": "接下来交给你自己判断。画面里的线索和资料里的解释不是同一层证据。"},
+            {"character_id": "qianlong", "text": "看完证据，再来问朕和唐英也不迟。"}
+          ],
+          "choices": [
+            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
+            {"label": "先返回自由探索", "next": "free_explore"}
+          ]
+        },
+        "free_explore": {
+          "ambient": "故事暂停，人物仍在场景中；来客可以自由切换陶瓷或继续提问。",
+          "lines": [
+            {"character_id": "qianlong", "text": "来客请自便。想看别的器物，或回来追问，都可以。"},
+            {"character_id": "stackchan", "text": "我会记住你已经问过什么。需要时再叫我。"}
+          ],
+          "choices": [
+            {"label": "打开当前文物的证据透镜", "action": "open_evidence"},
+            {"label": "直接向当前人物提问", "action": "ask"},
+            {"label": "结束这一章", "action": "close"}
+          ]
+        }
+      }
+    },
+    "clocks": {
+      "chapter_id": "clocks-chapter",
+      "title": "机械里的时间",
+      "status": "implemented",
+      "eyebrow": "Palace Living World · Chapter 02",
+      "start_beat": "arrival",
+      "actors": ["qianlong", "clockmaker", "stackchan", "visitor"],
+      "initial_activity": "造办处总管正向乾隆拆解报时与活动装置，乾隆对机械联动保持好奇。",
+      "objective": "让游客区分计时、机械动作和宫廷赏玩三层体验，并理解多工种协作。",
+      "beats": ["入馆观察机械动作", "造办处拆解报时系统", "乾隆补充宫廷赏玩", "游客选择一件钟表", "进入自由探索"],
+      "max_beats": 5,
+      "entry_gallery": "clocks",
+      "requires": ["ceramics-chapter"],
+      "unlocks": ["clockmaking_process", "mechanical_evidence"],
+      "initiative": {
+        "character_id": "clockmaker",
+        "text": "先听机械声，再看它究竟报时、动作，还是兼作陈设。"
+      },
+      "story_graph": {
+        "arrival": {
+          "ambient": "奉先殿展柜里传来细密机械声，StackChan 带游客停在活动装置前。",
+          "lines": [
+            {"character_id": "stackchan", "text": "陛下，来客听见齿轮声，以为整件钟都在为报时工作。"},
+            {"character_id": "qianlong", "text": "先别急着下结论。报时、动作与赏玩，往往各有机关。让造办处的人拆开讲。"}
+          ],
+          "choices": [
+            {"label": "请造办处总管说明", "next": "briefing"},
+            {"label": "直接挑一件钟表", "next": "artifact_choice"}
+          ]
+        },
+        "briefing": {
+          "ambient": "造办处总管俯身查看机芯与联动结构，没有把会动的装置一概叫作报时钟。",
+          "lines": [
+            {"character_id": "clockmaker", "text": "钟表可以报时，也可以借齿轮带动人物、鸟兽或花卉。先看功能，再看机械怎样实现。"},
+            {"character_id": "qianlong", "text": "器物会动，不等于每一处动作都承担计时。来客想看哪一种？"}
+          ],
+          "choices": [
+            {"label": "看人物活动机械钟", "next": "artifact_explain", "artifact_id": "automaton_clock"},
+            {"label": "看西洋贡入钟表", "next": "artifact_explain", "artifact_id": "western_clock"},
+            {"label": "看清宫自制钟表", "next": "artifact_explain", "artifact_id": "court_clockmaking"}
+          ]
+        },
+        "artifact_choice": {
+          "ambient": "造办处总管把三件钟表的知识线索并排摆出来，等待来客先选一个观察入口。",
+          "lines": [
+            {"character_id": "clockmaker", "text": "你可以从机械动作、来源交流，或清宫自制体系切入。"}
+          ],
+          "choices": [
+            {"label": "人物活动机械钟", "next": "artifact_explain", "artifact_id": "automaton_clock"},
+            {"label": "西洋贡入钟表", "next": "artifact_explain", "artifact_id": "western_clock"},
+            {"label": "清宫自制钟表", "next": "artifact_explain", "artifact_id": "court_clockmaking"}
+          ]
+        },
+        "artifact_explain": {
+          "ambient": "人物围到当前钟表前，机械结构、陈设用途和来历被分开讨论。",
+          "lines": [
+            {"character_id": "clockmaker", "text": "看钟表要拆成三层：是否计时、有哪些机械动作，以及它在宫廷中怎样被观看和陈设。"},
+            {"character_id": "qianlong", "text": "工艺可精，来路也要讲清。西洋技术、清宫制作和宫廷赏玩不可混成一句。"}
+          ],
+          "choices": [
+            {"label": "这些钟表都是西洋制造的吗？", "next": "correction", "correction": "西洋钟表与清宫自制钟表需要分开理解，不能把所有宫廷钟表都归为外来贡品。"},
+            {"label": "打开证据透镜看结构", "next": "evidence_bridge"},
+            {"label": "自由参观钟表馆", "next": "free_explore"}
+          ]
+        },
+        "correction": {
+          "ambient": "造办处总管纠正来源归类，乾隆把讨论拉回器物本身。",
+          "lines": [
+            {"character_id": "clockmaker", "text": "不能一概而论。西洋钟表通过贸易和贡品进入宫廷，清宫造办处也奉旨制造钟表并吸收机械技术。"},
+            {"character_id": "qianlong", "text": "来路不同，价值判断也不同。先看器，再问它从哪里来。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "next": "evidence_bridge"},
+            {"label": "自己继续看", "next": "free_explore"}
+          ]
+        },
+        "evidence_bridge": {
+          "ambient": "StackChan 把当前钟表的可见结构留给你自己判断。",
+          "lines": [
+            {"character_id": "stackchan", "text": "画面能证明结构，资料能补出来源；两者无法回答的部分要保留。"}
+          ],
+          "choices": [
+            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
+            {"label": "先返回自由参观", "next": "free_explore"}
+          ]
+        },
+        "free_explore": {
+          "ambient": "钟表仍在运转，来客可以自行切换器物或继续点名提问。",
+          "lines": [
+            {"character_id": "qianlong", "text": "来客请自便。想问机器，也可直接叫造办处的人。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "action": "open_evidence"},
+            {"label": "向人物提问", "action": "ask"},
+            {"label": "结束本章", "action": "close"}
+          ]
+        }
+      }
+    },
+    "calligraphy": {
+      "chapter_id": "calligraphy-chapter",
+      "title": "一幅画该怎样被相信",
+      "status": "implemented",
+      "eyebrow": "Palace Living World · Chapter 03",
+      "start_beat": "arrival",
+      "actors": ["qianlong", "calligrapher_editor", "stackchan", "visitor"],
+      "initial_activity": "编修官正在核对题跋与著录，乾隆从收藏者角度等待另一条解释。",
+      "objective": "让游客区分笔墨审美、题跋印章和著录证据，体验版本判断的边界。",
+      "beats": ["编修官展开画卷", "乾隆判断观看趣味", "游客追问题跋", "编修官说明著录边界", "进入自由探索"],
+      "max_beats": 5,
+      "entry_gallery": "calligraphy",
+      "requires": ["ceramics-chapter"],
+      "unlocks": ["calligraphy_evidence", "collector_view"],
+      "initiative": {
+        "character_id": "calligrapher_editor",
+        "text": "题跋和印章能提供线索，但数量多并不自动等于判断成立。"
+      },
+      "story_graph": {
+        "arrival": {
+          "ambient": "文华殿里，编修官刚展开一卷书画，乾隆从观看者的位置端详笔墨。",
+          "lines": [
+            {"character_id": "stackchan", "text": "陛下，来客想知道一幅画凭什么被相信。"},
+            {"character_id": "qianlong", "text": "先看见笔墨，再读题跋印章。朕看趣味，你让编修官说证据。"}
+          ],
+          "choices": [
+            {"label": "让编修官先讲材料", "next": "briefing"},
+            {"label": "直接选择一幅书画", "next": "artifact_choice"}
+          ]
+        },
+        "briefing": {
+          "ambient": "编修官把画心、题跋、印章与著录信息分成不同层次。",
+          "lines": [
+            {"character_id": "calligrapher_editor", "text": "画面先看构图笔墨，判断作者和年代还要核对题跋、印章、材料与著录，不能只看其中一项。"},
+            {"character_id": "qianlong", "text": "欣赏可以直说，判断却要有据。来客想从哪一类看起？"}
+          ],
+          "choices": [
+            {"label": "历代山水画", "next": "artifact_explain", "artifact_id": "landscape_painting_tradition"},
+            {"label": "历代书法名迹", "next": "artifact_explain", "artifact_id": "calligraphy_masterworks"},
+            {"label": "装裱与修复样本", "next": "artifact_explain", "artifact_id": "painting_mounting"}
+          ]
+        },
+        "artifact_choice": {
+          "ambient": "三个观看入口摆在不同位置：山水、书法与装裱材料。",
+          "lines": [
+            {"character_id": "calligrapher_editor", "text": "你可以从图像、文字，或承载它们的装裱看起。"}
+          ],
+          "choices": [
+            {"label": "看山水画", "next": "artifact_explain", "artifact_id": "landscape_painting_tradition"},
+            {"label": "看书法名迹", "next": "artifact_explain", "artifact_id": "calligraphy_masterworks"},
+            {"label": "看装裱与修复", "next": "artifact_explain", "artifact_id": "painting_mounting"}
+          ]
+        },
+        "artifact_explain": {
+          "ambient": "编修官把当前书画转向光线，乾隆则指出观看节奏。",
+          "lines": [
+            {"character_id": "calligrapher_editor", "text": "先描述看得见的部分，再把题跋、印章和著录当作互证线索；任何一项都不能被单独拔高。"},
+            {"character_id": "qianlong", "text": "一幅画既供观看，也留下递藏痕迹。雅趣与证据可以并存，却不能互相冒充。"}
+          ],
+          "choices": [
+            {"label": "题跋印章越多越可信吗？", "next": "correction", "correction": "题跋和印章的数量不能代替来源核验，必须结合材料、著录与具体内容。"},
+            {"label": "打开证据透镜", "next": "evidence_bridge"},
+            {"label": "自由参观书画馆", "next": "free_explore"}
+          ]
+        },
+        "correction": {
+          "ambient": "编修官没有用数量回答真假，而是把判断条件逐项列开。",
+          "lines": [
+            {"character_id": "calligrapher_editor", "text": "印章多、题跋长，仍可能是后人添加。要看内容关系、材料状态和著录能否互相对上，无法核实的部分不能硬断。"},
+            {"character_id": "qianlong", "text": "收藏者的眼光可以参与判断，但不能替证据下结论。"}
+          ],
+          "choices": [
+            {"label": "去画面里找线索", "next": "evidence_bridge"},
+            {"label": "进入自由参观", "next": "free_explore"}
+          ]
+        },
+        "evidence_bridge": {
+          "ambient": "StackChan 把可直接观察的细节与文献线索分层标出。",
+          "lines": [
+            {"character_id": "stackchan", "text": "先看材料与画面，再看题跋印章能否互证；数量本身不是答案。"}
+          ],
+          "choices": [
+            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
+            {"label": "先自由参观", "next": "free_explore"}
+          ]
+        },
+        "free_explore": {
+          "ambient": "画卷仍在案上，来客可以切换作品，或继续追问版本与递藏。",
+          "lines": [
+            {"character_id": "qianlong", "text": "来客慢慢看。若只谈趣味，朕可以答；若问真伪，得让编修官把证据说全。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "action": "open_evidence"},
+            {"label": "向人物提问", "action": "ask"},
+            {"label": "结束本章", "action": "close"}
+          ]
+        }
+      }
+    },
+    "sculpture": {
+      "chapter_id": "sculpture-chapter",
+      "title": "石头留下的手",
+      "status": "implemented",
+      "eyebrow": "Palace Living World · Chapter 04",
+      "start_beat": "arrival",
+      "actors": ["qianlong", "sculptor", "stackchan", "visitor"],
+      "initial_activity": "曲阳匠师从侧面观察造像衣纹，乾隆在正面判断造像的庄严感。",
+      "objective": "从正面轮廓、侧面体量、刀法和保存状态理解同一件雕塑。",
+      "beats": ["匠师从侧面观察衣纹", "乾隆看正面庄严感", "游客绕看体量", "说明材质与修复边界", "进入自由探索"],
+      "max_beats": 5,
+      "entry_gallery": "sculpture",
+      "requires": ["ceramics-chapter"],
+      "unlocks": ["sculpture_material_view", "repair_boundary"],
+      "initiative": {
+        "character_id": "sculptor",
+        "text": "同一尊造像，正面看轮廓，侧面看体量，近处才看刀痕。"
+      },
+      "story_graph": {
+        "arrival": {
+          "ambient": "慈宁宫展柜前，曲阳匠师从侧面观察石雕，乾隆站在正面看整体气势。",
+          "lines": [
+            {"character_id": "stackchan", "text": "陛下，来客习惯只看正面照片，没注意到雕塑要绕着看。"},
+            {"character_id": "qianlong", "text": "正面见庄严，侧面见体量。让匠师带路，别把一张照片当成全部。"}
+          ],
+          "choices": [
+            {"label": "跟着匠师绕看", "next": "briefing"},
+            {"label": "先选一件雕塑", "next": "artifact_choice"}
+          ]
+        },
+        "briefing": {
+          "ambient": "匠师先让来客观察轮廓，再移到斜侧面看厚度与受力。",
+          "lines": [
+            {"character_id": "sculptor", "text": "石雕不是画在墙上。衣纹、体量、刀法和底座关系会随观察角度变化，材质也会限制怎样下刀。"},
+            {"character_id": "qianlong", "text": "形与势要一起看。来客先挑一件，看看不同材质怎样留下不同的手。"}
+          ],
+          "choices": [
+            {"label": "陶彩绘女俑", "next": "artifact_explain", "artifact_id": "han_tang_figurines"},
+            {"label": "荆轲刺秦画像石", "next": "artifact_explain", "artifact_id": "brick_stone_relief"},
+            {"label": "惠善造石观音像", "next": "artifact_explain", "artifact_id": "buddhist_sculpture"}
+          ]
+        },
+        "artifact_choice": {
+          "ambient": "陶俑、画像石与白石造像分别呈现体积、平面叙事和衣纹的不同观看方式。",
+          "lines": [
+            {"character_id": "sculptor", "text": "你可以看人物姿态、横向叙事，或白石造像的衣纹与体量。"}
+          ],
+          "choices": [
+            {"label": "看陶彩绘女俑", "next": "artifact_explain", "artifact_id": "han_tang_figurines"},
+            {"label": "看画像石", "next": "artifact_explain", "artifact_id": "brick_stone_relief"},
+            {"label": "看白石观音像", "next": "artifact_explain", "artifact_id": "buddhist_sculpture"}
+          ]
+        },
+        "artifact_explain": {
+          "ambient": "人物围绕当前雕塑移动位置，画面、体量和保存状态逐渐分开。",
+          "lines": [
+            {"character_id": "sculptor", "text": "先看姿态与构图，再看材料怎样决定刀法。表面状态可以提示保存过程，但不能凭一处痕迹猜完整经历。"},
+            {"character_id": "qianlong", "text": "既看匠人的手，也看后来保存留下的痕迹，两者不能混作原貌。"}
+          ],
+          "choices": [
+            {"label": "这些痕迹都是当时留下的吗？", "next": "correction", "correction": "可见痕迹需要区分制作、彩绘、磨损和后世修复，不能一概视为原始状态。"},
+            {"label": "打开证据透镜", "next": "evidence_bridge"},
+            {"label": "自由参观雕塑馆", "next": "free_explore"}
+          ]
+        },
+        "correction": {
+          "ambient": "匠师把视线停在材质和表面边界上，没有替所有痕迹编故事。",
+          "lines": [
+            {"character_id": "sculptor", "text": "刀痕、接缝、彩绘、磨损和修复不是一回事。画面能指出位置，具体年代和工序仍要其它资料佐证。"},
+            {"character_id": "qianlong", "text": "会说不确定，才知道哪些手痕属于工匠，哪些是时间留下的。"}
+          ],
+          "choices": [
+            {"label": "自己绕看证据", "next": "evidence_bridge"},
+            {"label": "进入自由参观", "next": "free_explore"}
+          ]
+        },
+        "evidence_bridge": {
+          "ambient": "StackChan 在雕塑表面标出可观察的轮廓、材质和保存线索。",
+          "lines": [
+            {"character_id": "stackchan", "text": "先看当前角度能确认什么，再决定是否绕到侧面。看不见的部分不要补画。"}
+          ],
+          "choices": [
+            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
+            {"label": "先自由参观", "next": "free_explore"}
+          ]
+        },
+        "free_explore": {
+          "ambient": "来客可以绕着雕塑继续移动，也可以切换材质和时代。",
+          "lines": [
+            {"character_id": "qianlong", "text": "慢慢绕看。若问工与料，让匠师答；若问宫中陈设与收藏，再来问朕。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "action": "open_evidence"},
+            {"label": "向人物提问", "action": "ask"},
+            {"label": "结束本章", "action": "close"}
+          ]
+        }
+      }
+    },
+    "bronzes": {
+      "chapter_id": "bronzes-chapter",
+      "title": "器与铭的两张证词",
+      "status": "implemented",
+      "eyebrow": "Palace Living World · Chapter 05",
+      "start_beat": "arrival",
+      "actors": ["qianlong", "bronze_editor", "neiwufu_manager", "stackchan", "visitor"],
+      "initial_activity": "编修官正核对铭文，内务府总管追问器物进入清宫的收藏路径。",
+      "objective": "让游客理解青铜器的器形、纹饰、铭文、礼制和图录证据如何互相校正。",
+      "beats": ["编修官辨器形", "内务府追问收藏路径", "游客读铭文", "比较图录与今日定名", "进入自由探索"],
+      "max_beats": 5,
+      "entry_gallery": "bronzes",
+      "requires": ["ceramics-chapter"],
+      "unlocks": ["inscription_evidence", "catalog_view"],
+      "initiative": {
+        "character_id": "bronze_editor",
+        "text": "器形是一件证物，铭文是另一件；两件证物要对得上，结论才稳。"
+      },
+      "story_graph": {
+        "arrival": {
+          "ambient": "承乾宫展柜内，编修官正把器形与铭文分开记录，内务府总管翻看收藏线索。",
+          "lines": [
+            {"character_id": "stackchan", "text": "陛下，来客问铭文是不是能把青铜器的身世一次说清。"},
+            {"character_id": "qianlong", "text": "器有器形，铭有铭文。让编修官说证据，不必先替古人补完整故事。"}
+          ],
+          "choices": [
+            {"label": "请编修官辨器", "next": "briefing"},
+            {"label": "直接看三种证据", "next": "artifact_choice"}
+          ]
+        },
+        "briefing": {
+          "ambient": "编修官把器形、纹饰、铭文和图录放在同一张案上。",
+          "lines": [
+            {"character_id": "bronze_editor", "text": "青铜器至少有三层证据：眼前器形与纹饰、可读的铭文，以及后世图录和著录。三者互相校正，不能只取一句。"},
+            {"character_id": "neiwufu_manager", "text": "进入清宫以后，它还会成为收藏、陈设和编目对象，来路也需要记录。"}
+          ],
+          "choices": [
+            {"label": "先秦礼器", "next": "artifact_explain", "artifact_id": "pre_qin_ritual_bronzes"},
+            {"label": "《颂鼎》铭文", "next": "artifact_explain", "artifact_id": "inscribed_bronzes"},
+            {"label": "《西清古鉴》与收藏", "next": "artifact_explain", "artifact_id": "qing_bronze_catalog"}
+          ]
+        },
+        "artifact_choice": {
+          "ambient": "器、铭与图录形成三个入口，每个入口只能回答一部分问题。",
+          "lines": [
+            {"character_id": "bronze_editor", "text": "先选一个入口，再让其它证据补上。"}
+          ],
+          "choices": [
+            {"label": "看礼器与纹饰", "next": "artifact_explain", "artifact_id": "pre_qin_ritual_bronzes"},
+            {"label": "读《颂鼎》铭文", "next": "artifact_explain", "artifact_id": "inscribed_bronzes"},
+            {"label": "看《西清古鉴》", "next": "artifact_explain", "artifact_id": "qing_bronze_catalog"}
+          ]
+        },
+        "artifact_explain": {
+          "ambient": "编修官先读当前证据，再把无法确认的部分留白。",
+          "lines": [
+            {"character_id": "bronze_editor", "text": "器形可看用途与年代线索，铭文可能记录制度与人物，图录则保存清宫分类和摹绘方式。每层都有边界。"},
+            {"character_id": "neiwufu_manager", "text": "收藏路径同样不是器物自带的答案，要由档案与登记互相印证。"}
+          ],
+          "choices": [
+            {"label": "一句铭文能证明全部历史吗？", "next": "correction", "correction": "铭文可提供重要线索，但器物年代、用途和收藏路径仍需结合器形、拓本、释读与档案。"},
+            {"label": "打开证据透镜", "next": "evidence_bridge"},
+            {"label": "自由参观青铜器馆", "next": "free_explore"}
+          ]
+        },
+        "correction": {
+          "ambient": "编修官把一句铭文放回整件器物和整个著录体系里。",
+          "lines": [
+            {"character_id": "bronze_editor", "text": "不能。铭文可能残缺、需要释读，也可能只说明一件事。器形、纹饰、拓本、图录与流传记录要一起看。"},
+            {"character_id": "qianlong", "text": "证据越多，越要知道哪一句能证明什么。含混处就留在含混处。"}
+          ],
+          "choices": [
+            {"label": "去画面里核证据", "next": "evidence_bridge"},
+            {"label": "进入自由参观", "next": "free_explore"}
+          ]
+        },
+        "evidence_bridge": {
+          "ambient": "StackChan 把器形、铭文与图录线索分成三种证据层。",
+          "lines": [
+            {"character_id": "stackchan", "text": "先把直接可见、能够互证和仍需判断的内容分开，再给结论。"}
+          ],
+          "choices": [
+            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
+            {"label": "先自由参观", "next": "free_explore"}
+          ]
+        },
+        "free_explore": {
+          "ambient": "器物与图录仍在案上，来客可以切换证据入口继续追问。",
+          "lines": [
+            {"character_id": "qianlong", "text": "看器、读铭、查录，三路都走一遍，再来问朕。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "action": "open_evidence"},
+            {"label": "向人物提问", "action": "ask"},
+            {"label": "结束本章", "action": "close"}
+          ]
+        }
+      }
+    },
+    "furniture": {
+      "chapter_id": "furniture-chapter",
+      "title": "为房间做一件家具",
+      "status": "implemented",
+      "eyebrow": "Palace Living World · Chapter 06",
+      "start_beat": "arrival",
+      "actors": ["qianlong", "neiwufu_manager", "stackchan", "visitor"],
+      "initial_activity": "内务府总管拿着房间尺度核对桌案位置，乾隆回忆书斋中的陈设秩序。",
+      "objective": "从量房、画样、制作、漆作和陈设验收理解家具为何不是孤立物件。",
+      "beats": ["总管核对房间尺度", "乾隆说明书斋使用", "游客比较家具位置", "说明制作与验收", "进入自由探索"],
+      "max_beats": 5,
+      "entry_gallery": "furniture",
+      "unlocks": ["furniture_process", "room_scale"],
+      "initiative": {
+        "character_id": "neiwufu_manager",
+        "text": "家具先服从房间尺度，再谈做工与陈设，单看一件器物会丢掉关系。"
+      },
+      "story_graph": {
+        "arrival": {
+          "ambient": "南大库展陈中，内务府总管拿着尺度记录核对桌案，乾隆从陈设关系看向家具。",
+          "lines": [
+            {"character_id": "stackchan", "text": "陛下，来客觉得家具只要工艺好，放到哪里都一样。"},
+            {"character_id": "qianlong", "text": "器物离了房间，就少了一半答案。让总管先讲讲量房、画样与陈设。"}
+          ],
+          "choices": [
+            {"label": "先核对房间尺度", "next": "briefing"},
+            {"label": "直接选择一件家具", "next": "artifact_choice"}
+          ]
+        },
+        "briefing": {
+          "ambient": "总管把家具轮廓与房间关系并排比划，说明尺度不是孤立的数字。",
+          "lines": [
+            {"character_id": "neiwufu_manager", "text": "家具要进空间：先量尺度，再定位置和使用方式。制作、漆作与验收都受房间和陈设要求约束。"},
+            {"character_id": "qianlong", "text": "一件桌案也参与空间秩序。来客先看图像、实物工艺，还是书斋陈设？"}
+          ],
+          "choices": [
+            {"label": "《是一是二图》", "next": "artifact_explain", "artifact_id": "shi_yi_shi_er"},
+            {"label": "朱漆描金花卉纹葵式桌", "next": "artifact_explain", "artifact_id": "red_lacquer_table"},
+            {"label": "宫廷书斋陈设", "next": "artifact_explain", "artifact_id": "study_furnishing"}
+          ]
+        },
+        "artifact_choice": {
+          "ambient": "图像、单件家具和整体书斋构成三个不同尺度的观看入口。",
+          "lines": [
+            {"character_id": "neiwufu_manager", "text": "从图像、器物或空间进入，会看到不同关系。"}
+          ],
+          "choices": [
+            {"label": "看画中陈设", "next": "artifact_explain", "artifact_id": "shi_yi_shi_er"},
+            {"label": "看朱漆桌", "next": "artifact_explain", "artifact_id": "red_lacquer_table"},
+            {"label": "看书斋整体", "next": "artifact_explain", "artifact_id": "study_furnishing"}
+          ]
+        },
+        "artifact_explain": {
+          "ambient": "人物把当前家具放回房间关系，材料、工艺和使用场景开始衔接。",
+          "lines": [
+            {"character_id": "neiwufu_manager", "text": "先看它占据怎样的尺度、如何被使用，再问制作与验收。图像、实物和档案可以互相补足。"},
+            {"character_id": "qianlong", "text": "家具不是摆阔的孤立符号。它既供使用，也组织观看与行动。"}
+          ],
+          "choices": [
+            {"label": "皇帝喜欢的家具就一定最贵重吗？", "next": "correction", "correction": "宫廷家具的价值要分别考虑材质、工艺、使用关系、图像证据和档案记录，不能只凭身份偏好下结论。"},
+            {"label": "打开证据透镜", "next": "evidence_bridge"},
+            {"label": "自由参观家具馆", "next": "free_explore"}
+          ]
+        },
+        "correction": {
+          "ambient": "总管没有把皇家身份直接换算成价值，而是把判断拆成几项。",
+          "lines": [
+            {"character_id": "neiwufu_manager", "text": "偏好是一条线索，不是全部结论。质料、工艺、使用位置、图像与档案各有证明力。"},
+            {"character_id": "qianlong", "text": "朕的趣味可以解释选择，不能替代对器物的核验。"}
+          ],
+          "choices": [
+            {"label": "看画面与资料的边界", "next": "evidence_bridge"},
+            {"label": "进入自由参观", "next": "free_explore"}
+          ]
+        },
+        "evidence_bridge": {
+          "ambient": "StackChan 把家具、房间与档案线索放进同一张观察图。",
+          "lines": [
+            {"character_id": "stackchan", "text": "器物、位置和使用关系要一起看；单张图无法回答全部制作过程。"}
+          ],
+          "choices": [
+            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
+            {"label": "先自由参观", "next": "free_explore"}
+          ]
+        },
+        "free_explore": {
+          "ambient": "来客可以切换家具，把目光从单件器物移到整个房间。",
+          "lines": [
+            {"character_id": "qianlong", "text": "先看物，再看它放在哪里。若有制作与验收的问题，让总管答。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "action": "open_evidence"},
+            {"label": "向人物提问", "action": "ask"},
+            {"label": "结束本章", "action": "close"}
+          ]
+        }
+      }
+    },
+    "original_display": {
+      "chapter_id": "palace-day-chapter",
+      "title": "乾隆的一天",
+      "status": "implemented",
+      "eyebrow": "Palace Living World · Chapter 07",
+      "start_beat": "arrival",
+      "actors": ["qianlong", "neiwufu_manager", "stackchan", "visitor"],
+      "initial_activity": "中轴晨光进入殿内，乾隆从大朝空间走向内廷理政空间。",
+      "objective": "沿中轴把典礼、政务、寝居和鉴藏串成一天，而不是孤立讲解三座宫殿。",
+      "beats": ["晨入大朝空间", "转入选瓷与政务", "进入寝居空间", "回看收藏与自我形象", "结束一天", "生成路线奏折"],
+      "max_beats": 6,
+      "entry_gallery": "original_display",
+      "unlocks": ["palace_day_route", "space_order"],
+      "initiative": {
+        "character_id": "neiwufu_manager",
+        "text": "宫殿不是三张分开的照片，空间之间的转移本身就是叙事。"
+      },
+      "story_graph": {
+        "arrival": {
+          "ambient": "中轴晨光沿殿门铺开，乾隆从典礼空间向内廷行去，StackChan 带着来客远远跟上。",
+          "lines": [
+            {"character_id": "stackchan", "text": "陛下，来客把三座宫殿看成了三件单独展品。"},
+            {"character_id": "qianlong", "text": "宫城要看路。典礼、政务与日常各有空间，跟着走一遍才知道它们怎样相接。"}
+          ],
+          "choices": [
+            {"label": "从大朝空间开始", "next": "ceremonial"},
+            {"label": "直接选择一处殿宇", "next": "artifact_choice"}
+          ]
+        },
+        "ceremonial": {
+          "ambient": "太和殿的轴线、御座与陈设把仪式秩序压进视野。",
+          "lines": [
+            {"character_id": "qianlong", "text": "先看太和殿。建筑尺度、御座与中轴关系共同构成大朝典礼空间，不是一把椅子单独产生的威仪。"},
+            {"character_id": "neiwufu_manager", "text": "陈设的位置和空间尺度要一起核对，礼制通过这些关系被看见。"}
+          ],
+          "choices": [
+            {"label": "进入乾清宫", "next": "inner_court", "artifact_id": "qianqing_palace"},
+            {"label": "先看养心殿", "next": "inner_court", "artifact_id": "yangxin_hall"}
+          ]
+        },
+        "artifact_choice": {
+          "ambient": "三座宫殿沿中轴展开，分别指向典礼、内廷和日常理政。",
+          "lines": [
+            {"character_id": "neiwufu_manager", "text": "来客想从哪个空间进入这一天？"}
+          ],
+          "choices": [
+            {"label": "太和殿", "next": "ceremonial", "artifact_id": "taihe_hall"},
+            {"label": "乾清宫", "next": "inner_court", "artifact_id": "qianqing_palace"},
+            {"label": "养心殿", "next": "inner_court", "artifact_id": "yangxin_hall"}
+          ]
+        },
+        "inner_court": {
+          "ambient": "从大朝空间转入内廷，尺度变紧，政务与生活开始交叠。",
+          "lines": [
+            {"character_id": "qianlong", "text": "乾清宫在内廷中轴，养心殿则与清代皇帝日常理政关系密切。空间变了，权力运作的方式也变了。"},
+            {"character_id": "neiwufu_manager", "text": "同一件陈设放进不同空间，观看和使用方式都会变化。"}
+          ],
+          "choices": [
+            {"label": "三座宫殿用途一样吗？", "next": "correction", "correction": "太和殿、乾清宫与养心殿承担不同空间角色，不能把三处陈设当作同一用途的重复。"},
+            {"label": "打开证据透镜", "next": "evidence_bridge"},
+            {"label": "自己沿宫城继续走", "next": "free_explore"}
+          ]
+        },
+        "correction": {
+          "ambient": "人物沿轴线回望，把典礼、政务和日常重新连成空间序列。",
+          "lines": [
+            {"character_id": "neiwufu_manager", "text": "太和殿突出大朝典礼，乾清宫是内廷中轴的重要空间，养心殿与日常理政关系密切。它们共同构成宫城，并非同一功能的复制。"},
+            {"character_id": "qianlong", "text": "看懂空间转换，才看得懂陈设为何变化。"}
+          ],
+          "choices": [
+            {"label": "去画面里核空间关系", "next": "evidence_bridge"},
+            {"label": "进入自由参观", "next": "free_explore"}
+          ]
+        },
+        "evidence_bridge": {
+          "ambient": "StackChan 把中轴、殿宇和陈设关系标成可沿路观察的证据。",
+          "lines": [
+            {"character_id": "stackchan", "text": "先确认位置，再看陈设如何组织行动；空间关系本身就是一层证据。"}
+          ],
+          "choices": [
+            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
+            {"label": "先自由参观", "next": "free_explore"}
+          ]
+        },
+        "free_explore": {
+          "ambient": "来客回到宫城地图，可以按自己的顺序继续走这一天。",
+          "lines": [
+            {"character_id": "qianlong", "text": "这一日不必照朕的顺序。你走过的路，会自己形成一份奏折。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "action": "open_evidence"},
+            {"label": "向人物提问", "action": "ask"},
+            {"label": "结束本章", "action": "close"}
+          ]
+        }
+      }
+    },
+    "architecture": {
+      "chapter_id": "architecture-branch",
+      "title": "城墙上的营造图纸",
+      "status": "implemented",
+      "eyebrow": "Palace Living World · Chapter 08",
+      "start_beat": "arrival",
+      "actors": ["yangshi_lei_craftsman", "qianlong", "stackchan", "visitor"],
+      "initial_activity": "样式雷匠师在角楼模型中核对梁架与翼角，StackChan 从城墙上看宫城边界。",
+      "objective": "从东侧支线理解角楼木构、城墙、门禁与营造工程如何共同成立。",
+      "beats": ["午门转入东侧城墙", "观察角楼木构", "比较图档与实物", "从东华门结束支线"],
+      "max_beats": 4,
+      "entry_gallery": "architecture",
+      "branch": true,
+      "unlocks": ["construction_evidence", "east_route"],
+      "initiative": {
+        "character_id": "yangshi_lei_craftsman",
+        "text": "模型帮助理解结构，却不能替代对实物尺度与保存状态的核验。"
+      },
+      "story_graph": {
+        "arrival": {
+          "ambient": "东南城墙支线风势渐紧，样式雷匠师把角楼模型转向来客。",
+          "lines": [
+            {"character_id": "stackchan", "text": "陛下，来客问角楼为什么看起来有许多屋顶，却仍能读成一个整体。"},
+            {"character_id": "qianlong", "text": "让营造的人说。城墙、门与角楼不是三样摆设，而是同一套工程。"}
+          ],
+          "choices": [
+            {"label": "先看角楼模型", "next": "model_view", "artifact_id": "corner_tower_model"},
+            {"label": "先比较图档与构件", "next": "artifact_choice"}
+          ]
+        },
+        "model_view": {
+          "ambient": "匠师把模型抬高，让梁架、翼角与屋顶组合同时进入视线。",
+          "lines": [
+            {"character_id": "yangshi_lei_craftsman", "text": "模型先把复杂结构缩到能看的尺度，但它展示的是关系，不应被当成精确测绘结果。"},
+            {"character_id": "qianlong", "text": "可看的图和可建的屋是两件事。来客还要看哪一种证据？"}
+          ],
+          "choices": [
+            {"label": "样式雷图档与烫样", "next": "artifact_explain", "artifact_id": "yangshi_lei_drawings"},
+            {"label": "彩画与瓦作构件", "next": "artifact_explain", "artifact_id": "colored_painting_components"},
+            {"label": "继续看角楼模型", "next": "artifact_explain", "artifact_id": "corner_tower_model"}
+          ]
+        },
+        "artifact_choice": {
+          "ambient": "模型、图档与实体构件指向营造过程的不同证据层。",
+          "lines": [
+            {"character_id": "yangshi_lei_craftsman", "text": "从模型看结构，从图档看制度，从构件看材料与做法。"}
+          ],
+          "choices": [
+            {"label": "角楼模型", "next": "artifact_explain", "artifact_id": "corner_tower_model"},
+            {"label": "样式雷图档与烫样", "next": "artifact_explain", "artifact_id": "yangshi_lei_drawings"},
+            {"label": "彩画与瓦作构件", "next": "artifact_explain", "artifact_id": "colored_painting_components"}
+          ]
+        },
+        "artifact_explain": {
+          "ambient": "匠师在模型和图档之间来回指认，没有把一张图当作建筑本身。",
+          "lines": [
+            {"character_id": "yangshi_lei_craftsman", "text": "图档记录规划、尺度与施工管理，构件体现材料与做法，实物则保留实际状态。它们要互相对照。"},
+            {"character_id": "qianlong", "text": "工程之难不只在样式，还在各工种如何按尺度协作。"}
+          ],
+          "choices": [
+            {"label": "模型能直接代表实物吗？", "next": "correction", "correction": "模型适合解释结构和比例关系，但不能替代实物测绘、图档和现场状态核验。"},
+            {"label": "打开证据透镜", "next": "evidence_bridge"},
+            {"label": "沿城墙自由查看", "next": "free_explore"}
+          ]
+        },
+        "correction": {
+          "ambient": "匠师把模型的解释功能与实物的证据边界重新分开。",
+          "lines": [
+            {"character_id": "yangshi_lei_craftsman", "text": "模型可以帮助理解，却不等于全部实测。看结构关系可以，凭模型断言具体构件尺寸就不够。"},
+            {"character_id": "qianlong", "text": "把图、模型和实物放在一起，工程才说完整。"}
+          ],
+          "choices": [
+            {"label": "去画面里核对结构", "next": "evidence_bridge"},
+            {"label": "进入自由参观", "next": "free_explore"}
+          ]
+        },
+        "evidence_bridge": {
+          "ambient": "StackChan 在模型上区分可见结构、可互证内容与待核验尺度。",
+          "lines": [
+            {"character_id": "stackchan", "text": "模型先告诉你关系，资料再补制度和做法；精确数据仍需实物或图档支持。"}
+          ],
+          "choices": [
+            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
+            {"label": "先自由参观", "next": "free_explore"}
+          ]
+        },
+        "free_explore": {
+          "ambient": "东侧城墙仍向前延伸，来客可以沿支线继续观察营造关系。",
+          "lines": [
+            {"character_id": "qianlong", "text": "城墙这条线可以慢慢走。看图、看模、看构件，别只看其中一样。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "action": "open_evidence"},
+            {"label": "向人物提问", "action": "ask"},
+            {"label": "结束本章", "action": "close"}
+          ]
+        }
+      }
+    },
+    "treasures": {
+      "chapter_id": "treasures-chapter",
+      "title": "珍宝不是只由材料决定",
+      "status": "implemented",
+      "eyebrow": "Palace Living World · Chapter 09",
+      "start_beat": "arrival",
+      "actors": ["qianlong", "neiwufu_manager", "zaobanchu_officer", "stackchan", "visitor"],
+      "initial_activity": "内务府总管核对贡品来源，造办处总管检查工艺，乾隆判断陈设位置。",
+      "objective": "区分材质价值、工艺价值、礼制用途和皇家收藏价值。",
+      "beats": ["总管登记贡品", "造办处检查工艺", "乾隆判断陈设位置", "游客质疑材质崇拜", "进入自由探索"],
+      "max_beats": 5,
+      "entry_gallery": "treasures",
+      "requires": ["ceramics-chapter"],
+      "unlocks": ["treasure_provenance", "craft_and_rank"],
+      "initiative": {
+        "character_id": "neiwufu_manager",
+        "text": "登记来路与检查工艺是两件事，珍宝判断不能只看材质。"
+      },
+      "story_graph": {
+        "arrival": {
+          "ambient": "宁寿宫展柜前，内务府总管核对登记，造办处总管检查工艺，乾隆只问陈设位置。",
+          "lines": [
+            {"character_id": "stackchan", "text": "陛下，来客问珍宝是不是材料越贵重，价值就越高。"},
+            {"character_id": "qianlong", "text": "材质只是一眼。来路、工艺、礼制与陈设，都要各归其位。"}
+          ],
+          "choices": [
+            {"label": "让内务府先登记", "next": "provenance"},
+            {"label": "直接选择珍宝", "next": "artifact_choice"}
+          ]
+        },
+        "provenance": {
+          "ambient": "总管先写来路，造办处再看工艺，两本记录并排展开。",
+          "lines": [
+            {"character_id": "neiwufu_manager", "text": "先确认它从哪里来、怎样进入宫廷、在哪里陈设。登记不是给器物贴一个很大的形容词。"},
+            {"character_id": "zaobanchu_officer", "text": "再看材料、制作和使用，工艺价值也不能被材质名目吞掉。"}
+          ],
+          "choices": [
+            {"label": "玉石陈设珍宝", "next": "artifact_explain", "artifact_id": "jade_treasure"},
+            {"label": "金银器与礼制器", "next": "artifact_explain", "artifact_id": "gold_silver_vessel"},
+            {"label": "地方朝贡珍品", "next": "artifact_explain", "artifact_id": "tribute_treasure"}
+          ]
+        },
+        "artifact_choice": {
+          "ambient": "材质、礼制与地域来源分别指向不同的价值判断。",
+          "lines": [
+            {"character_id": "neiwufu_manager", "text": "来客想先追问哪一条线索？"}
+          ],
+          "choices": [
+            {"label": "看玉石陈设", "next": "artifact_explain", "artifact_id": "jade_treasure"},
+            {"label": "看金银礼制器", "next": "artifact_explain", "artifact_id": "gold_silver_vessel"},
+            {"label": "看地方朝贡珍品", "next": "artifact_explain", "artifact_id": "tribute_treasure"}
+          ]
+        },
+        "artifact_explain": {
+          "ambient": "人物把贵重材料、制作工艺和制度用途分开摆在当前珍宝前。",
+          "lines": [
+            {"character_id": "zaobanchu_officer", "text": "材质决定一部分视觉感受，工艺决定怎样成形与装饰，用途和出处则决定它为何被保存。"},
+            {"character_id": "qianlong", "text": "一件器物可以同时贵重、精巧、合礼制，但这几层不能互相代替。"}
+          ],
+          "choices": [
+            {"label": "材料越贵，历史价值越高吗？", "next": "correction", "correction": "材料价值、工艺价值、礼制用途和收藏来路需要分别判断，贵重材料不能单独证明历史意义。"},
+            {"label": "打开证据透镜", "next": "evidence_bridge"},
+            {"label": "自由参观珍宝馆", "next": "free_explore"}
+          ]
+        },
+        "correction": {
+          "ambient": "总管与造办处分别纠正“只看材质”的判断。",
+          "lines": [
+            {"character_id": "neiwufu_manager", "text": "来路与使用关系缺失时，贵重只说明一部分。不能用一个材质名目代替完整历史。"},
+            {"character_id": "zaobanchu_officer", "text": "工艺也要看具体做法。越耀眼的材料，越容易让人忘了工序和制度。"},
+            {"character_id": "qianlong", "text": "珍宝之名不该遮住证据。"}
+          ],
+          "choices": [
+            {"label": "去画面里分开看", "next": "evidence_bridge"},
+            {"label": "进入自由参观", "next": "free_explore"}
+          ]
+        },
+        "evidence_bridge": {
+          "ambient": "StackChan 把材质、工艺与来源线索并列，而不是合成一句“价值连城”。",
+          "lines": [
+            {"character_id": "stackchan", "text": "先说看得见的材料与工艺，再看资料能证明的来路和用途。"}
+          ],
+          "choices": [
+            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
+            {"label": "先自由参观", "next": "free_explore"}
+          ]
+        },
+        "free_explore": {
+          "ambient": "来客可以继续切换珍宝，把“贵重”拆成可核验的几层。",
+          "lines": [
+            {"character_id": "qianlong", "text": "珍宝可以远看，判断却要近看。想看哪一层，就问对应的人。"}
+          ],
+          "choices": [
+            {"label": "打开证据透镜", "action": "open_evidence"},
+            {"label": "向人物提问", "action": "ask"},
+            {"label": "结束本章", "action": "close"}
+          ]
+        }
+      }
+    }
+  },
+  "cross_scene_rules": [
+    {
+      "id": "clocks-after-ceramics",
+      "when": "ceramics-chapter",
+      "then": "clocks-chapter",
+      "memory": "游客已经理解器物由团队和多道工序完成"
+    },
+    {
+      "id": "bronzes-after-ceramics",
+      "when": "ceramics-chapter",
+      "then": "bronzes-chapter",
+      "memory": "游客已经接触证据与判断边界"
+    },
+    {
+      "id": "palace-day-after-two-crafts",
+      "when_all": ["ceramics-chapter", "clocks-chapter"],
+      "then": "palace-day-chapter",
+      "memory": "游客已经理解工艺和宫廷使用，可以进入完整空间叙事"
+    }
+  ]
+}

@@ -45,3 +45,15 @@ A premium cultural-heritage interface with a cinematic museum-map entrance, calm
 - No "next-gen/elevate/seamless" copy.
 - No pure black, neon glow, purple AI palette, or three equal feature cards.
 - No crowded all-in-one interface.
+
+## 8. Persona System
+
+The guide system uses three stable visual mains rather than one portrait per historical title:
+
+- **Qianlong Emperor**: imperial taste, collection, use, ceremony, and spatial experience.
+- **Imperial Household Department Manager**: people, materials, furnishing, acceptance, and tribute intake.
+- **Imperial Workshops Manager**: decrees, drawings, division of labour, making, assembly, and acceptance.
+
+All emperor-facing artifact personas use `乾隆皇帝`; the interface must not fall back to generic labels such as `清代皇帝`, `宫殿主人`, or `雍正皇帝`. Historical mentions of earlier emperors may remain inside factual copy when needed to explain institutional change, but they must not become the speaking persona.
+
+Specialist voices such as the Yangshi Lei architect, imperial kiln supervisor, Song ceramic connoisseur, and Neolithic potter may remain distinct. They reuse the three main portraits by semantic proximity instead of creating another portrait for every title. Composite roles are explicitly identified as interpretive roles and must not invent private memories or unsupported archival events.

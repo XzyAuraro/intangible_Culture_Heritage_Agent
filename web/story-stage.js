@@ -1,0 +1,241 @@
+/* A cancellable, single-channel scene player. All motion is browser-only. */
+window.PalaceStoryStage = class PalaceStoryStage {
+  constructor({ character, apiBase, onLine, onPlayback, onComplete }) {
+    Object.assign(this, { character, apiBase, onLine, onPlayback, onComplete });
+    this.audio = document.getElementById('storyAudio');
+    this.root = document.getElementById('storyActors');
+    this.entered = new Set(['stackchan', 'visitor']);
+    this.epoch = 0;
+    this.lineToken = 0;
+    this.voice = true;
+    this.paused = false;
+    this.lines = [];
+    this.index = -1;
+    this.timer = null;
+    document.getElementById('storyNextBtn').onclick = () => this.next();
+    document.getElementById('storyReplayBtn').onclick = () => this.replay();
+    document.getElementById('storyPlayBtn').onclick = () => this.togglePause();
+    document.getElementById('storyVoiceBtn').onclick = () => {
+      this.voice = !this.voice;
+      const button = document.getElementById('storyVoiceBtn');
+      button.setAttribute('aria-pressed', String(this.voice));
+      button.textContent = this.voice ? '语音开启' : '语音关闭';
+      this.present(this.index, false);
+    };
+  }
+
+  stop() {
+    this.epoch += 1;
+    this.lineToken += 1;
+    this.controller?.abort();
+    clearTimeout(this.timer);
+    this.audio.onended = this.audio.onerror = this.audio.onplay = this.audio.onpause = null;
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+    this.root.querySelectorAll('.story-actor').forEach((actor) => actor.classList.remove('voicing'));
+  }
+
+  clear() {
+    this.stop();
+    this.lines = []; this.urls = []; this.index = -1;
+    this.finished = true; this.paused = false;
+    this.root.replaceChildren();
+    delete this.root.dataset.speaker;
+  }
+
+  start(lines, { resetCast = false, record = true } = {}) {
+    this.stop();
+    if (resetCast) this.entered = new Set(['stackchan', 'visitor']);
+    this.lines = lines;
+    this.index = -1;
+    this.urls = [];
+    this.paused = false;
+    this.finished = false;
+    this.voiceRequestDone = false;
+    const epoch = this.epoch;
+    this.controller = new AbortController();
+    this.voicesReady = this.loadVoices(lines, this.controller.signal).then((urls) => {
+      if (epoch === this.epoch) { this.urls = urls; this.voiceRequestDone = true; }
+    });
+    this.present(0, record);
+  }
+
+  async loadVoices(lines, signal) {
+    try {
+      const response = await fetch(`${this.apiBase}/api/world/tts`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+        body: JSON.stringify({ turns: lines.filter((line) => line.character_id !== 'visitor')
+          .map((line) => ({ speaker_id: line.character_id, text: line.text })) }),
+      });
+      if (!response.ok) return [];
+      const data = await response.json();
+      let offset = 0;
+      return lines.map((line) => line.character_id === 'visitor' ? '' : data.turns?.[offset++]?.audio_url || '');
+    } catch {
+      return [];
+    }
+  }
+
+  pair(line) {
+    const speaker = line.character_id;
+    const listener = line.to || (speaker === 'stackchan'
+      ? (this.entered.has('qianlong') ? 'qianlong' : 'visitor')
+      : speaker === 'qianlong' ? 'stackchan' : this.entered.has('qianlong') ? 'qianlong' : 'stackchan');
+    this.entered.add(speaker);
+    this.entered.add(listener);
+    const rank = (id) => id === 'stackchan' ? 0 : id === 'qianlong' ? 10 : 2;
+    return [...new Set(line.participants || [speaker, listener])].slice(0, 2)
+      .sort((a, b) => rank(a) - rank(b));
+  }
+
+  render(line) {
+    const ids = this.pair(line);
+    this.root.dataset.speaker = line.character_id;
+    // Keep existing nodes for actors who stay on stage, so entry isn't replayed every line.
+    const existing = new Map([...this.root.children].map((node) => [node.dataset.characterId, node]));
+    [...existing].forEach(([id, node]) => { if (!ids.includes(id)) node.remove(); });
+    ids.forEach((id, index) => {
+      const person = this.character(id);
+      const speaking = id === line.character_id;
+      let actor = existing.get(id);
+      if (!actor) {
+        actor = document.createElement('div');
+        actor.className = 'story-actor actor-enter';
+        actor.dataset.characterId = id;
+        const bubble = document.createElement('div');
+        bubble.className = 'story-speech';
+        const name = document.createElement('strong');
+        name.textContent = person.name;
+        const text = document.createElement('p');
+        bubble.append(name, text);
+        const image = document.createElement('img');
+        image.src = person.portrait || '';
+        image.alt = person.name;
+        image.onerror = () => { image.hidden = true; actor.classList.add('portrait-missing'); };
+        const label = document.createElement('span');
+        label.className = 'story-actor-name';
+        label.textContent = person.name;
+        actor.append(bubble, image, label);
+        this.root.append(actor);
+      }
+      actor.style.order = index;
+      actor.dataset.side = index === 0 ? 'left' : 'right';
+      actor.dataset.characterState = speaking ? 'speaking' : 'listening';
+      actor.dataset.motion = speaking ? line.action || (id === 'tang_ying' && /臣在|遵旨/.test(line.text)
+        ? 'bow' : line.text.includes('？') ? 'curious' : id === 'stackchan' ? 'wave' : 'explain') : 'listen';
+      actor.classList.toggle('speaking', speaking);
+      actor.classList.remove('voicing');
+      actor.querySelector('.story-speech').hidden = !speaking;
+      actor.querySelector('.story-speech p').textContent = speaking ? line.text : '';
+    });
+  }
+
+  status(text) {
+    document.getElementById('storyTurn').textContent = text;
+    document.getElementById('storyPlayBtn').textContent = this.paused ? '继续播放' : '暂停';
+    document.getElementById('storyNextBtn').disabled = this.index >= this.lines.length - 1;
+  }
+
+  async present(index, record = true) {
+    if (index < 0 || index >= this.lines.length) return;
+    const epoch = this.epoch;
+    const token = ++this.lineToken;
+    clearTimeout(this.timer);
+    this.audio.onended = this.audio.onerror = this.audio.onplay = this.audio.onpause = null;
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+    this.index = index;
+    this.paused = false;
+    this.finished = false;
+    const line = this.lines[index];
+    this.render(line);
+    if (record) this.onLine(line);
+    const name = this.character(line.character_id).name;
+    const current = () => epoch === this.epoch && token === this.lineToken;
+    if (!this.voice || line.character_id === 'visitor') {
+      this.status(`${name} · 文字对话`);
+      if (index === this.lines.length - 1) this.complete();
+      return;
+    }
+    this.status(`${name} · 正在准备语音`);
+    await this.voicesReady;
+    if (!current()) return;
+    const url = this.urls[index];
+    if (!url) {
+      this.status('本句语音暂不可用，可阅读气泡或继续下一句');
+      this.onPlayback('failed', line);
+      return;
+    }
+    this.audio.src = new URL(url, this.apiBase).href;
+    this.audio.onplay = () => {
+      if (!current()) return;
+      this.root.querySelector('.speaking')?.classList.add('voicing');
+      this.status(`${name} · 正在说话`);
+      this.onPlayback('playing', line);
+    };
+    this.audio.onpause = () => this.root.querySelector('.speaking')?.classList.remove('voicing');
+    this.audio.onerror = () => {
+      if (!current()) return;
+      this.status('本句语音加载失败，可重听或继续');
+      this.onPlayback('failed', line);
+    };
+    this.audio.onended = () => {
+      if (!current()) return;
+      this.root.querySelector('.speaking')?.classList.remove('voicing');
+      this.onPlayback('completed', line);
+      if (index < this.lines.length - 1) {
+        this.status('对方正在接话……');
+        this.timer = setTimeout(() => { if (current() && !this.paused) this.next(); }, 650);
+      } else this.complete();
+    };
+    if (this.paused) this.status('已暂停');
+    else this.playAudio(current);
+  }
+
+  async playAudio(current = () => true) {
+    try {
+      await this.audio.play();
+    } catch {
+      if (!current()) return;
+      this.paused = true;
+      this.status('点击“继续播放”开启本句语音');
+    }
+  }
+
+  complete() {
+    this.finished = true;
+    this.status('轮到来客作选择');
+    this.onComplete();
+  }
+
+  next() {
+    if (this.index + 1 < this.lines.length) this.present(this.index + 1);
+  }
+
+  replay() {
+    if (this.voice && this.voiceRequestDone && (!this.urls[this.index] || this.audio.error)) {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const epoch = this.epoch;
+      this.voiceRequestDone = false;
+      this.voicesReady = this.loadVoices(this.lines, this.controller.signal).then((urls) => {
+        if (epoch === this.epoch) { this.urls = urls; this.voiceRequestDone = true; }
+      });
+    }
+    this.present(this.index, false);
+  }
+
+  togglePause() {
+    this.paused = !this.paused;
+    clearTimeout(this.timer);
+    if (this.paused) {
+      this.audio.pause();
+      this.status('已暂停');
+      this.onPlayback('paused', this.lines[this.index]);
+    } else if (this.audio.ended && !this.finished) this.next();
+    else if (this.audio.getAttribute('src')) this.playAudio();
+    else this.status(this.voice ? '正在准备语音' : '文字对话');
+  }
+};

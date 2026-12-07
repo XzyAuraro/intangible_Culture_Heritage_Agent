@@ -2,6 +2,8 @@
 
 > 一个面向文化遗产导览场景的虚拟博物馆 Agent：把故宫展馆地图、文物知识库、RAG 检索、角色化讲解、多 Agent 对话、语音讲解和 StackChan 实体设备联动整合成一个可演示的沉浸式 Demo。
 
+> **2026-12-07 整合版：** 九馆统一为全屏会客厅，换入 Q 版人物与各馆独立场景，支持逐句气泡、角色声线、专题人物接话、参观记忆与乾隆赠礼。背景主图完整等比显示，留边采用纯色；已修复切换文物后重播旧讲解与本地预览旧缓存问题。当前能力与限制、启动方式和测试说明见 [整合版说明](LOCAL_INTEGRATION.md)。下文部分截图与体验流程记录此前版本。
+
 <p align="center">
   <a href="https://intangible-culture-heritage-agent.onrender.com/"><strong>在线体验 Demo</strong></a>
   ·
@@ -13,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/palace-map-generated.png" alt="故宫虚拟展馆地图" width="92%">
+  <img src="assets/palace-map-generated.webp" alt="故宫虚拟展馆地图" width="92%">
 </p>
 
 ## 项目概览
@@ -26,14 +28,20 @@
 
 | 模块 | 能力 | 说明 |
 | --- | --- | --- |
-| 虚拟展馆 | 地图、展馆、文物详情 | 支持故宫总地图、展馆点位、文物滑动选择和详情展示 |
-| RAG 讲解 | 本地知识增强 | 基于 `data/palace_museum_demo.json` 构建轻量检索，回答尽量依据展馆资料 |
-| 角色系统 | 文物级人格绑定 | 不同文物绑定不同讲解角色，如御窑厂督陶官、乾隆皇帝、样式雷匠师等 |
+| 虚拟展馆 | 九馆地图、路线、文物详情 | 支持书画、雕塑、青铜、陶瓷、钟表、珍宝、家具、古建和原状陈列，文物滑动选择与详情展示 |
+| 随机观物凭笺 | 展馆内容随机重组 | 每次进入展馆重新抽取文物、知识要点、观察线索和探索编号，可下载为 PNG |
+| 证据透镜 | 可见、互证、待判断 | 在文物画面上点击观察热区，区分直接看见的线索、资料能够互证的解释和仍需保留的判断边界 |
+| 三席会审 | 三位角色独立观点 | 文物主人、制度管理者与工艺管理者分别发言，再由场景导演整理成可语音播放的短会审 |
+| 路线奏折 | 主题路线与个人行迹 | 按“看权力、看工艺、看日常”重绘路线，并汇总已访问展馆与观物凭笺数量 |
+| 九馆小世界章节 | 连续剧情与用户接管 | 九个展馆都有可播放章节；乾隆统一接待，地方角色按馆接话，游客可选择文物、追问、纠错、打断或自由探索 |
+| 世界状态 | SQLite 会话记忆 | 保存剧情节点、问题、选择、纠正、关系、凭笺、路线事件和播放状态 |
+| RAG 讲解 | 本地知识增强 | 基于展馆数据和人物语料构建轻量检索，回答尽量依据可追溯资料 |
+| 角色系统 | 三条稳定人物主线 | 乾隆皇帝、内务府总管、造办处总管负责审美、宫廷事务与工艺制度；御窑厂督陶官等专业人物保留独立讲解视角 |
 | 多 Agent | 双人讲解与场景导演 | 两个角色分别输出观点，再整合为适合语音播放的对话 |
 | 语音体验 | 浏览器语音识别 + TTS | 支持麦克风转文字和 `edge-tts` 讲解音频生成 |
 | AR 导览原型 | 摄像头叠加 + 模拟识别 | 预留面向展厅实景导览的交互入口，当前为模拟识别效果 |
 | StackChan | MCP 文本讲解工具 | 只返回讲解文本，不控制舵机、灯光、表情、音量等硬件动作 |
-| 状态同步 | 网页与实体设备联动 | StackChan 可触发网页切馆；网页当前文物也可被 StackChan 读取 |
+| 状态同步 | 按会话隔离的设备联动 | 使用 SQLite 保存 `session_id` 状态；StackChan 与网页可在同一会话内同步 |
 | 部署 | Render 云端部署 | 支持公开访问，密钥通过环境变量配置 |
 
 ## 体验流程
@@ -113,9 +121,16 @@ flowchart TB
 
 | 文件 | 作用 |
 | --- | --- |
-| `app.py` | FastAPI 主服务，负责 API、RAG、模型调用、音频生成、角色逻辑和状态同步 |
-| `index.html` | 前端单页应用，包含地图、展馆页、文物详情、语音输入、播放器和设备同步逻辑 |
-| `data/palace_museum_demo.json` | 故宫展馆与文物知识库 |
+| `app.py` | FastAPI 主服务，负责 API、RAG、模型熔断、音频生成、角色逻辑和状态同步 |
+| `index.html` | 前端语义结构和页面入口 |
+| `web/styles.css` / `web/app.js` | 外部样式与交互逻辑，支持严格 CSP |
+| `data/palace_museum_demo.json` | 九个故宫展馆、二十七项展品、南入北出主线与主题路线的知识库 |
+| `data/palace_persona_corpus.json` | 角色边界、知识要点、观察线索和补充来源 |
+| `data/character_registry.json` | 唯一角色 ID、目标、资料范围、纠错规则、声音和立绘状态 |
+| `data/world_story_templates.json` | 九馆可播放剧情图、人物活动、选择分支、证据边界和跨馆依赖 |
+| `data/source_manifest.json` | 文物来源 URL、访问日期和核验状态 |
+| `data/corpus_manifest.json` | 本地语料哈希、授权状态和重复文件清单 |
+| `assets/characters/` | 三张固定人物形象：乾隆、内务府总管、造办处总管 |
 | `assets/` | 地图、展品图、文物精灵图等视觉资源 |
 | `stackchan_mcp_server.py` | 安全的 StackChan MCP 文本讲解工具 |
 | `xiaozhi_mcp_bridge.py` | 小智 MCP WebSocket 与本地 MCP stdio 服务桥接 |
@@ -130,9 +145,14 @@ flowchart TB
 | `POST /api/palace/chat` | 单人角色讲解 / 问答 |
 | `POST /api/palace/scene-chat` | 双人多 Agent 场景讲解 |
 | `POST /api/device/chat` | 网页端设备模拟 |
-| `GET /api/web/state` | 查看网页当前展馆 / 文物 |
-| `POST /api/web/state` | 写入网页当前展馆 / 文物 |
-| `GET /api/stackchan/state` | 查看 StackChan 最近一次讲解状态 |
+| `GET /api/web/state?session_id=...` | 查看指定会话的网页当前展馆 / 文物 |
+| `POST /api/web/state` | 写入指定会话的网页当前展馆 / 文物 |
+| `GET /api/world/state?session_id=...` | 读取会话剧情、人物关系、问题、选择和事件记忆 |
+| `POST /api/world/state` | 推进剧情并记录选择、纠正、凭笺和播放状态 |
+| `DELETE /api/world/state?session_id=...` | 清空指定游客的小世界状态 |
+| `POST /api/world/chat/stream` | 结合人物设定、当前展馆、文物与最近对话实时流式生成回答 |
+| `GET /api/stackchan/state?session_id=...` | 查看指定会话的 StackChan 最近一次讲解状态 |
+| `GET /api/config` | 获取默认会话、展台会话和模型配置状态 |
 | `GET /api/health` | 健康检查 |
 
 ## AR 导览原型
@@ -147,15 +167,32 @@ flowchart TB
 
 ## 本地运行
 
-```powershell
-python -m pip install -r requirements.txt
+需要 Python 3.13 或更新版本。首次运行时创建虚拟环境并安装开发依赖：
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+npm install
+npx playwright install chromium
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-打开：
+Windows PowerShell 使用：
 
-```text
-http://127.0.0.1:8000
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+打开 `http://127.0.0.1:8000`。只部署运行环境时可以安装 `requirements.txt`；本地测试需要 `requirements-dev.txt`。
+
+运行发布前检查：
+
+```bash
+python scripts/validate_data.py
+python -m ruff check app.py palace_services stackchan_mcp_server.py xiaozhi_mcp_bridge.py tests scripts
+python -m pytest -q
+npm run test:browser
 ```
 
 ## 环境变量
@@ -169,9 +206,30 @@ DASHSCOPE_MODEL=qwen-plus
 EDGE_TTS_VOICE=zh-CN-YunxiNeural
 XIAOZHI_MCP_ENDPOINT=wss://api.xiaozhi.me/mcp/?token=replace_with_your_token
 ENABLE_STACKCHAN_MCP_BRIDGE=false
+ALLOWED_ORIGINS=http://127.0.0.1:8000,http://localhost:8000
+DEFAULT_SESSION_ID=public-demo
+STACKCHAN_SESSION_ID=public-demo
+TRUST_PROXY_HEADERS=false
+LLM_TIMEOUT_SECONDS=35
+LLM_MAX_RETRIES=1
+AI_CIRCUIT_BREAKER_SECONDS=120
+TTS_TIMEOUT_SECONDS=25
+AUDIO_TTL_HOURS=24
+AUDIO_CLEANUP_INTERVAL_SECONDS=3600
+STATE_TTL_HOURS=168
+DEVICE_RELATIONSHIP_TTL_DAYS=365
+AI_RATE_LIMIT_PER_MINUTE=12
+RATE_LIMIT_PER_MINUTE=60
+DEVICE_API_TOKEN=
 ```
 
 > 不要把真实 API Key 或 MCP Token 提交到 GitHub。生产部署请在 Render 的 Environment Variables 中配置。
+
+网页会生成并保存匿名 `session_id`，也可通过 `?session=your-session-id` 指定。设备模拟页会显示当前网页会话和 `STACKCHAN_SESSION_ID`，并提供“复制配对链接”和“使用展台会话”按钮。不同会话的网页状态和 StackChan 状态相互隔离。
+
+当连续出现模型额度不足、权限拒绝、超时或限流时，后端会打开 AI 熔断器，在冷却期内直接使用本地 RAG，避免每个请求都等待模型失败。健康接口会返回熔断状态，但不会暴露密钥。
+
+设置 `DEVICE_API_TOKEN` 后，`POST /api/device/chat` 会要求请求头 `X-Device-Token`。未设置时保持当前网页设备模拟器兼容。
 
 ## StackChan 安全边界
 
@@ -207,9 +265,9 @@ palace_museum_guide
 
 ## 后续计划
 
-- 为多人访问加入 `session_id` 隔离，避免多个用户共享同一个 StackChan 状态。
-- 扩充更多真实故宫展馆和重点文物资料，增强 RAG 覆盖范围。
-- 加入更完整的来源引用和资料可信度标注。
+- 继续把展馆级来源细化到重点文物的官方条目、章节与可核验短引文。
+- 将当前 `gallery-level` 来源进一步细化到章节、页码和经人工核验的短引文。
+- SQLite 限流已可跨同机多 worker 共享；部署到多实例或多主机时，再迁移到 PostgreSQL / Redis 等共享存储。
 - 将 StackChan 讲解流程进一步包装为“展馆导览模式”和“文物问答模式”。
 
 ---

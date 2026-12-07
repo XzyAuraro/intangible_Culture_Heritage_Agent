@@ -1,0 +1,346 @@
+/* One visitor context and one speech queue for browsing, stories and questions. */
+window.PalaceVisitRoom = class PalaceVisitRoom {
+  constructor(hooks) {
+    this.hooks = hooks;
+    this.stage = hooks.stage;
+    this.active = false;
+    this.serial = 0;
+    this.arrivals = new window.PalaceArrivals({ sessionId: hooks.sessionId, gallery: hooks.gallery });
+    this.$ = (id) => document.getElementById(id);
+    this.$('roomBrowseBtn').onclick = () => this.browse();
+    this.$('roomTalkBtn').onclick = () => this.talk();
+    this.$('roomInfoBtn').onclick = () => this.inspect();
+    this.$('roomExplainBtn').onclick = () => this.explain();
+    this.$('roomObject').onclick = () => this.inspect();
+    this.$('roomInspectorClose').onclick = () => this.closeInspector();
+    this.$('roomQuestionForm').onsubmit = (event) => {
+      event.preventDefault();
+      if (!this.composing) this.ask();
+    };
+    this.$('roomQuestion').oncompositionstart = () => { this.composing = true; };
+    this.$('roomQuestion').oncompositionend = () => { this.composing = false; };
+    this.$('roomIntroBtn').onclick = () => this.welcome({ replay: true });
+    this.$('roomCouncilBtn').onclick = () => this.council();
+    this.$('roomStoryBtn').onclick = () => {
+      this.cancel(); this.chapter = true; this.mode('talk'); hooks.story(); this.heading(); this.menuClose();
+    };
+    this.$('roomCardBtn').onclick = () => { this.menuClose(); this.gift(); };
+    this.$('roomGiftBtn').onclick = () => this.gift();
+    this.setupMicrophone();
+  }
+
+  menuClose() { document.querySelector('.room-menu').open = false; }
+
+  enter(gallery) {
+    this.arrival = this.arrivals.arrive(gallery, this.hooks.world());
+    this.cancel(); this.gallery = gallery; this.artifact = null; this.contexts = [];
+    this.stage.clear();
+    this.active = true; this.chapter = false;
+    this.hooks.open();
+    this.historyStart = this.hooks.history().length;
+    this.$('storyOverlay').classList.add('visit-room');
+    document.body.classList.add('room-open');
+    this.$('roomFontSlot').append(this.$('fontSizeControl'));
+    this.$('roomQuestion').value = '';
+    this.$('roomVoiceStatus').textContent = '';
+    this.$('roomInspector').hidden = true;
+    this.$('roomTarget').replaceChildren(...[
+      ['', '按问题安排'], ['qianlong', '乾隆'], [this.hooks.localActor(gallery.id), this.hooks.character(this.hooks.localActor(gallery.id)).name], ['stackchan', 'StackChan'],
+    ].map(([value, text]) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; }));
+    this.heading(); this.collection(); this.object(); this.mode('browse');
+    this.$('storyChoices').replaceChildren();
+    this.hooks.publish(null);
+    this.hooks.recordArrival(gallery.id, this.arrival.previous?.id || null);
+    if (!this.arrival.consecutive) this.welcome();
+    else this.stage.status('继续看本馆，或向人物提问');
+  }
+
+  cancel() {
+    this.serial += 1;
+    this.pendingGift = null;
+    this.controller?.abort();
+    this.micCancelled = true;
+    this.recognition?.abort();
+    this.$('roomMicBtn').setAttribute('aria-pressed', 'false');
+    this.busy = false;
+    this.$('roomSendBtn').textContent = '提问 →';
+    if (this.gallery) this.giftLabel();
+  }
+
+  leave() {
+    this.cancel(); this.stage.stop(); this.active = false; this.chapter = false;
+    this.$('roomInspector').hidden = true;
+    this.$('storyOverlay').classList.remove('visit-room');
+    document.body.classList.remove('room-open');
+    this.hooks.leave();
+  }
+
+  heading() {
+    this.$('roomLocation').textContent = `${this.gallery.zone || '故宫'} · 会客厅`;
+    this.$('storyTitle').textContent = this.gallery.name;
+    this.$('storyObjective').textContent = this.artifact ? `${this.artifact.title} · ${this.artifact.period}` : '馆藏总览';
+    this.$('storyAmbient').textContent = this.artifact ? this.artifact.title : this.gallery.visit_scene?.caption || this.gallery.name;
+    this.$('roomInfoBtn').disabled = !this.artifact;
+    this.$('roomExplainBtn').textContent = this.artifact ? '听本件' : '听本馆';
+    this.giftLabel();
+  }
+
+  giftLabel() {
+    this.$('roomGiftBtn').textContent = this.hooks.giftReceived(this.gallery.id) ? '查看赠礼' : '本馆留念';
+  }
+
+  gift() {
+    if (!this.active) return;
+    if (this.pendingGift || this.hooks.giftReceived(this.gallery.id)) { this.openGift(); return; }
+    this.cancel(); this.stage.stop(); this.chapter = false; this.mode('talk');
+    this.$('storyChoices').replaceChildren();
+    this.$('storyOverlay').dataset.roomSource = 'web';
+    this.pendingGift = { galleryId: this.gallery.id, artifactId: this.artifact?.id || null };
+    this.$('roomGiftBtn').textContent = '收下赠礼';
+    this.stage.start([{ character_id: 'qianlong', to: 'visitor', action: 'nod',
+      text: `今日${this.gallery.name}所见，可有所得？这张观物凭笺，赠你这位未来来客，留作纪念。` }]);
+  }
+
+  openGift() {
+    const gift = this.pendingGift || { galleryId: this.gallery.id, artifactId: this.artifact?.id || null };
+    this.cancel(); this.stage.stop();
+    this.hooks.card(gift.galleryId, gift.artifactId);
+    this.giftLabel();
+  }
+
+  completedSpeech() {
+    if (this.active && this.pendingGift?.galleryId === this.gallery.id) { this.openGift(); return; }
+    if (this.active && !this.chapter) this.stage.status('可以继续提问，或换一件文物');
+  }
+
+  mode(value) {
+    this.view = value;
+    this.$('storyOverlay').dataset.roomMode = value;
+    this.$('storyOverlay').dataset.roomFocus = this.artifact ? 'artifact' : 'gallery';
+    this.$('storyOverlay').dataset.chapter = String(this.chapter);
+    this.$('roomBrowseBtn').setAttribute('aria-pressed', String(value === 'browse'));
+    this.$('roomTalkBtn').setAttribute('aria-pressed', String(value === 'talk'));
+    this.menuClose();
+  }
+
+  browse() {
+    this.cancel(); this.stage.stop(); this.chapter = false;
+    this.$('storyChoices').replaceChildren();
+    this.mode('browse');
+    this.stage.status(this.artifact ? this.artifact.title : '馆藏总览');
+  }
+
+  talk() {
+    this.mode('talk');
+    if (!this.stage.lines.length) {
+      if (this.artifact) this.explain();
+      else this.welcome({ replay: true });
+    } else if (!this.stage.audio.getAttribute('src')) {
+      const index = Math.max(0, this.stage.index);
+      this.stage.start(this.stage.lines.slice(index), { record: false });
+    }
+    this.$('roomQuestion').focus({ preventScroll: true });
+  }
+
+  explain() {
+    return this.ask(this.artifact ? `请介绍当前选中的${this.artifact.title}值得看的一个重点。` : '这个展馆最值得先看什么？');
+  }
+
+  welcome({ replay = false } = {}) {
+    this.$('storyOverlay').dataset.roomSource = 'web';
+    this.cancel(); this.chapter = false; this.mode('talk');
+    const lines = this.arrivals.lines(this.gallery, { replay, giftReceived: this.hooks.giftReceived(this.gallery.id),
+      guideId: this.hooks.localActor(this.gallery.id) });
+    this.$('storyChoices').replaceChildren(); this.stage.start(lines, { resetCast: true });
+  }
+
+  collection() {
+    this.$('roomCollection').replaceChildren(...this.gallery.artifacts.map((artifact) => {
+      const card = document.createElement('button'); card.type = 'button'; card.className = 'room-exhibit';
+      card.dataset.artifactId = artifact.id;
+      card.setAttribute('aria-pressed', String(artifact.id === this.artifact?.id));
+      const img = document.createElement('div'); img.className = 'room-media'; img.setAttribute('role', 'img'); this.hooks.applyVisual(img, artifact);
+      const title = document.createElement('strong'); title.textContent = artifact.title;
+      const period = document.createElement('span'); period.textContent = artifact.period;
+      card.append(img, title, period); card.onclick = () => this.select(artifact.id);
+      return card;
+    }));
+  }
+
+  object() {
+    const artifact = this.artifact;
+    this.$('roomObject').hidden = !artifact;
+    if (!artifact) return;
+    this.hooks.applyVisual(this.$('roomObjectImage'), artifact);
+    this.$('roomObjectTitle').textContent = artifact.title;
+  }
+
+  setArtifact(artifact) {
+    if (this.artifact?.id !== artifact.id) {
+      this.cancel(); this.stage.clear();
+      this.historyStart = this.hooks.history().length;
+    }
+    this.artifact = artifact; this.contexts = [];
+    this.heading(); this.collection(); this.object();
+    this.$('storyOverlay').dataset.roomFocus = 'artifact';
+    this.hooks.publish(artifact);
+  }
+
+  select(id) {
+    const artifact = this.gallery.artifacts.find((item) => item.id === id);
+    if (!artifact) return;
+    this.cancel(); this.stage.stop(); this.chapter = false;
+    this.setArtifact(artifact); this.mode('browse');
+    this.$('storyChoices').replaceChildren();
+    this.stage.status(`${artifact.title} · ${artifact.period}`);
+  }
+
+  inspect() {
+    if (!this.artifact) return;
+    this.menuClose();
+    if (!this.stage.audio.paused) this.stage.togglePause();
+    const a = this.artifact;
+    this.$('roomInspectorTitle').textContent = a.title;
+    this.$('roomInspectorPeriod').textContent = a.period;
+    this.$('roomInspectorDescription').textContent = a.description;
+    this.hooks.applyVisual(this.$('roomInspectorImage'), a);
+    this.$('roomImageNote').textContent = a.image_note || '展品类别示意图，非单件实物鉴定图';
+    this.hooks.evidence(a);
+    const box = this.$('roomInspectorSources'); box.replaceChildren();
+    const source = document.createElement('p'); source.textContent = `资料来源：${a.source}`; box.append(source);
+    const sources = [a.source_reference, ...this.contexts].filter(Boolean);
+    const urls = new Set();
+    sources.forEach((item) => {
+      const url = item.url || item.source_url;
+      if (!url || !/^https?:\/\//.test(url) || urls.has(url)) return;
+      urls.add(url); const link = document.createElement('a'); link.href = url;
+      link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = item.title || item.source || '查看资料原文'; box.append(link);
+    });
+    this.$('roomInspector').hidden = false; this.$('roomInspectorClose').focus();
+  }
+
+  closeInspector() { this.$('roomInspector').hidden = true; this.$('roomInfoBtn').focus(); }
+
+  history() {
+    return this.hooks.history().slice(this.historyStart || 0).slice(-12).map((line) => ({ role: line.character_id === 'visitor' ? 'user' : 'assistant',
+      speaker_id: line.character_id, text: line.text.slice(0, 1200) }));
+  }
+
+  async response(text, target, signal, onToken = null, options = {}) {
+    const history = this.history();
+    if (history.at(-1)?.role === 'user' && history.at(-1)?.text === text) history.pop();
+    const response = await fetch(`${this.hooks.apiBase}/api/world/chat/stream`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, signal,
+      body: JSON.stringify({ session_id: this.hooks.sessionId, gallery_id: this.gallery.id,
+        artifact_id: this.artifact?.id || null, text, target_character_id: target || null, history,
+        reply_style: options.perspective ? 'perspective' : 'answer', record_question: options.record !== false,
+        ensemble: options.ensemble !== false }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(typeof error.detail === 'string' ? error.detail : response.status === 429 ? '请求较多，请稍后再问。' : '暂时无法回答，请稍后重试。');
+    }
+    let result = { text: '', speaker_id: target || this.hooks.localActor(this.gallery.id) };
+    let done = false;
+    await this.hooks.consume(response, (event, data) => {
+      if (signal.aborted) return;
+      if (event === 'meta') result = { ...result, ...data };
+      if (event === 'token') { result.text = data.replace ? data.text || '' : result.text + (data.text || ''); onToken?.(result); }
+      if (event === 'done') { result = { ...result, ...data }; done = true; }
+    });
+    if (!done || !result.text.trim()) throw new Error('回答中断了，问题已保留，请重试。');
+    return result;
+  }
+
+  async ask(question = this.$('roomQuestion').value.trim()) {
+    if (!question || !this.active) return;
+    this.$('storyOverlay').dataset.roomSource = 'web';
+    if (this.busy) this.cancel();
+    this.cancel(); this.stage.stop(); this.chapter = false; this.mode('talk');
+    const token = this.serial;
+    this.controller = new AbortController(); this.busy = true;
+    const target = this.$('roomTarget').value;
+    this.hooks.record('visitor', question); this.$('roomQuestion').value = '';
+    this.$('storyChoices').replaceChildren(); this.$('roomSendBtn').textContent = '接话中…';
+    this.stage.status('正在核对资料');
+    this.stage.render({ character_id: target || this.hooks.localActor(this.gallery.id), to: 'visitor', text: '……' });
+    try {
+      const result = await this.response(question, target, this.controller.signal, (partial) => {
+        if (token !== this.serial || partial.delegation) return;
+        this.stage.render({ character_id: partial.speaker_id, to: 'visitor', text: partial.text });
+      });
+      if (token !== this.serial || !this.active) return;
+      this.contexts = result.contexts || [];
+      const lines = result.turns?.length ? result.turns.map((turn) => ({
+        character_id: turn.speaker_id, to: turn.to || 'visitor', text: turn.text, action: turn.action,
+      })) : [
+        ...(result.delegation ? [{ character_id: result.delegation.speaker_id, to: result.speaker_id, text: result.delegation.text, action: 'nod' }] : []),
+        { character_id: result.speaker_id, to: result.delegation ? 'qianlong' : 'visitor', text: result.text },
+      ];
+      this.stage.start(lines);
+      if (result.source === 'fallback') this.$('roomVoiceStatus').textContent = result.ai_status?.message || '模型暂不可用，本次使用馆藏资料回答。';
+      else this.$('roomVoiceStatus').textContent = '';
+    } catch (error) {
+      if (token !== this.serial || this.controller.signal.aborted) return;
+      this.stage.status(error.message); this.$('roomQuestion').value = question;
+      this.stage.render({ character_id: 'stackchan', to: 'visitor', text: '这次没有接通。你的问题保留着，可以再试一次。' });
+    } finally {
+      if (token === this.serial) { this.busy = false; this.$('roomSendBtn').textContent = '提问 →'; }
+    }
+  }
+
+  async council() {
+    if (!this.active) return;
+    this.$('storyOverlay').dataset.roomSource = 'web';
+    this.menuClose(); this.cancel(); this.stage.stop(); this.chapter = false; this.mode('talk');
+    const token = this.serial; this.controller = new AbortController();
+    const text = this.$('roomQuestion').value.trim() || `请谈谈${this.artifact?.title || this.gallery.name}值得看的地方。`;
+    this.hooks.record('visitor', text); this.$('roomQuestion').value = ''; this.stage.status('正在邀请两位人物接话');
+    try {
+      const local = await this.response(text, this.hooks.localActor(this.gallery.id), this.controller.signal, null, { ensemble: false });
+      if (token !== this.serial) return;
+      const emperor = await this.response(text, 'qianlong', this.controller.signal, null, { perspective: true, record: false });
+      if (token !== this.serial) return;
+      this.stage.start([{ character_id: local.speaker_id, to: 'qianlong', text: local.text }, { character_id: 'qianlong', to: local.speaker_id, text: emperor.text }]);
+      this.contexts = local.contexts || [];
+    } catch (error) { if (token === this.serial) this.stage.status(error.message); }
+  }
+
+  receive(state) {
+    this.cancel(); this.stage.stop(); this.chapter = false; this.mode('talk');
+    this.$('storyOverlay').dataset.roomSource = 'stackchan';
+    const id = state.character_id || state.persona?.character_id;
+    const character = id && this.hooks.character(id);
+    const speaker = character?.can_speak ? id : 'stackchan';
+    const text = state.text || state.speech_text || '';
+    if (!text) return;
+    this.stage.render({ character_id: speaker, to: 'visitor', text });
+    this.hooks.record(speaker, text);
+    this.stage.status('StackChan 台词已提交，等待实际播放回执');
+  }
+
+  setupMicrophone() {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const button = this.$('roomMicBtn');
+    if (!Recognition) { button.disabled = true; button.title = '当前浏览器不支持语音输入，可直接打字'; return; }
+    this.recognition = new Recognition(); this.recognition.lang = 'zh-CN'; this.recognition.interimResults = true;
+    this.recognition.onresult = (event) => {
+      if (!this.active) return;
+      const text = Array.from(event.results).map((result) => result[0].transcript).join('');
+      this.$('roomQuestion').value = text.slice(0, 600); this.$('roomVoiceStatus').textContent = text;
+    };
+    this.recognition.onend = () => {
+      button.setAttribute('aria-pressed', 'false');
+      if (this.micCancelled || this.micError) return;
+      if (this.active) this.$('roomVoiceStatus').textContent = this.$('roomQuestion').value ? '已识别，可确认文字后提问。' : '未识别到语音，可再试一次。';
+    };
+    this.recognition.onerror = (event) => { this.micError = true; if (this.active) this.$('roomVoiceStatus').textContent = event.error === 'not-allowed' ? '没有麦克风权限，可在地址栏允许或直接打字。' : '语音识别暂不可用，可以直接打字。'; };
+    button.onclick = () => {
+      if (button.getAttribute('aria-pressed') === 'true') { this.recognition.stop(); return; }
+      this.stage.stop();
+      this.micCancelled = false; this.micError = false;
+      try { this.recognition.start(); button.setAttribute('aria-pressed', 'true'); this.$('roomVoiceStatus').textContent = '正在听……'; }
+      catch { this.$('roomVoiceStatus').textContent = '麦克风正在使用，请稍后再试。'; }
+    };
+  }
+};

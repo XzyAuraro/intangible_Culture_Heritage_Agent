@@ -1,0 +1,341 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "id": "clockmaker",
+      "name": "造办处钟表匠",
+      "gallery": "钟表馆",
+      "sheet": "assets/characters/designs/clockmaker-turnaround-v1.png",
+      "source_sha256": "b19f1d7f589ddc607df6dd7c29fb0f4b6f76a50ae9eb558838575331bc6b9d71",
+      "views": {
+        "front": {
+          "file": "assets/characters/clockmaker-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 76634,
+          "bounds": {
+            "left": 105,
+            "top": 20,
+            "width": 301,
+            "height": 728,
+            "transparent": 258625
+          }
+        },
+        "side": {
+          "file": "assets/characters/clockmaker-side-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 51960,
+          "bounds": {
+            "left": 151,
+            "top": 20,
+            "width": 210,
+            "height": 728,
+            "transparent": 300947
+          }
+        },
+        "back": {
+          "file": "assets/characters/clockmaker-back-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 73386,
+          "bounds": {
+            "left": 101,
+            "top": 20,
+            "width": 310,
+            "height": 728,
+            "transparent": 257582
+          }
+        }
+      }
+    },
+    {
+      "id": "display_officer",
+      "name": "陈设官",
+      "gallery": "家具馆、原状陈列",
+      "sheet": "assets/characters/designs/display_officer-turnaround-v1.png",
+      "source_sha256": "7d62b5fe803b8d6c99611ea1a0f89e8976a039a2ddde41b74bc427942fb06533",
+      "views": {
+        "front": {
+          "file": "assets/characters/display_officer-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 68218,
+          "bounds": {
+            "left": 127,
+            "top": 20,
+            "width": 258,
+            "height": 728,
+            "transparent": 255177
+          }
+        },
+        "side": {
+          "file": "assets/characters/display_officer-side-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 57934,
+          "bounds": {
+            "left": 140,
+            "top": 20,
+            "width": 232,
+            "height": 728,
+            "transparent": 277004
+          }
+        },
+        "back": {
+          "file": "assets/characters/display_officer-back-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 64908,
+          "bounds": {
+            "left": 125,
+            "top": 20,
+            "width": 262,
+            "height": 728,
+            "transparent": 256972
+          }
+        }
+      }
+    },
+    {
+      "id": "treasure_keeper",
+      "name": "藏宝臣",
+      "gallery": "珍宝馆",
+      "sheet": "assets/characters/designs/treasure_keeper-turnaround-v1.png",
+      "source_sha256": "86759c779d19f37e4f8a33db41b683cc93f6c43eb17fdfb156b416b9945a6fd0",
+      "views": {
+        "front": {
+          "file": "assets/characters/treasure_keeper-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 76206,
+          "bounds": {
+            "left": 89,
+            "top": 20,
+            "width": 335,
+            "height": 728,
+            "transparent": 205857
+          }
+        },
+        "side": {
+          "file": "assets/characters/treasure_keeper-side-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 68070,
+          "bounds": {
+            "left": 93,
+            "top": 20,
+            "width": 326,
+            "height": 728,
+            "transparent": 227831
+          }
+        },
+        "back": {
+          "file": "assets/characters/treasure_keeper-back-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 70880,
+          "bounds": {
+            "left": 90,
+            "top": 20,
+            "width": 333,
+            "height": 728,
+            "transparent": 208790
+          }
+        }
+      }
+    },
+    {
+      "id": "yangshi_lei_craftsman",
+      "name": "样式雷匠师",
+      "gallery": "古建馆",
+      "sheet": "assets/characters/designs/yangshi_lei_craftsman-turnaround-v1.png",
+      "source_sha256": "8b139662a5448fd8359669631bbfa33f2a64ad9fe797727443c6a0e59f3c52ae",
+      "views": {
+        "front": {
+          "file": "assets/characters/yangshi_lei_craftsman-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 90186,
+          "bounds": {
+            "left": 81,
+            "top": 20,
+            "width": 351,
+            "height": 728,
+            "transparent": 215128
+          }
+        },
+        "side": {
+          "file": "assets/characters/yangshi_lei_craftsman-side-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 66874,
+          "bounds": {
+            "left": 122,
+            "top": 20,
+            "width": 268,
+            "height": 728,
+            "transparent": 256201
+          }
+        },
+        "back": {
+          "file": "assets/characters/yangshi_lei_craftsman-back-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 84302,
+          "bounds": {
+            "left": 85,
+            "top": 20,
+            "width": 343,
+            "height": 728,
+            "transparent": 217994
+          }
+        }
+      }
+    },
+    {
+      "id": "calligrapher_editor",
+      "name": "《石渠宝笈》编修官",
+      "gallery": "书画馆",
+      "sheet": "assets/characters/designs/calligrapher_editor-turnaround-v1.png",
+      "source_sha256": "b07cadc416486870501224c251781d4777ce687a51788fcde46ca680c7271294",
+      "views": {
+        "front": {
+          "file": "assets/characters/calligrapher_editor-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 75284,
+          "bounds": {
+            "left": 117,
+            "top": 20,
+            "width": 278,
+            "height": 728,
+            "transparent": 247867
+          }
+        },
+        "side": {
+          "file": "assets/characters/calligrapher_editor-side-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 60074,
+          "bounds": {
+            "left": 138,
+            "top": 20,
+            "width": 237,
+            "height": 728,
+            "transparent": 278261
+          }
+        },
+        "back": {
+          "file": "assets/characters/calligrapher_editor-back-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 66964,
+          "bounds": {
+            "left": 128,
+            "top": 20,
+            "width": 256,
+            "height": 728,
+            "transparent": 253893
+          }
+        }
+      }
+    },
+    {
+      "id": "sculptor",
+      "name": "曲阳白石匠师",
+      "gallery": "雕塑馆",
+      "sheet": "assets/characters/designs/sculptor-turnaround-v1.png",
+      "source_sha256": "ad29a52bf442eab81c88d8408175159826b78ff73c6a5f3bf436e3821710220f",
+      "views": {
+        "front": {
+          "file": "assets/characters/sculptor-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 105910,
+          "bounds": {
+            "left": 80,
+            "top": 20,
+            "width": 352,
+            "height": 728,
+            "transparent": 218437
+          }
+        },
+        "side": {
+          "file": "assets/characters/sculptor-side-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 72706,
+          "bounds": {
+            "left": 142,
+            "top": 20,
+            "width": 229,
+            "height": 728,
+            "transparent": 268289
+          }
+        },
+        "back": {
+          "file": "assets/characters/sculptor-back-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 107576,
+          "bounds": {
+            "left": 80,
+            "top": 20,
+            "width": 354,
+            "height": 728,
+            "transparent": 216115
+          }
+        }
+      }
+    },
+    {
+      "id": "bronze_editor",
+      "name": "《西清古鉴》编修官",
+      "gallery": "青铜器馆",
+      "sheet": "assets/characters/designs/bronze_editor-turnaround-v1.png",
+      "source_sha256": "4c7f3f84dba1b7d5da518bc522100c6df4be26ddcabbc5f0c5ba8f0d5185158b",
+      "views": {
+        "front": {
+          "file": "assets/characters/bronze_editor-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 82464,
+          "bounds": {
+            "left": 98,
+            "top": 20,
+            "width": 316,
+            "height": 727,
+            "transparent": 229855
+          }
+        },
+        "side": {
+          "file": "assets/characters/bronze_editor-side-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 72152,
+          "bounds": {
+            "left": 124,
+            "top": 20,
+            "width": 264,
+            "height": 728,
+            "transparent": 244679
+          }
+        },
+        "back": {
+          "file": "assets/characters/bronze_editor-back-q-v1.webp",
+          "width": 512,
+          "height": 768,
+          "bytes": 77110,
+          "bounds": {
+            "left": 95,
+            "top": 20,
+            "width": 322,
+            "height": 728,
+            "transparent": 227875
+          }
+        }
+      }
+    }
+  ]
+}

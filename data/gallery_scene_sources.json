@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "created_at": "2026-12-06",
+  "method": "built-in image_gen; existing approved ceramic room retained",
+  "notes": "Artistic virtual rooms, not documentary reconstructions or object photographs. Full-image fitting is required in the application.",
+  "scenes": [
+    {
+      "id": "architecture",
+      "name": "古建馆",
+      "caption": "营造工坊 · 构件与尺度",
+      "topic": "屋架、构件和图样",
+      "guide_name": "样式雷的匠师",
+      "source": "exec-f322739e-4259-4561-852b-751e93968527.png",
+      "existing": false,
+      "prompt": "Use case: stylized-concept. A polished 2D environment illustration for our cute Palace Museum time-travel character dialogue game. Wide landscape 2:1 composition. Hand-painted Chinese illustrated game background, fine clean linework, soft cel shading, rich but gentle mineral pigments, coherent perspective, crisp readable architecture, refined yet welcoming, consistent with chibi Qing-palace characters. Entire room visible as a composed wide establishing view, at human eye level, straight broad view with mild depth, no fisheye, not a photograph, not 3D. All important displays, architectural frames and major furniture are wholly inside the canvas with comfortable margins: no cut-off display objects at edges and NO enormous foreground artifact. All individual exhibit props are small relative to room, under one quarter image height. Lower 40 percent is open uncluttered floor for two speaking character sprites and a selected artifact; place distinctive objects along rear and side walls, keep center foreground empty. No people, no characters, no text, plaques with writing, watermark, captions, UI, border or diagram. This is an original artistic setting, NOT a claimed historical reconstruction. Fully opaque background.\nSCENE: PALACE ARCHITECTURE AND BUILDING WORKSHOP, open airy pavilion facing a small palace courtyard. A complete modest timber roof-frame model stands on a low rear-left drafting table; rear right has a neatly framed paper architectural plan and a small wooden corner-tower model on a cabinet. Overhead a clearly readable exposed painted wooden bracket assembly under teal-blue eaves, red pillars along both side edges, a distant complete small palace gateway through the central opening and a few green trees beyond. The central opening shows a courtyard, not a map or aerial view. Cool daylight, celadon and brick-red architecture, pale grey courtyard flagstones, light natural timber of the architectural models. Human eye-level perspective, broad open foreground courtyard floor. Architectural models, gateway and drafting tables entirely visible, no enormous model occupying foreground, no throne, no clocks, no modern workshop machinery. This should immediately read as architecture, structure and craftsmanship.",
+      "arrival": {
+        "first": [
+          "先看宫殿怎么立起来？好，样式雷的匠师，把构造的门道讲给来客听。",
+          "先到营造处来了。别只看殿宇高大，构件怎样相接，才值得一问。"
+        ],
+        "transition": [
+          "从{previous}转到这里，眼光也该从器物移到梁柱了。{guide}，带来客看构造。",
+          "前面逛了{previous}，这回看看安放那些器物的房屋。{guide}，先讲一处接合。"
+        ],
+        "revisit": [
+          "又回来琢磨梁柱了？这次想问尺度，还是构件？",
+          "这处还没看够？也好，图样和模型都在，慢慢对照。"
+        ],
+        "stack": "图样、构件和模型都在这里，可以先看屋架。"
+      }
+    },
+    {
+      "id": "clocks",
+      "name": "钟表馆",
+      "caption": "钟表工坊 · 动力与传动",
+      "topic": "机械、报时与联动",
+      "guide_name": "钟表匠",
+      "source": "exec-8ac187bd-e79a-40e8-ad70-2f71c7492a79.png",
+      "existing": false,
+      "prompt": "Use case: stylized-concept. A polished 2D environment illustration for our cute Palace Museum time-travel character dialogue game. Wide landscape 2:1 composition. Hand-painted Chinese illustrated game background, fine clean linework, soft cel shading, rich but gentle mineral pigments, coherent perspective, crisp readable architecture, refined yet welcoming, consistent with chibi Qing-palace characters. Entire room visible as a composed wide establishing view, at human eye level, straight broad view with mild depth, no fisheye, not a photograph, not 3D. All important displays, architectural frames and major furniture are wholly inside the canvas with comfortable margins: no cut-off display objects at edges and NO enormous foreground artifact. All individual exhibit props are small relative to room, under one quarter image height. Lower 40 percent is open uncluttered floor for two speaking character sprites and a selected artifact; place distinctive objects along rear and side walls, keep center foreground empty. No people, no characters, no text, plaques with writing, watermark, captions, UI, border or diagram. This is an original artistic setting, NOT a claimed historical reconstruction. Fully opaque background.\nSCENE: Qing-palace CLOCKMAKING WORKSHOP. A beautiful intimate horology atelier, not a throne room and not the map of the Forbidden City. Rear wall has three distinct complete small ornate mantel clocks with brass cases, one modest tall pendulum clock at rear left, a compact precision workbench along rear right with tiny gears and tools arranged neatly, a shallow cabinet with clock mechanisms behind it. Dark warm walnut cabinetry and lacquered red pillars, petrol-blue wall panels, a muted turquoise geometric ceiling beam, soft amber daylight from a side lattice window, pale blue-grey stone floor extending toward the viewer. Tasteful brass and ivory details, quiet mechanical craftsmanship. Clocks and workbench entirely framed and legible as separate objects, no giant gears, no steampunk machinery, no modern museum labels. Front floor absolutely free of furniture.",
+      "arrival": {
+        "first": [
+          "先来听钟？倒有眼光。钟表匠，先挑一处有趣的机关。",
+          "一进来便选钟表。朕倒想听听，你们未来的时计是什么模样。"
+        ],
+        "transition": [
+          "从{previous}转来，这回不只看样子，还要看它怎么动。{guide}，接着讲。",
+          "方才逛过{previous}，现在换一门巧思。{guide}，先说动力怎样传过去。"
+        ],
+        "revisit": [
+          "又回来看机关了？方才没问尽的，这次接着问。",
+          "钟表匠还在。你这回想看它怎样走，还是怎样报时？"
+        ],
+        "stack": "这里换成了动力与传动的门道，先听一处机关。"
+      }
+    },
+    {
+      "id": "treasures",
+      "name": "珍宝馆",
+      "caption": "珍藏室 · 材料与收藏",
+      "topic": "材质、来历与保存",
+      "guide_name": "管藏的",
+      "source": "exec-562eb12f-650f-4b74-9d4b-b2d250bf3a77.png",
+      "existing": false,
+      "prompt": "Use case: stylized-concept. A polished 2D environment illustration for our cute Palace Museum time-travel character dialogue game. Wide landscape 2:1 composition. Hand-painted Chinese illustrated game background, fine clean linework, soft cel shading, rich but gentle mineral pigments, coherent perspective, crisp readable architecture, refined yet welcoming, consistent with chibi Qing-palace characters. Entire room visible as a composed wide establishing view, at human eye level, straight broad view with mild depth, no fisheye, not a photograph, not 3D. All important displays, architectural frames and major furniture are wholly inside the canvas with comfortable margins: no cut-off display objects at edges and NO enormous foreground artifact. All individual exhibit props are small relative to room, under one quarter image height. Lower 40 percent is open uncluttered floor for two speaking character sprites and a selected artifact; place distinctive objects along rear and side walls, keep center foreground empty. No people, no characters, no text, plaques with writing, watermark, captions, UI, border or diagram. This is an original artistic setting, NOT a claimed historical reconstruction. Fully opaque background.\nSCENE: PALACE TREASURE COLLECTION ROOM. A jewel-toned, intimate collection cabinet gallery, NOT a throne room and not an office. Rear wall: elegant dark burgundy lacquer cabinets with complete small jade carvings, a modest gold cup, ivory-colored coral-like artistic decorative form and closed green brocade storage boxes on separate shelves. One complete glass-topped traditional wooden display chest at far rear left, a low registration desk with closed inventory folios at rear right. Emerald-green recesses and muted wine-red wood with subtle brass fittings, restrained warm golden illumination and a side lattice window with muted daylight; few tasteful jade accents. No giant treasure filling frame, no large gemstone piles, no crown jewels fantasy clichés, no readable labels. Matte pale sage-grey stone floor covering open front40percent, all important cabinets and treasures fully within frame, clear middle floor and strong treasury identity.",
+      "arrival": {
+        "first": [
+          "先来瞧珍藏？别忙着论贵重，来历和手艺都值得细问。管藏的，陪来客看看。",
+          "这屋里可不能只认金玉。你先挑一件，朕听听你为何看中它。"
+        ],
+        "transition": [
+          "从{previous}过来，再看珍藏，莫只问价钱。{guide}，把来历与手艺分开说。",
+          "方才看过{previous}，这里换看材料与收藏。{guide}，让来客自己挑。"
+        ],
+        "revisit": [
+          "又来看珍藏？这回看中了哪一件，先说来听听。",
+          "还惦记这里的物件？把想问的来历和工艺一件件说清楚。"
+        ],
+        "stack": "这里先看材质与工艺，再核对来历。"
+      }
+    },
+    {
+      "id": "ceramics",
+      "name": "陶瓷馆",
+      "caption": "御窑会客厅 · 胎釉与器形",
+      "topic": "材料、烧造与釉色",
+      "guide_name": "唐英",
+      "source": "assets/palace-story-room-v1.webp",
+      "existing": true,
+      "prompt": "Existing approved ceramic room; original prompt: assets/palace-story-room-v1.md",
+      "arrival": {
+        "first": [
+          "先从瓷器看起？好。唐英带你看胎釉，朕也听听未来人的眼光。",
+          "先挑瓷器，倒不急着看热闹。唐英，先指一处值得细看的地方。"
+        ],
+        "transition": [
+          "从{previous}转来，换看一把泥怎样成器。{guide}，不必讲长篇，先说细节。",
+          "方才逛过{previous}，这回看胎、釉和器形。{guide}，陪来客慢慢挑。"
+        ],
+        "revisit": [
+          "又折回来看瓷器了？唐英还在，先前没问尽的接着问。",
+          "还是瓷器留得住你？这次想看釉色，还是问烧造？"
+        ],
+        "stack": "这里按胎、釉、器形看陶瓷，唐英负责解释工艺。"
+      }
+    },
+    {
+      "id": "calligraphy",
+      "name": "书画馆",
+      "caption": "书画雅室 · 笔墨与著录",
+      "topic": "笔墨、纸绢与题印",
+      "guide_name": "掌书画的编修官",
+      "source": "exec-eb820eb2-c8de-45ae-8f97-721b4ac1572e.png",
+      "existing": false,
+      "prompt": "Use case: stylized-concept. A polished 2D environment illustration for our cute Palace Museum time-travel character dialogue game. Wide landscape 2:1 composition. Hand-painted Chinese illustrated game background, fine clean linework, soft cel shading, rich but gentle mineral pigments, coherent perspective, crisp readable architecture, refined yet welcoming, consistent with chibi Qing-palace characters. Entire room visible as a composed wide establishing view, at human eye level, straight broad view with mild depth, no fisheye, not a photograph, not 3D. All important displays, architectural frames and major furniture are wholly inside the canvas with comfortable margins: no cut-off display objects at edges and NO enormous foreground artifact. All individual exhibit props are small relative to room, under one quarter image height. Lower 40 percent is open uncluttered floor for two speaking character sprites and a selected artifact; place distinctive objects along rear and side walls, keep center foreground empty. No people, no characters, no text, plaques with writing, watermark, captions, UI, border or diagram. This is an original artistic setting, NOT a claimed historical reconstruction. Fully opaque background.\nSCENE: QUIET PALACE CALLIGRAPHY AND PAINTING STUDY. Airy ivory plaster walls, elegant dark forest-green lattice screens, three fully visible hanging scrolls showing subtle ink mountain landscape, bamboo and an abstract monochrome brushwork study without readable characters. A long rosewood painting-inspection table sits ALONG REAR WALL, not in foreground, holding a laid-open short scroll, a small inkstone and brush rest. A vertical rolled-scroll storage rack at rear left and a narrow book cabinet at rear right. A broad side window reveals bamboo leaves in soft diffuse daylight. Palette is cool ivory, ink-grey, muted green and rosewood with restrained celadon details, quiet refined scholar atmosphere. Open pale cool-grey stone foreground40percent. Entire artwork scrolls, cabinet and tabletop are visible, no huge painting crop, no map, no throne, no clock displays. This should read as brushwork, paper, scroll mounting and cataloguing.",
+      "arrival": {
+        "first": [
+          "先来翻书画？别急着认名头，笔墨、纸绢和题印都要细看。编修官，取图录来。",
+          "这里不以金玉论贵。先选一幅，看看你从哪处笔墨看起。"
+        ],
+        "transition": [
+          "从{previous}过来，眼下换看纸绢上的功夫。{guide}，先陪来客看笔墨。",
+          "前面逛过{previous}，这里不妨放慢些。{guide}，说说怎样看题印与著录。"
+        ],
+        "revisit": [
+          "又回来展卷了？这次是看笔墨，还是核对题印？",
+          "这屋适合慢看，不必赶路。挑一幅没看尽的再问。"
+        ],
+        "stack": "纸绢、笔墨和题印要分开看，也可以对照著录。"
+      }
+    },
+    {
+      "id": "sculpture",
+      "name": "雕塑馆",
+      "caption": "雕塑工坊 · 材料与体量",
+      "topic": "雕刻、衣纹与体量",
+      "guide_name": "雕刻匠师",
+      "source": "exec-03eb9acd-b00a-4265-9a72-62a3d429a005.png",
+      "existing": false,
+      "prompt": "Use case: stylized-concept. A polished 2D environment illustration for our cute Palace Museum time-travel character dialogue game. Wide landscape 2:1 composition. Hand-painted Chinese illustrated game background, fine clean linework, soft cel shading, rich but gentle mineral pigments, coherent perspective, crisp readable architecture, refined yet welcoming, consistent with chibi Qing-palace characters. Entire room visible as a composed wide establishing view, at human eye level, straight broad view with mild depth, no fisheye, not a photograph, not 3D. All important displays, architectural frames and major furniture are wholly inside the canvas with comfortable margins: no cut-off display objects at edges and NO enormous foreground artifact. All individual exhibit props are small relative to room, under one quarter image height. Lower 40 percent is open uncluttered floor for two speaking character sprites and a selected artifact; place distinctive objects along rear and side walls, keep center foreground empty. No people, no characters, no text, plaques with writing, watermark, captions, UI, border or diagram. This is an original artistic setting, NOT a claimed historical reconstruction. Fully opaque background.\nSCENE: SERENE SCULPTURE GALLERY AND CARVING WORKSHOP within a palace side hall. Cool white plaster and pale grey stone walls with three shallow arched display niches at rear. Left rear niche: two small complete terracotta human figurines on a simple dark wooden shelf; middle niche: a modest whole pale stone standing Guanyin-inspired sculpture, fully framed with head and pedestal visible, clearly a small background exhibit; right rear: a long horizontal carved relief fragment framed as a complete rectangular display. A small carving bench with mallet and chisels along the far left side; soft jade-grey timber lattice window on right with diffused daylight. Subtle unpainted stone and muted terracotta accents, less gilding than other rooms. Wide open pale limestone floor in foreground40percent. No giant religious figure, no cropped heads, no close-up hand or torso, no throne room and no map. Respectful calm atmosphere, readable whole-object silhouettes and clear craftsmanship identity.",
+      "arrival": {
+        "first": [
+          "先来看雕刻？绕着器形想一想，手艺不只在正面。匠师，陪来客看材料。",
+          "这屋看的是体量与刀法。先挑一件，别急着只问像谁。"
+        ],
+        "transition": [
+          "从{previous}转来，这回换看立体的形与工。{guide}，先说材料。",
+          "方才逛过{previous}，现在看看形体怎样留下手艺。{guide}，指一处细节。"
+        ],
+        "revisit": [
+          "又回来琢磨造像了？这回想看材料，还是衣纹和体量？",
+          "先前只看了一面？那就换个观察角度，再问匠师。"
+        ],
+        "stack": "这一馆看材料、体量与雕刻痕迹，不只看正面。"
+      }
+    },
+    {
+      "id": "bronzes",
+      "name": "青铜器馆",
+      "caption": "古鉴书斋 · 器形与铭文",
+      "topic": "器形、纹饰与铭文",
+      "guide_name": "掌铜器的编修官",
+      "source": "exec-513a6d5e-6bb1-458d-950c-d05b947b1880.png",
+      "existing": false,
+      "prompt": "Use case: stylized-concept. A polished 2D environment illustration for our cute Palace Museum time-travel character dialogue game. Wide landscape 2:1 composition. Hand-painted Chinese illustrated game background, fine clean linework, soft cel shading, rich but gentle mineral pigments, coherent perspective, crisp readable architecture, refined yet welcoming, consistent with chibi Qing-palace characters. Entire room visible as a composed wide establishing view, at human eye level, straight broad view with mild depth, no fisheye, not a photograph, not 3D. All important displays, architectural frames and major furniture are wholly inside the canvas with comfortable margins: no cut-off display objects at edges and NO enormous foreground artifact. All individual exhibit props are small relative to room, under one quarter image height. Lower 40 percent is open uncluttered floor for two speaking character sprites and a selected artifact; place distinctive objects along rear and side walls, keep center foreground empty. No people, no characters, no text, plaques with writing, watermark, captions, UI, border or diagram. This is an original artistic setting, NOT a claimed historical reconstruction. Fully opaque background.\nSCENE: BRONZE ANTIQUITIES STUDY GALLERY in a Qing palace side chamber. Distinct cool dark jade-green and ink-charcoal rear walls, restrained red-brown wood framing, warm gentle bronze light against patinated green artifacts. Three complete modest ritual bronze vessels of DIFFERENT shapes, such as a tripod ding, a handled gui and a slender zun, stand separately on low rear display plinths; all fully visible with handles, rims and feet intact, not giant or close-up. Rear right has a wooden scholarly table with a pale rubbing sheet showing only abstract marks, rolled catalogs and a small magnifier, rear left a narrow cabinet with a couple of smaller objects. One tasteful framed vessel outline/rubbing on the back wall has no legible inscription. Few bronze-gold details, calm scholarly atmosphere. Open cool grey-blue flagstone floor in the entire front40percent. Human-scale exhibits, complete room composition, no map, throne, huge vessel surface, readable labels, or modern spotlights.",
+      "arrival": {
+        "first": [
+          "先来读古器？器形、纹饰、铭文，各有线索。编修官，先指给来客看。",
+          "这里的物件不只看锈色。先选一件，再慢慢核对器形与图录。"
+        ],
+        "transition": [
+          "从{previous}转来，再听古器留下的线索。{guide}，先说器形，别急着下断语。",
+          "前面逛过{previous}，现在换看器形、纹饰与铭文。{guide}，陪来客对照图录。"
+        ],
+        "revisit": [
+          "又来读铜器了？这回是器形让你停步，还是铭文？",
+          "图录还在。上回留着的疑问，这次接着核对。"
+        ],
+        "stack": "这里先看器形，再对照纹饰、铭文与图录。"
+      }
+    },
+    {
+      "id": "furniture",
+      "name": "家具馆",
+      "caption": "宫廷书斋 · 陈设与起居",
+      "topic": "尺度、陈设与使用",
+      "guide_name": "陈设官",
+      "source": "exec-d2912806-ebde-4853-b084-cd557d242465.png",
+      "existing": false,
+      "prompt": "Use case: stylized-concept. A polished 2D environment illustration for our cute Palace Museum time-travel character dialogue game. Wide landscape 2:1 composition. Hand-painted Chinese illustrated game background, fine clean linework, soft cel shading, rich but gentle mineral pigments, coherent perspective, crisp readable architecture, refined yet welcoming, consistent with chibi Qing-palace characters. Entire room visible as a composed wide establishing view, at human eye level, straight broad view with mild depth, no fisheye, not a photograph, not 3D. All important displays, architectural frames and major furniture are wholly inside the canvas with comfortable margins: no cut-off display objects at edges and NO enormous foreground artifact. All individual exhibit props are small relative to room, under one quarter image height. Lower 40 percent is open uncluttered floor for two speaking character sprites and a selected artifact; place distinctive objects along rear and side walls, keep center foreground empty. No people, no characters, no text, plaques with writing, watermark, captions, UI, border or diagram. This is an original artistic setting, NOT a claimed historical reconstruction. Fully opaque background.\nSCENE: PALACE FURNITURE STUDY AND DAILY LIVING SPACE, distinct from a formal throne room. A refined intimate study with carefully arranged complete rosewood furniture: an elegant yoke-back armchair and small side table at rear left, a writing desk and chair toward rear center against the wall, an openwork wooden folding screen enclosing a modest daybed at rear right. Each furniture piece entirely visible with legs and top silhouette intact and arranged along back/side walls, not giant in foreground. Small restrained celadon vase and closed books on rear desk. Warm light-grey walls with muted sage lattice windows, grey-green drapery and reddish natural wood, soft late-afternoon daylight, quiet lived-in scholarly atmosphere. Wooden grain should be visible but not excessively ornate, NO golden throne or ceremonial dais, no antique treasure cabinet display, no clocks, no map. Floor is open broad cool-taupe stone tiles in front40percent so character sprites can stand freely. Overall this room should read as furniture scale, arrangement, sitting and everyday use rather than royal reception.",
+      "arrival": {
+        "first": [
+          "先看家具，倒是从日常用处看起。陈设官，把位置和尺度说清楚。",
+          "别只看木料与雕花，坐在哪里、怎样用，也有讲究。陈设官，陪来客挑。"
+        ],
+        "transition": [
+          "从{previous}转来，这回看看器物怎样安顿人的起居。{guide}，先说尺度。",
+          "方才逛过{previous}，现在看椅、案、榻怎样配合使用。{guide}，让来客自己挑。"
+        ],
+        "revisit": [
+          "又回到书斋了？这回是想看家具本身，还是它该放在哪里？",
+          "陈设官还在核对图样。你若换了主意，正好再问一处安排。"
+        ],
+        "stack": "家具要连着空间与使用动作看，陈设官来解释。"
+      }
+    },
+    {
+      "id": "original_display",
+      "name": "原状陈列",
+      "caption": "殿内陈列 · 轴线与秩序",
+      "topic": "空间、轴线与礼制",
+      "guide_name": "陈设官",
+      "source": "exec-79e3dcd2-5b0d-4769-b2c4-7cba1455848d.png",
+      "existing": false,
+      "prompt": "Use case: stylized-concept. A polished 2D environment illustration for our cute Palace Museum time-travel character dialogue game. Wide landscape 2:1 composition. Hand-painted Chinese illustrated game background, fine clean linework, soft cel shading, rich but gentle mineral pigments, coherent perspective, crisp readable architecture, refined yet welcoming, consistent with chibi Qing-palace characters. Entire room visible as a composed wide establishing view, at human eye level, straight broad view with mild depth, no fisheye, not a photograph, not 3D. All important displays, architectural frames and major furniture are wholly inside the canvas with comfortable margins: no cut-off display objects at edges and NO enormous foreground artifact. All individual exhibit props are small relative to room, under one quarter image height. Lower 40 percent is open uncluttered floor for two speaking character sprites and a selected artifact; place distinctive objects along rear and side walls, keep center foreground empty. No people, no characters, no text, plaques with writing, watermark, captions, UI, border or diagram. This is an original artistic setting, NOT a claimed historical reconstruction. Fully opaque background.\nSCENE: FORMAL IMPERIAL PALACE RECEPTION CHAMBER FOR ORIGINAL-DISPLAY GALLERY, distinguished clearly from an everyday furniture study. A grand symmetrical room inspired by Qing palace interiors, not a strict recreation of any named hall. At center BACK a complete modest golden carved imperial seat on a low raised dais with two steps and a dark red screen behind, a blank decorative plaque above with NO writing. A pair of slender crane-shaped incense stands and dark carved cabinets are arranged symmetrically to either side, all objects completely visible. Rich vermilion columns, deep burgundy lacquer doors, elaborately patterned teal/green ceiling beams with restrained gilding; dignified warm daylight from side windows. Focus on the central axis, spatial hierarchy and original arrangement, not displaying a huge throne close-up. Open broad cool dark-grey polished flagstone floor across foreground40percent, subtle centered muted red floor runner ending before the open front. No map, clocks, big jade treasure cabinets or modern exhibition labels, no imperial figures or people. Full room establishing view with strong ceremonial identity.",
+      "arrival": {
+        "first": [
+          "先来看殿内安排？这里不只看一件东西，位置之间的关系也要看。陈设官，领着看。",
+          "到了这里，别急着挑宝物。先沿着空间的轴线看一遍，再问陈设官。"
+        ],
+        "transition": [
+          "从{previous}转来，把眼光放回整间殿宇。{guide}，说说位置怎样组织秩序。",
+          "方才逛过{previous}，现在看看物件回到房间后如何相互照应。{guide}，接着讲。"
+        ],
+        "revisit": [
+          "又回殿里来了？这次看同一处陈设，可有不同的疑问？",
+          "这里的安排还值得再看。先说你注意到了哪个位置。"
+        ],
+        "stack": "这一馆把器物放回空间，观察轴线、位置与秩序。"
+      }
+    }
+  ]
+}

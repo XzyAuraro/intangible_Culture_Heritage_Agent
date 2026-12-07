@@ -1,0 +1,36 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import net from 'node:net';
+
+const port = await new Promise((resolve, reject) => {
+  const socket = net.createServer(); socket.once('error', reject);
+  socket.listen(0, '127.0.0.1', () => { const { port } = socket.address(); socket.close(() => resolve(port)); });
+});
+const python = process.env.PYTHON || (existsSync('.venv/Scripts/python.exe') ? '.venv/Scripts/python.exe'
+  : existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3');
+const base = `http://127.0.0.1:${port}`;
+const server = spawn(python, ['-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', String(port)], {
+  env: { ...process.env, CULTURE_AGENT_DASHSCOPE_API_KEY: '', DASHSCOPE_API_KEY: '', ALIYUN_API_KEY: '',
+    ENABLE_STACKCHAN_MCP_BRIDGE: 'false', RATE_LIMIT_PER_MINUTE: '1200', AI_RATE_LIMIT_PER_MINUTE: '120' },
+  stdio: ['ignore', 'ignore', 'pipe'],
+});
+let log = ''; server.stderr.on('data', (chunk) => { log = (log + chunk.toString()).slice(-8000); });
+try {
+  let ready = false;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    try { ready = (await fetch(`${base}/api/health`)).ok; } catch { /* Waiting for local startup. */ }
+    if (ready) break;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  if (!ready) throw new Error(`Local test server failed to start.\n${log}`);
+  for (const file of ['tests/local_preview_cache.cjs', 'tests/visit_arrival.cjs', 'tests/room_context.cjs', 'tests/visit_room.cjs', 'tests/specialist_cast.cjs', 'tests/gallery_scenes.cjs', 'tests/story_stage.cjs']) {
+    const test = spawn(process.execPath, [file], {
+      env: { ...process.env, TEST_BASE_URL: base }, stdio: 'inherit',
+    });
+    const exit = await new Promise((resolve, reject) => { test.once('error', reject); test.once('exit', resolve); });
+    if (exit !== 0) throw new Error(`Browser regression failed: ${file} (${exit}).`);
+  }
+  console.log('Browser smoke passed: unified room, nine complete scenes, contextual arrival, specialist art, evidence, audio, history, gifts and session context.');
+} finally {
+  server.kill('SIGTERM');
+}
