@@ -22,9 +22,11 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from dotenv import load_dotenv
 
 from palace_services.agent_runtime import actor_runtime_defaults, build_turn_candidates
 from palace_services.ai import AIClient
+from palace_services.config import AISettings
 from palace_services.director import (
     character_allowed_in_scene,
     scene_actions,
@@ -66,14 +68,9 @@ DATA_DIR.mkdir(exist_ok=True)
 
 
 def load_local_env() -> None:
-    env_path = ROOT / ".env.local"
-    if not env_path.exists():
-        return
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        if not line or line.strip().startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip())
+    # Server environment takes precedence over ignored local development files.
+    load_dotenv(ROOT / ".env.local", override=False)
+    load_dotenv(ROOT / ".env.deepseek.local", override=False)
 
 
 load_local_env()
@@ -167,35 +164,14 @@ def stackchan_mcp_enabled() -> bool:
     return flag in {"1", "true", "yes", "on"} and bool(endpoint)
 
 
-DEFAULT_LLM_PROVIDER = "minimax"
-DEFAULT_LLM_MODEL = "minimax-m4"
-DEFAULT_LLM_BASE_URL = "https://tokenhub.tencentmaas.com/v1"
-
-API_KEY = (
-    os.getenv("CULTURE_AGENT_LLM_API_KEY")
-    or os.getenv("LLM_API_KEY")
-    or os.getenv("CULTURE_AGENT_DASHSCOPE_API_KEY")
-    or os.getenv("DASHSCOPE_API_KEY")
-    or os.getenv("ALIYUN_API_KEY")
-)
-AI_PROVIDER = os.getenv("LLM_PROVIDER", DEFAULT_LLM_PROVIDER).strip() or DEFAULT_LLM_PROVIDER
-AI_MODEL = (
-    os.getenv("LLM_MODEL")
-    or os.getenv("DASHSCOPE_MODEL")
-    or DEFAULT_LLM_MODEL
-).strip()
-AI_BASE_URL = (
-    os.getenv("LLM_BASE_URL")
-    or os.getenv("DASHSCOPE_BASE_URL")
-    or DEFAULT_LLM_BASE_URL
-).strip()
+AI_SETTINGS = AISettings.from_env()
+API_KEY = AI_SETTINGS.api_key
 ai_service = AIClient(
     API_KEY,
-    provider=AI_PROVIDER,
-    model=AI_MODEL,
-    base_url=AI_BASE_URL,
-    timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "35")),
-    max_retries=int(os.getenv("LLM_MAX_RETRIES", "1")),
+    provider=AI_SETTINGS.provider, model=AI_SETTINGS.model, base_url=AI_SETTINGS.base_url,
+    timeout_seconds=AI_SETTINGS.timeout_seconds, max_retries=AI_SETTINGS.max_retries,
+    thinking=AI_SETTINGS.thinking, reasoning_effort=AI_SETTINGS.reasoning_effort,
+    max_output_tokens=AI_SETTINGS.max_output_tokens,
 )
 
 
@@ -209,9 +185,8 @@ def ai_health_snapshot() -> dict[str, Any]:
 
 def initial_ai_status() -> dict[str, Any]:
     return {
-        "status": "ready" if API_KEY else "disabled",
-        "provider": AI_PROVIDER,
-        "model": AI_MODEL,
+        **ai_service.public_config(),
+        "status": "ready" if ai_service.api_key else "disabled",
     }
 
 
@@ -2201,11 +2176,7 @@ async def public_config():
     return {
         "default_session_id": default_session_id(),
         "stackchan_session_id": stackchan_session_id(),
-        "ai": {
-            "provider": ai_service.provider,
-            "model": ai_service.model,
-            "configured": bool(API_KEY),
-        },
+        "ai": ai_service.public_config(),
     }
 
 
@@ -2454,7 +2425,10 @@ async def room_interjection(payload: WorldChatStreamRequest, speaker_id: str, te
                {"role": "user", "content": json.dumps(context, ensure_ascii=False)}]
     try:
         timeout = max(0.8, float(os.getenv("INTERJECTION_TIMEOUT_SECONDS", "1.8")))
-        completion = await asyncio.wait_for(ai_service.complete(request, temperature=0.8), timeout=timeout)
+        completion = await asyncio.wait_for(
+            ai_service.complete(request, temperature=0.8, thinking=False, max_tokens=128),
+            timeout=timeout,
+        )
         line = clean_world_dialogue(str(completion.choices[0].message.content or ""), speaker_id)
         if not line:
             return None

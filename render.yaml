@@ -8,14 +8,20 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: LLM_PROVIDER
-        value: minimax
-      - key: LLM_BASE_URL
-        value: https://tokenhub.tencentmaas.com/v1
-      - key: LLM_MODEL
-        value: minimax-m4
+        value: deepseek
+      - key: DEEPSEEK_BASE_URL
+        value: https://api.deepseek.com
+      - key: DEEPSEEK_MODEL
+        value: deepseek-flash
+      - key: DEEPSEEK_THINKING
+        value: enabled
+      - key: DEEPSEEK_REASONING_EFFORT
+        value: high
+      - key: LLM_MAX_OUTPUT_TOKENS
+        value: 4096
       - key: EDGE_TTS_VOICE
         value: zh-CN-YunxiNeural
-      - key: CULTURE_AGENT_DASHSCOPE_API_KEY
+      - key: DEEPSEEK_API_KEY
         sync: false
       - key: XIAOZHI_MCP_ENDPOINT
         sync: false
@@ -34,13 +40,19 @@ services:
       - key: DEVICE_RELATIONSHIP_TTL_DAYS
         value: 365
       - key: LLM_TIMEOUT_SECONDS
-        value: 35
+        value: 60
       - key: LLM_MAX_RETRIES
         value: 1
       - key: AI_CIRCUIT_BREAKER_SECONDS
         value: 120
+      - key: AI_CIRCUIT_FAILURE_THRESHOLD
+        value: 2
       - key: TTS_TIMEOUT_SECONDS
         value: 25
+      - key: INTERJECTION_TIMEOUT_SECONDS
+        value: 1.8
+      - key: SPEAKER_INTERJECTION_COOLDOWN_SECONDS
+        value: 12
       - key: AI_RATE_LIMIT_PER_MINUTE
         value: 12
       - key: RATE_LIMIT_PER_MINUTE

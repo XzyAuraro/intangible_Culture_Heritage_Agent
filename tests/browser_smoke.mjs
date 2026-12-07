@@ -10,8 +10,8 @@ const python = process.env.PYTHON || (existsSync('.venv/Scripts/python.exe') ? '
   : existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3');
 const base = `http://127.0.0.1:${port}`;
 const server = spawn(python, ['-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', String(port)], {
-  env: { ...process.env, CULTURE_AGENT_LLM_API_KEY: '', LLM_API_KEY: '',
-    CULTURE_AGENT_DASHSCOPE_API_KEY: '', DASHSCOPE_API_KEY: '', ALIYUN_API_KEY: '',
+  env: { ...process.env, DEEPSEEK_API_KEY: '', CULTURE_AGENT_DASHSCOPE_API_KEY: '',
+    DASHSCOPE_API_KEY: '', ALIYUN_API_KEY: '',
     ENABLE_STACKCHAN_MCP_BRIDGE: 'false', RATE_LIMIT_PER_MINUTE: '1200', AI_RATE_LIMIT_PER_MINUTE: '120' },
   stdio: ['ignore', 'ignore', 'pipe'],
 });

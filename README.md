@@ -4,7 +4,7 @@
 
 > **2026-12-07 整合版：** 九馆统一为全屏会客厅，换入 Q 版人物与各馆独立场景，支持逐句气泡、角色声线、专题人物接话、参观记忆与乾隆赠礼。九馆 27 个馆藏条目现已接入统一只读事实卡；按人物知情范围隔离的事件记忆、未解决问题结案和受场景约束的导演行动贯穿九馆。当前来源仍主要是馆级资料，不能表述为逐件鉴定或“零幻觉”。能力与限制见 [整合版说明](LOCAL_INTEGRATION.md)。
 
-> **阶段成果与后续交接：** [阶段成果、开发交接与执行清单](NEXT_PHASE_HANDOFF.md)，包含本阶段已完成工作、老师建议、已实现与待开发边界、陶瓷馆首个完整切片、验收标准、模型与校内服务讨论，以及答辩创新点说明。当前暂不更换模型。
+> **阶段成果与后续交接：** [阶段成果、开发交接与执行清单](NEXT_PHASE_HANDOFF.md)，包含本阶段已完成工作、老师建议、已实现与待开发边界、陶瓷馆首个完整切片、验收标准、模型与校内服务讨论，以及答辩创新点说明。后续已决定接入官方 DeepSeek：九馆共享模型，主讲开启思考、短插话关闭思考；配置与线上验收见 [部署说明](DEPLOY.md)。
 
 <p align="center">
   <a href="https://intangible-culture-heritage-agent.onrender.com/"><strong>在线体验 Demo</strong></a>
@@ -202,10 +202,13 @@ npm run test:browser
 本地可参考 `.env.example`：
 
 ```env
-CULTURE_AGENT_LLM_API_KEY=your_minimax_api_key_here
-LLM_PROVIDER=minimax
-LLM_BASE_URL=https://tokenhub.tencentmaas.com/v1
-LLM_MODEL=minimax-m4
+LLM_PROVIDER=deepseek
+DEEPSEEK_API_KEY=your_official_deepseek_key_here
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-flash
+DEEPSEEK_THINKING=enabled
+DEEPSEEK_REASONING_EFFORT=high
+LLM_MAX_OUTPUT_TOKENS=4096
 EDGE_TTS_VOICE=zh-CN-YunxiNeural
 XIAOZHI_MCP_ENDPOINT=wss://api.xiaozhi.me/mcp/?token=replace_with_your_token
 ENABLE_STACKCHAN_MCP_BRIDGE=false
@@ -213,7 +216,7 @@ ALLOWED_ORIGINS=http://127.0.0.1:8000,http://localhost:8000
 DEFAULT_SESSION_ID=public-demo
 STACKCHAN_SESSION_ID=public-demo
 TRUST_PROXY_HEADERS=false
-LLM_TIMEOUT_SECONDS=35
+LLM_TIMEOUT_SECONDS=60
 LLM_MAX_RETRIES=1
 AI_CIRCUIT_BREAKER_SECONDS=120
 AI_CIRCUIT_FAILURE_THRESHOLD=2

@@ -84,6 +84,18 @@ class PalaceAppTests(unittest.TestCase):
             "display_officer",
         )
 
+    def test_local_deepseek_config_does_not_override_server_environment(self):
+        root = Path(self.temp_dir.name)
+        (root / ".env.local").write_text("CULTURE_AGENT_DASHSCOPE_API_KEY=legacy-test-key\n", encoding="utf-8")
+        (root / ".env.deepseek.local").write_text(
+            'DEEPSEEK_API_KEY="local-test-key"\nDEEPSEEK_MODEL=deepseek-flash\n', encoding="utf-8",
+        )
+        with patch.object(application, "ROOT", root), patch.dict(os.environ, {"DEEPSEEK_API_KEY": "server-test-key"}, clear=True):
+            application.load_local_env()
+            self.assertEqual(os.environ["DEEPSEEK_API_KEY"], "server-test-key")
+            self.assertEqual(os.environ["DEEPSEEK_MODEL"], "deepseek-flash")
+            self.assertEqual(os.environ["CULTURE_AGENT_DASHSCOPE_API_KEY"], "legacy-test-key")
+
     def test_local_preview_styles_and_shell_do_not_use_http_cache(self):
         for path in ("/", "/index.html", "/sw.js", "/web/app.js", "/web/story-stage.css"):
             response = self.client.get(f"http://127.0.0.1{path}")
@@ -491,6 +503,43 @@ class PalaceAppTests(unittest.TestCase):
         self.assertEqual(done["source"], "llm")
         self.assertEqual(len(done["turns"]), 2)
         self.assertNotIn("event: actor_line", response.text)
+
+    def test_interjection_explicitly_disables_thinking(self):
+        payload = application.WorldChatStreamRequest(text="换个角度讲讲", ensemble=True)
+        gallery = application.find_gallery("ceramics")
+        completion = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="朕倒想听来客说说自己的看法。"))])
+        with patch.object(application.ai_service, "complete", new=AsyncMock(return_value=completion)) as generate:
+            result = asyncio.run(application.room_interjection(payload, "qianlong", "看工艺的分工。", gallery, gallery["artifacts"][0]))
+        self.assertIsNotNone(result)
+        self.assertFalse(generate.await_args.kwargs["thinking"])
+        self.assertEqual(generate.await_args.kwargs["max_tokens"], 128)
+
+    def test_nine_galleries_use_the_same_provider_and_never_expose_reasoning(self):
+        async def fake_stream(_messages, temperature):
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=None, reasoning_content="PRIVATE_REASONING_CANARY"))])
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="具体细节需要结合资料核对。"))])
+        with (
+            patch.object(application.ai_service, "provider", "deepseek"),
+            patch.object(application.ai_service, "model", "deepseek-flash"),
+            patch.object(application.ai_service, "thinking", True),
+            patch.object(application.ai_service, "stream", new=fake_stream),
+        ):
+            for gallery in application.load_palace()["galleries"]:
+                response = self.client.post("/api/world/chat/stream", json={
+                    "session_id": f"provider-{gallery['id']}", "gallery_id": gallery["id"],
+                    "artifact_id": gallery["artifacts"][0]["id"], "text": "请介绍一下",
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("PRIVATE_REASONING_CANARY", response.text)
+                done = json.loads([line[6:] for line in response.text.splitlines() if line.startswith("data: ")][-1])
+                self.assertEqual(done["source"], "llm")
+                self.assertEqual(done["ai_status"]["provider"], "deepseek")
+                self.assertEqual(done["ai_status"]["model"], "deepseek-flash")
+                self.assertTrue(done["ai_status"]["thinking"])
+            public = self.client.get("/api/config").json()["ai"]
+            self.assertEqual(public["provider"], "deepseek")
+            self.assertEqual(public["model"], "deepseek-flash")
+            self.assertFalse(public["interjection_thinking"])
 
     def test_tts_uses_the_assigned_identity_without_reading_role_labels(self):
         with patch.object(application, "synthesize_with_timeout", new=AsyncMock(return_value="/static/test.mp3")) as synthesize:
@@ -1540,8 +1589,8 @@ class PalaceAppTests(unittest.TestCase):
         body = response.json()
         self.assertEqual(body["default_session_id"], "hall-default")
         self.assertEqual(body["stackchan_session_id"], "hall-device")
-        self.assertEqual(body["ai"]["provider"], application.AI_PROVIDER)
-        self.assertEqual(body["ai"]["model"], application.AI_MODEL)
+        self.assertEqual(body["ai"]["provider"], application.AI_SETTINGS.provider)
+        self.assertEqual(body["ai"]["model"], application.AI_SETTINGS.model)
         self.assertNotIn("api_key", body)
 
     def test_health_reports_ai_circuit_and_request_id(self):
