@@ -33,7 +33,15 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     });
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     assert(await page.evaluate(() => navigator.serviceWorker.controller.scriptURL.endsWith('/sw.js')));
+    // Cache migration reloads once; wait for its second main-frame navigation.
+    let rootNavigations = 0;
+    const migrated = page.waitForEvent('framenavigated', {
+      predicate: (frame) => frame === page.mainFrame() && frame.url() === `${base}/`
+        && ++rootNavigations === 2,
+    });
     await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+    await migrated;
+    await page.waitForLoadState('networkidle');
     await page.waitForFunction(async () => !navigator.serviceWorker.controller
       && (await navigator.serviceWorker.getRegistrations()).length === 0
       && !(await caches.keys()).some((key) => key.startsWith('palace-')));
