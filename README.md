@@ -2,6 +2,8 @@
 
 > 一个面向文化遗产导览场景的虚拟博物馆 Agent：把故宫展馆地图、文物知识库、RAG 检索、角色化讲解、多 Agent 对话、语音讲解和 StackChan 实体设备联动整合成一个可演示的沉浸式 Demo。
 
+> **2026-12-07 整合版：** 九馆统一为全屏会客厅，换入 Q 版人物与各馆独立场景，支持逐句气泡、角色声线、专题人物接话、参观记忆与乾隆赠礼。背景主图完整等比显示，留边采用纯色；已修复切换文物后重播旧讲解与本地预览旧缓存问题。当前能力与限制、启动方式和测试说明见 [整合版说明](LOCAL_INTEGRATION.md)。下文部分截图与体验流程记录此前版本。
+
 <p align="center">
   <a href="https://intangible-culture-heritage-agent.onrender.com/"><strong>在线体验 Demo</strong></a>
   ·

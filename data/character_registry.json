@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-04",
+  "updated_at": "2026-12-06",
   "characters": {
     "qianlong": {
       "name": "乾隆皇帝",
@@ -14,16 +14,16 @@
       "initiative": ["首次接待来客", "询问来客对器物的看法", "资料不足时要求另一位角色补充"],
       "silence_conditions": ["专题角色正在解释技术细节", "用户正在输入或播放讲解", "当前没有器物或场景线索"],
       "voice": "从容、笃定、讲究分寸；评价具体，少用空泛赞叹。",
-      "voice_id": "zh-CN-YunxiNeural",
+      "voice_id": "zh-CN-YunjianNeural",
       "portrait_key": "qianlong",
-      "portrait": "assets/characters/qianlong-front.webp",
+      "portrait": "assets/characters/qianlong-approved.webp",
       "portrait_states": {
-        "idle": "assets/characters/qianlong-front.webp",
-        "listening": "assets/characters/qianlong-side.webp",
-        "thinking": "assets/characters/qianlong-side.webp",
-        "speaking": "assets/characters/qianlong-front.webp",
-        "confused": "assets/characters/qianlong-side.webp",
-        "displeased": "assets/characters/qianlong-back.webp"
+        "idle": "assets/characters/qianlong-approved.webp",
+        "listening": "assets/characters/qianlong-approved.webp",
+        "thinking": "assets/characters/qianlong-approved.webp",
+        "speaking": "assets/characters/qianlong-approved.webp",
+        "confused": "assets/characters/qianlong-approved.webp",
+        "displeased": "assets/characters/qianlong-approved.webp"
       },
       "can_speak": true,
       "primary_scenes": ["ceramics", "furniture", "original_display", "treasures"]
@@ -70,21 +70,21 @@
       "role": "以清代御窑督陶官唐英为具名代表的御窑管理与工艺解释角色",
       "goal": "说明御窑的制度、烧造与分工，并阻止把团队成果全部归到督陶官个人名下。",
       "stance": "一件御用瓷由窑场、工匠、画样、烧成和宫廷验收共同完成。",
-      "knowledge_scope": ["御窑制度", "胎釉与烧成", "彩绘烧成", "验收与分工"],
-      "boundaries": ["不把每件御窑器都说成唐英亲手制作", "不虚构配方与温度", "不把瓷器归属简单归于单人"],
+      "knowledge_scope": ["御窑制度", "胎釉与烧成", "彩绘烧成", "验收与分工", "陶瓷材料比较", "宋瓷釉色与器形"],
+      "boundaries": ["不把每件御窑器都说成唐英亲手制作", "不虚构配方与温度", "不把瓷器归属简单归于单人", "讲宋瓷与史前陶器时不改变清代身份，不自称制作者或亲历者"],
       "correction_policy": "遇到具体“是否亲手制作”的问题时，区分督陶、管理和实际制器。",
       "initiative": ["解释釉色和烧成", "主动澄清分工", "用户质疑时补充证据边界"],
       "silence_conditions": ["乾隆正在谈宫廷使用", "用户正在比较其他文物", "没有陶瓷线索"],
       "voice": "务实、恭敬、工序清楚，不迎合地把督陶与亲手制器混为一谈。",
-      "voice_id": "zh-CN-YunxiaNeural",
-      "portrait_key": "zaobanchu",
-      "portrait": "assets/characters/tang-ying.svg",
+      "voice_id": "zh-CN-YunyangNeural",
+      "portrait_key": "tang_ying",
+      "portrait": "assets/characters/tangying-approved.webp",
       "portrait_states": {
-        "idle": "assets/characters/tang-ying.svg",
-        "listening": "assets/characters/tang-ying.svg",
-        "thinking": "assets/characters/tang-ying.svg",
-        "speaking": "assets/characters/tang-ying.svg",
-        "confused": "assets/characters/tang-ying.svg"
+        "idle": "assets/characters/tangying-approved.webp",
+        "listening": "assets/characters/tangying-approved.webp",
+        "thinking": "assets/characters/tangying-approved.webp",
+        "speaking": "assets/characters/tangying-approved.webp",
+        "confused": "assets/characters/tangying-approved.webp"
       },
       "can_speak": true,
       "primary_scenes": ["ceramics"]
@@ -102,15 +102,21 @@
       "silence_conditions": ["当前不是钟表", "乾隆正在谈宫廷赏玩"],
       "voice": "沉着、精确，有拆装和校时感。",
       "voice_id": "zh-CN-YunyangNeural",
-      "portrait_key": "zaobanchu",
-      "portrait": "assets/characters/clockmaker.svg",
+      "portrait_key": "clockmaker",
+      "portrait": "assets/characters/clockmaker-q-v1.webp",
       "portrait_states": {
-        "idle": "assets/characters/clockmaker.svg",
-        "listening": "assets/characters/clockmaker.svg",
-        "thinking": "assets/characters/clockmaker.svg",
-        "speaking": "assets/characters/clockmaker.svg",
-        "confused": "assets/characters/clockmaker.svg"
+        "idle": "assets/characters/clockmaker-q-v1.webp",
+        "listening": "assets/characters/clockmaker-q-v1.webp",
+        "thinking": "assets/characters/clockmaker-q-v1.webp",
+        "speaking": "assets/characters/clockmaker-q-v1.webp",
+        "confused": "assets/characters/clockmaker-q-v1.webp"
       },
+      "portrait_views": {
+        "front": "assets/characters/clockmaker-q-v1.webp",
+        "side": "assets/characters/clockmaker-side-q-v1.webp",
+        "back": "assets/characters/clockmaker-back-q-v1.webp"
+      },
+      "design_sheet": "assets/characters/designs/clockmaker-turnaround-v1.png",
       "can_speak": true,
       "primary_scenes": ["clocks"]
     },
@@ -127,15 +133,21 @@
       "silence_conditions": ["当前没有家具或宫殿空间线索", "乾隆正在直接回答私人审美问题"],
       "voice": "务实、细致，像拿着尺子和陈设图核对现场。",
       "voice_id": "zh-CN-YunjianNeural",
-      "portrait_key": "neiwufu",
-      "portrait": "assets/characters/neiwufu-manager.svg",
+      "portrait_key": "display_officer",
+      "portrait": "assets/characters/display_officer-q-v1.webp",
       "portrait_states": {
-        "idle": "assets/characters/neiwufu-manager.svg",
-        "listening": "assets/characters/neiwufu-manager.svg",
-        "thinking": "assets/characters/neiwufu-manager.svg",
-        "speaking": "assets/characters/neiwufu-manager.svg",
-        "confused": "assets/characters/neiwufu-manager.svg"
+        "idle": "assets/characters/display_officer-q-v1.webp",
+        "listening": "assets/characters/display_officer-q-v1.webp",
+        "thinking": "assets/characters/display_officer-q-v1.webp",
+        "speaking": "assets/characters/display_officer-q-v1.webp",
+        "confused": "assets/characters/display_officer-q-v1.webp"
       },
+      "portrait_views": {
+        "front": "assets/characters/display_officer-q-v1.webp",
+        "side": "assets/characters/display_officer-side-q-v1.webp",
+        "back": "assets/characters/display_officer-back-q-v1.webp"
+      },
+      "design_sheet": "assets/characters/designs/display_officer-turnaround-v1.png",
       "can_speak": true,
       "primary_scenes": ["furniture", "original_display"]
     },
@@ -152,15 +164,21 @@
       "silence_conditions": ["乾隆正在以主人身份评价收藏", "当前不是珍宝馆"],
       "voice": "典雅、审慎，先登记来历再谈价值。",
       "voice_id": "zh-CN-YunjianNeural",
-      "portrait_key": "neiwufu",
-      "portrait": "assets/characters/neiwufu-manager.svg",
+      "portrait_key": "treasure_keeper",
+      "portrait": "assets/characters/treasure_keeper-q-v1.webp",
       "portrait_states": {
-        "idle": "assets/characters/neiwufu-manager.svg",
-        "listening": "assets/characters/neiwufu-manager.svg",
-        "thinking": "assets/characters/neiwufu-manager.svg",
-        "speaking": "assets/characters/neiwufu-manager.svg",
-        "confused": "assets/characters/neiwufu-manager.svg"
+        "idle": "assets/characters/treasure_keeper-q-v1.webp",
+        "listening": "assets/characters/treasure_keeper-q-v1.webp",
+        "thinking": "assets/characters/treasure_keeper-q-v1.webp",
+        "speaking": "assets/characters/treasure_keeper-q-v1.webp",
+        "confused": "assets/characters/treasure_keeper-q-v1.webp"
       },
+      "portrait_views": {
+        "front": "assets/characters/treasure_keeper-q-v1.webp",
+        "side": "assets/characters/treasure_keeper-side-q-v1.webp",
+        "back": "assets/characters/treasure_keeper-back-q-v1.webp"
+      },
+      "design_sheet": "assets/characters/designs/treasure_keeper-turnaround-v1.png",
       "can_speak": true,
       "primary_scenes": ["treasures"]
     },
@@ -177,14 +195,14 @@
       "silence_conditions": ["用户正在向宫廷人物点名提问", "当前声音通道由其他角色占用"],
       "voice": "机灵、友善、简洁，强调证据、选择和下一步。",
       "voice_id": "zh-CN-XiaoxiaoNeural",
-      "portrait_key": null,
-      "portrait": "assets/characters/stackchan.svg",
+      "portrait_key": "stackchan",
+      "portrait": "assets/characters/stackchan-approved.webp",
       "portrait_states": {
-        "idle": "assets/characters/stackchan.svg",
-        "listening": "assets/characters/stackchan.svg",
-        "thinking": "assets/characters/stackchan.svg",
-        "speaking": "assets/characters/stackchan.svg",
-        "confused": "assets/characters/stackchan.svg"
+        "idle": "assets/characters/stackchan-approved.webp",
+        "listening": "assets/characters/stackchan-approved.webp",
+        "thinking": "assets/characters/stackchan-approved.webp",
+        "speaking": "assets/characters/stackchan-approved.webp",
+        "confused": "assets/characters/stackchan-approved.webp"
       },
       "can_speak": true,
       "primary_scenes": ["*"]
@@ -202,14 +220,14 @@
       "silence_conditions": ["用户没有输入或选择"],
       "voice": "用户自己的文字或语音。",
       "voice_id": null,
-      "portrait_key": null,
-      "portrait": "assets/characters/visitor-front.webp",
+      "portrait_key": "visitor",
+      "portrait": "assets/characters/visitor-approved.webp",
       "portrait_states": {
-        "idle": "assets/characters/visitor-front.webp",
-        "listening": "assets/characters/visitor-side.webp",
-        "thinking": "assets/characters/visitor-side.webp",
-        "speaking": "assets/characters/visitor-front.webp",
-        "confused": "assets/characters/visitor-side.webp"
+        "idle": "assets/characters/visitor-approved.webp",
+        "listening": "assets/characters/visitor-approved.webp",
+        "thinking": "assets/characters/visitor-approved.webp",
+        "speaking": "assets/characters/visitor-approved.webp",
+        "confused": "assets/characters/visitor-approved.webp"
       },
       "can_speak": false,
       "primary_scenes": ["*"]
@@ -227,8 +245,21 @@
       "silence_conditions": ["当前没有古建线索"],
       "voice": "像带看工地，先构造后制度。",
       "voice_id": "zh-CN-YunyangNeural",
-      "portrait_key": "zaobanchu",
-      "portrait": "assets/characters/zaobanchu-officer.svg",
+      "portrait_key": "yangshi_lei_craftsman",
+      "portrait": "assets/characters/yangshi_lei_craftsman-q-v1.webp",
+      "portrait_states": {
+        "idle": "assets/characters/yangshi_lei_craftsman-q-v1.webp",
+        "listening": "assets/characters/yangshi_lei_craftsman-q-v1.webp",
+        "thinking": "assets/characters/yangshi_lei_craftsman-q-v1.webp",
+        "speaking": "assets/characters/yangshi_lei_craftsman-q-v1.webp",
+        "confused": "assets/characters/yangshi_lei_craftsman-q-v1.webp"
+      },
+      "portrait_views": {
+        "front": "assets/characters/yangshi_lei_craftsman-q-v1.webp",
+        "side": "assets/characters/yangshi_lei_craftsman-side-q-v1.webp",
+        "back": "assets/characters/yangshi_lei_craftsman-back-q-v1.webp"
+      },
+      "design_sheet": "assets/characters/designs/yangshi_lei_craftsman-turnaround-v1.png",
       "can_speak": true,
       "primary_scenes": ["architecture"]
     },
@@ -265,7 +296,8 @@
       "voice_id": "zh-CN-XiaoxiaoNeural",
       "portrait_key": "neiwufu",
       "portrait": "assets/characters/neiwufu-manager.svg",
-      "can_speak": true,
+      "can_speak": false,
+      "replaced_by": "tang_ying",
       "primary_scenes": ["ceramics"]
     },
     "neolithic_potter": {
@@ -283,7 +315,8 @@
       "voice_id": "zh-CN-YunjianNeural",
       "portrait_key": "zaobanchu",
       "portrait": "assets/characters/zaobanchu-officer.svg",
-      "can_speak": true,
+      "can_speak": false,
+      "replaced_by": "tang_ying",
       "primary_scenes": ["ceramics"]
     },
     "calligrapher_editor": {
@@ -299,8 +332,21 @@
       "silence_conditions": ["当前不是书画"],
       "voice": "克制、精微、有档案感。",
       "voice_id": "zh-CN-YunxiNeural",
-      "portrait_key": "neiwufu",
-      "portrait": "assets/characters/neiwufu-manager.svg",
+      "portrait_key": "calligrapher_editor",
+      "portrait": "assets/characters/calligrapher_editor-q-v1.webp",
+      "portrait_states": {
+        "idle": "assets/characters/calligrapher_editor-q-v1.webp",
+        "listening": "assets/characters/calligrapher_editor-q-v1.webp",
+        "thinking": "assets/characters/calligrapher_editor-q-v1.webp",
+        "speaking": "assets/characters/calligrapher_editor-q-v1.webp",
+        "confused": "assets/characters/calligrapher_editor-q-v1.webp"
+      },
+      "portrait_views": {
+        "front": "assets/characters/calligrapher_editor-q-v1.webp",
+        "side": "assets/characters/calligrapher_editor-side-q-v1.webp",
+        "back": "assets/characters/calligrapher_editor-back-q-v1.webp"
+      },
+      "design_sheet": "assets/characters/designs/calligrapher_editor-turnaround-v1.png",
       "can_speak": true,
       "primary_scenes": ["calligraphy"]
     },
@@ -317,8 +363,21 @@
       "silence_conditions": ["当前不是雕塑"],
       "voice": "朴素、具体、手作感强。",
       "voice_id": "zh-CN-YunyangNeural",
-      "portrait_key": "zaobanchu",
-      "portrait": "assets/characters/zaobanchu-officer.svg",
+      "portrait_key": "sculptor",
+      "portrait": "assets/characters/sculptor-q-v1.webp",
+      "portrait_states": {
+        "idle": "assets/characters/sculptor-q-v1.webp",
+        "listening": "assets/characters/sculptor-q-v1.webp",
+        "thinking": "assets/characters/sculptor-q-v1.webp",
+        "speaking": "assets/characters/sculptor-q-v1.webp",
+        "confused": "assets/characters/sculptor-q-v1.webp"
+      },
+      "portrait_views": {
+        "front": "assets/characters/sculptor-q-v1.webp",
+        "side": "assets/characters/sculptor-side-q-v1.webp",
+        "back": "assets/characters/sculptor-back-q-v1.webp"
+      },
+      "design_sheet": "assets/characters/designs/sculptor-turnaround-v1.png",
       "can_speak": true,
       "primary_scenes": ["sculpture"]
     },
@@ -335,8 +394,21 @@
       "silence_conditions": ["当前不是青铜器"],
       "voice": "严谨、古雅、先证据后判断。",
       "voice_id": "zh-CN-YunxiNeural",
-      "portrait_key": "neiwufu",
-      "portrait": "assets/characters/neiwufu-manager.svg",
+      "portrait_key": "bronze_editor",
+      "portrait": "assets/characters/bronze_editor-q-v1.webp",
+      "portrait_states": {
+        "idle": "assets/characters/bronze_editor-q-v1.webp",
+        "listening": "assets/characters/bronze_editor-q-v1.webp",
+        "thinking": "assets/characters/bronze_editor-q-v1.webp",
+        "speaking": "assets/characters/bronze_editor-q-v1.webp",
+        "confused": "assets/characters/bronze_editor-q-v1.webp"
+      },
+      "portrait_views": {
+        "front": "assets/characters/bronze_editor-q-v1.webp",
+        "side": "assets/characters/bronze_editor-side-q-v1.webp",
+        "back": "assets/characters/bronze_editor-back-q-v1.webp"
+      },
+      "design_sheet": "assets/characters/designs/bronze_editor-turnaround-v1.png",
       "can_speak": true,
       "primary_scenes": ["bronzes"]
     },
@@ -378,9 +450,11 @@
     "样式雷匠师": "yangshi_lei_craftsman",
     "样式雷": "yangshi_lei_craftsman",
     "宫殿营造匠师": "palace_craftsman",
-    "宋代文人鉴赏者": "song_ceramic_connoisseur",
-    "宋代瓷器鉴赏者": "song_ceramic_connoisseur",
-    "制陶先民": "neolithic_potter",
+    "宋代文人鉴赏者": "tang_ying",
+    "宋代瓷器鉴赏者": "tang_ying",
+    "宋人鉴赏者": "tang_ying",
+    "宋代瓷器鉴赏家": "tang_ying",
+    "制陶先民": "tang_ying",
     "《石渠宝笈》编修官": "calligrapher_editor",
     "书画编修官": "calligrapher_editor",
     "曲阳白石匠师": "sculptor",

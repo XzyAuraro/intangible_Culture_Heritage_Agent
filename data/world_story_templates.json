@@ -26,8 +26,10 @@
         "arrival": {
           "ambient": "乾隆正在案前观察一件御用瓷，StackChan 带着现代来客进入殿内。",
           "lines": [
-            {"character_id": "stackchan", "text": "陛下，这位来客从另一个时代来到这里，想看看您案上的瓷器。"},
-            {"character_id": "qianlong", "text": "会说话的机器，你先说说，你们那个时代的人怎样看一件瓷器？"}
+            {"character_id": "stackchan", "to": "visitor", "action": "wave", "text": "我们到了。这里是乾隆皇帝的宫廷，我先替你问候主人。"},
+            {"character_id": "qianlong", "to": "stackchan", "action": "curious", "text": "这方匣子竟会说话？你是哪一朝的奇物，又带了什么人来？"},
+            {"character_id": "stackchan", "to": "qianlong", "action": "bow", "text": "陛下，我叫 StackChan，来自未来。这位来客想看看您宫中的瓷器。"},
+            {"character_id": "qianlong", "to": "stackchan", "action": "nod", "text": "未来的来客？有趣。你们那个时代的人又怎样看一件瓷器？"}
           ],
           "choices": [
             {"label": "随 StackChan 正式入内", "next": "reception"},

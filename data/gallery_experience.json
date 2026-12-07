@@ -1,0 +1,266 @@
+{
+  "version": 1,
+  "scenes": {
+    "architecture": {
+      "name": "古建馆",
+      "caption": "营造工坊 · 构件与尺度",
+      "topic": "屋架、构件和图样",
+      "guide_name": "样式雷的匠师",
+      "image": "assets/scenes/architecture-room-v1.webp",
+      "original": "assets/scenes/sources/architecture-room-v1.png",
+      "width": 1774,
+      "height": 887,
+      "aspect_ratio": 2,
+      "fit": "contain",
+      "floor_color": "#a49ea5",
+      "source_sha256": "d4382533eb5dbe385758930234c0f8afca8d4bd0a5d0341f14ae837d641040f7",
+      "arrival": {
+        "first": [
+          "先看宫殿怎么立起来？好，样式雷的匠师，把构造的门道讲给来客听。",
+          "先到营造处来了。别只看殿宇高大，构件怎样相接，才值得一问。"
+        ],
+        "transition": [
+          "从{previous}转到这里，眼光也该从器物移到梁柱了。{guide}，带来客看构造。",
+          "前面逛了{previous}，这回看看安放那些器物的房屋。{guide}，先讲一处接合。"
+        ],
+        "revisit": [
+          "又回来琢磨梁柱了？这次想问尺度，还是构件？",
+          "这处还没看够？也好，图样和模型都在，慢慢对照。"
+        ],
+        "stack": "图样、构件和模型都在这里，可以先看屋架。"
+      }
+    },
+    "clocks": {
+      "name": "钟表馆",
+      "caption": "钟表工坊 · 动力与传动",
+      "topic": "机械、报时与联动",
+      "guide_name": "钟表匠",
+      "image": "assets/scenes/clocks-room-v1.webp",
+      "original": "assets/scenes/sources/clocks-room-v1.png",
+      "width": 1774,
+      "height": 887,
+      "aspect_ratio": 2,
+      "fit": "contain",
+      "floor_color": "#83858f",
+      "source_sha256": "aca8798b3cbdca93aeab2d1cdb6501150144343ba521740a89cf3ead3f78f045",
+      "arrival": {
+        "first": [
+          "先来听钟？倒有眼光。钟表匠，先挑一处有趣的机关。",
+          "一进来便选钟表。朕倒想听听，你们未来的时计是什么模样。"
+        ],
+        "transition": [
+          "从{previous}转来，这回不只看样子，还要看它怎么动。{guide}，接着讲。",
+          "方才逛过{previous}，现在换一门巧思。{guide}，先说动力怎样传过去。"
+        ],
+        "revisit": [
+          "又回来看机关了？方才没问尽的，这次接着问。",
+          "钟表匠还在。你这回想看它怎样走，还是怎样报时？"
+        ],
+        "stack": "这里换成了动力与传动的门道，先听一处机关。"
+      }
+    },
+    "treasures": {
+      "name": "珍宝馆",
+      "caption": "珍藏室 · 材料与收藏",
+      "topic": "材质、来历与保存",
+      "guide_name": "管藏的",
+      "image": "assets/scenes/treasures-room-v1.webp",
+      "original": "assets/scenes/sources/treasures-room-v1.png",
+      "width": 1774,
+      "height": 887,
+      "aspect_ratio": 2,
+      "fit": "contain",
+      "floor_color": "#8b8b74",
+      "source_sha256": "13bba4185d3056ee7280809bab39f24d6e30a8de12dce9a4082eed17b4535637",
+      "arrival": {
+        "first": [
+          "先来瞧珍藏？别忙着论贵重，来历和手艺都值得细问。管藏的，陪来客看看。",
+          "这屋里可不能只认金玉。你先挑一件，朕听听你为何看中它。"
+        ],
+        "transition": [
+          "从{previous}过来，再看珍藏，莫只问价钱。{guide}，把来历与手艺分开说。",
+          "方才看过{previous}，这里换看材料与收藏。{guide}，让来客自己挑。"
+        ],
+        "revisit": [
+          "又来看珍藏？这回看中了哪一件，先说来听听。",
+          "还惦记这里的物件？把想问的来历和工艺一件件说清楚。"
+        ],
+        "stack": "这里先看材质与工艺，再核对来历。"
+      }
+    },
+    "ceramics": {
+      "name": "陶瓷馆",
+      "caption": "御窑会客厅 · 胎釉与器形",
+      "topic": "材料、烧造与釉色",
+      "guide_name": "唐英",
+      "image": "assets/palace-story-room-v1.webp",
+      "original": "assets/palace-story-room-v1.webp",
+      "width": 1672,
+      "height": 941,
+      "aspect_ratio": 1.7768331562167907,
+      "fit": "contain",
+      "floor_color": "#97a699",
+      "source_sha256": "98fe450e4fb69017f1411c0a4f855713584b440d7b2d70bbb59a937d0307e25b",
+      "arrival": {
+        "first": [
+          "先从瓷器看起？好。唐英带你看胎釉，朕也听听未来人的眼光。",
+          "先挑瓷器，倒不急着看热闹。唐英，先指一处值得细看的地方。"
+        ],
+        "transition": [
+          "从{previous}转来，换看一把泥怎样成器。{guide}，不必讲长篇，先说细节。",
+          "方才逛过{previous}，这回看胎、釉和器形。{guide}，陪来客慢慢挑。"
+        ],
+        "revisit": [
+          "又折回来看瓷器了？唐英还在，先前没问尽的接着问。",
+          "还是瓷器留得住你？这次想看釉色，还是问烧造？"
+        ],
+        "stack": "这里按胎、釉、器形看陶瓷，唐英负责解释工艺。"
+      }
+    },
+    "calligraphy": {
+      "name": "书画馆",
+      "caption": "书画雅室 · 笔墨与著录",
+      "topic": "笔墨、纸绢与题印",
+      "guide_name": "掌书画的编修官",
+      "image": "assets/scenes/calligraphy-room-v1.webp",
+      "original": "assets/scenes/sources/calligraphy-room-v1.png",
+      "width": 1774,
+      "height": 887,
+      "aspect_ratio": 2,
+      "fit": "contain",
+      "floor_color": "#aaa29e",
+      "source_sha256": "ad8637f35153defe0f93edf728ba1df3435d7ef85e72c041c38bc7a2e05a18de",
+      "arrival": {
+        "first": [
+          "先来翻书画？别急着认名头，笔墨、纸绢和题印都要细看。编修官，取图录来。",
+          "这里不以金玉论贵。先选一幅，看看你从哪处笔墨看起。"
+        ],
+        "transition": [
+          "从{previous}过来，眼下换看纸绢上的功夫。{guide}，先陪来客看笔墨。",
+          "前面逛过{previous}，这里不妨放慢些。{guide}，说说怎样看题印与著录。"
+        ],
+        "revisit": [
+          "又回来展卷了？这次是看笔墨，还是核对题印？",
+          "这屋适合慢看，不必赶路。挑一幅没看尽的再问。"
+        ],
+        "stack": "纸绢、笔墨和题印要分开看，也可以对照著录。"
+      }
+    },
+    "sculpture": {
+      "name": "雕塑馆",
+      "caption": "雕塑工坊 · 材料与体量",
+      "topic": "雕刻、衣纹与体量",
+      "guide_name": "雕刻匠师",
+      "image": "assets/scenes/sculpture-room-v1.webp",
+      "original": "assets/scenes/sources/sculpture-room-v1.png",
+      "width": 1774,
+      "height": 887,
+      "aspect_ratio": 2,
+      "fit": "contain",
+      "floor_color": "#c9b4ab",
+      "source_sha256": "0b45057b48cca6ab0b4dbd4d6bd8c66fe1b27c338191d5f0516c9a940dcab548",
+      "arrival": {
+        "first": [
+          "先来看雕刻？绕着器形想一想，手艺不只在正面。匠师，陪来客看材料。",
+          "这屋看的是体量与刀法。先挑一件，别急着只问像谁。"
+        ],
+        "transition": [
+          "从{previous}转来，这回换看立体的形与工。{guide}，先说材料。",
+          "方才逛过{previous}，现在看看形体怎样留下手艺。{guide}，指一处细节。"
+        ],
+        "revisit": [
+          "又回来琢磨造像了？这回想看材料，还是衣纹和体量？",
+          "先前只看了一面？那就换个观察角度，再问匠师。"
+        ],
+        "stack": "这一馆看材料、体量与雕刻痕迹，不只看正面。"
+      }
+    },
+    "bronzes": {
+      "name": "青铜器馆",
+      "caption": "古鉴书斋 · 器形与铭文",
+      "topic": "器形、纹饰与铭文",
+      "guide_name": "掌铜器的编修官",
+      "image": "assets/scenes/bronzes-room-v1.webp",
+      "original": "assets/scenes/sources/bronzes-room-v1.png",
+      "width": 1774,
+      "height": 887,
+      "aspect_ratio": 2,
+      "fit": "contain",
+      "floor_color": "#6c6f78",
+      "source_sha256": "4f268669ce6c776fb4465db6597b9e6b112a7c9b7ef4b0bdac22841978315771",
+      "arrival": {
+        "first": [
+          "先来读古器？器形、纹饰、铭文，各有线索。编修官，先指给来客看。",
+          "这里的物件不只看锈色。先选一件，再慢慢核对器形与图录。"
+        ],
+        "transition": [
+          "从{previous}转来，再听古器留下的线索。{guide}，先说器形，别急着下断语。",
+          "前面逛过{previous}，现在换看器形、纹饰与铭文。{guide}，陪来客对照图录。"
+        ],
+        "revisit": [
+          "又来读铜器了？这回是器形让你停步，还是铭文？",
+          "图录还在。上回留着的疑问，这次接着核对。"
+        ],
+        "stack": "这里先看器形，再对照纹饰、铭文与图录。"
+      }
+    },
+    "furniture": {
+      "name": "家具馆",
+      "caption": "宫廷书斋 · 陈设与起居",
+      "topic": "尺度、陈设与使用",
+      "guide_name": "陈设官",
+      "image": "assets/scenes/furniture-room-v1.webp",
+      "original": "assets/scenes/sources/furniture-room-v1.png",
+      "width": 1774,
+      "height": 887,
+      "aspect_ratio": 2,
+      "fit": "contain",
+      "floor_color": "#a18b80",
+      "source_sha256": "6df4fdfebd54430a7b8f5514cc64b5158553ec58bc5ac9cc4995cdcfb043ba5d",
+      "arrival": {
+        "first": [
+          "先看家具，倒是从日常用处看起。陈设官，把位置和尺度说清楚。",
+          "别只看木料与雕花，坐在哪里、怎样用，也有讲究。陈设官，陪来客挑。"
+        ],
+        "transition": [
+          "从{previous}转来，这回看看器物怎样安顿人的起居。{guide}，先说尺度。",
+          "方才逛过{previous}，现在看椅、案、榻怎样配合使用。{guide}，让来客自己挑。"
+        ],
+        "revisit": [
+          "又回到书斋了？这回是想看家具本身，还是它该放在哪里？",
+          "陈设官还在核对图样。你若换了主意，正好再问一处安排。"
+        ],
+        "stack": "家具要连着空间与使用动作看，陈设官来解释。"
+      }
+    },
+    "original_display": {
+      "name": "原状陈列",
+      "caption": "殿内陈列 · 轴线与秩序",
+      "topic": "空间、轴线与礼制",
+      "guide_name": "陈设官",
+      "image": "assets/scenes/original_display-room-v1.webp",
+      "original": "assets/scenes/sources/original_display-room-v1.png",
+      "width": 1774,
+      "height": 887,
+      "aspect_ratio": 2,
+      "fit": "contain",
+      "floor_color": "#726767",
+      "source_sha256": "b9efd737141c963e84c34cc7c17152c7716012ea7b997d56d064cb5bc6debb85",
+      "arrival": {
+        "first": [
+          "先来看殿内安排？这里不只看一件东西，位置之间的关系也要看。陈设官，领着看。",
+          "到了这里，别急着挑宝物。先沿着空间的轴线看一遍，再问陈设官。"
+        ],
+        "transition": [
+          "从{previous}转来，把眼光放回整间殿宇。{guide}，说说位置怎样组织秩序。",
+          "方才逛过{previous}，现在看看物件回到房间后如何相互照应。{guide}，接着讲。"
+        ],
+        "revisit": [
+          "又回殿里来了？这次看同一处陈设，可有不同的疑问？",
+          "这里的安排还值得再看。先说你注意到了哪个位置。"
+        ],
+        "stack": "这一馆把器物放回空间，观察轴线、位置与秩序。"
+      }
+    }
+  }
+}

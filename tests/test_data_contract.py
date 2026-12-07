@@ -65,7 +65,7 @@ def test_canonical_institution_personas_and_artifact_bindings():
     assert registry["alias_to_id"]["皇上"] == "qianlong"
     assert registry["alias_to_id"]["钟表匠"] == "clockmaker"
     assert registry["characters"]["qianlong"]["goal"]
-    assert registry["characters"]["stackchan"]["portrait"].endswith("stackchan.svg")
+    assert registry["characters"]["stackchan"]["portrait"].endswith("stackchan-approved.webp")
     assert registry["alias_to_id"]["造办处钟表匠"] == "clockmaker"
     assert (ROOT / registry["characters"]["clockmaker"]["portrait"]).is_file()
     for view in ("front", "side", "back"):

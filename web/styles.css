@@ -1922,94 +1922,6 @@
       .gate-panel {
         transform: none;
       }
-            /* --- 手机端布局彻底重构 --- */
-      .guide-widget {
-        display: flex !important;
-        flex-direction: row !important;
-        align-items: flex-end !important;
-        width: calc(100vw - 24px) !important;
-        right: 12px !important;
-        bottom: 12px !important;
-        gap: 8px !important;
-        cursor: grab; /* 鼠标悬停显示抓取手势 */
-        user-select: none; /* 防止拖拽时意外选中文字 */
-        touch-action: none; /* 优化移动端触摸体验 */
-      }
-
-      .guide-widget:active {
-      cursor: grabbing; /* 按下时显示抓取中 */
-    }
-      
-      .guide-widget.dual {
-        flex-direction: column !important; /* 双人模式改为上下排列，防止横向太挤 */
-        align-items: center !important;
-      }
-
-      .guide-widget.triple {
-        flex-direction: column !important;
-        align-items: center !important;
-      }
-
-      .guide-stage {
-        width: 50px !important; /* 缩小头像宽度 */
-        min-height: 80px !important;
-        flex-shrink: 0 !important;
-        display: flex !important;
-        align-items: flex-end !important;
-      }
-
-      .guide-widget.dual .guide-stage {
-        width: 100% !important;
-        min-height: 140px !important;
-        justify-content: center !important;
-        gap: 30px !important;
-      }
-
-      .guide-widget.triple .guide-stage {
-        width: 100% !important;
-        min-height: 140px !important;
-        justify-content: center !important;
-        gap: 9px !important;
-      }
-
-      .guide-figure {
-        width: 58px !important;
-        height: 84px !important;
-        flex: 0 0 58px !important;
-        transform: scale(0.65) !important; /* 进一步缩小立绘 */
-        transform-origin: bottom center !important;
-      }
-
-      .guide-widget.dual .guide-figure {
-        width: 76px !important;
-        height: 110px !important;
-        flex-basis: 76px !important;
-        transform: scale(0.6) !important;
-      }
-
-      .guide-widget.triple .guide-figure {
-        width: 64px !important;
-        height: 96px !important;
-        flex-basis: 64px !important;
-        transform: scale(0.54) !important;
-      }
-
-      .guide-character-bubble {
-        bottom: 104px;
-        width: min(210px, 72vw);
-      }
-
-      .guide-widget.triple .guide-character-bubble {
-        width: min(172px, 31vw);
-      }
-
-      .guide-character-bubble strong {
-        font-size: calc(12px * var(--user-font-scale));
-      }
-      .guide-character-bubble p {
-        font-size: calc(11px * var(--user-font-scale));
-        -webkit-line-clamp: 3;
-      }
     }
 
 /* 字体大小调节功能 */
@@ -2948,7 +2860,7 @@ body[data-screen="mapScreen"] .world-dock .world-ask-toggle {
   width: min(720px, calc(100vw - 28px));
   max-height: calc(100vh - 28px);
   display: grid;
-  grid-template-rows: auto minmax(160px, 1fr) auto auto;
+  grid-template-rows: auto minmax(100px, 1fr) auto auto auto;
   overflow: hidden;
   color: #2a1408;
   background: linear-gradient(145deg, #f8eed9, #e5cfaa);
@@ -3818,6 +3730,254 @@ body[data-screen="mapScreen"] .world-pet.world-dock {
 .nft-overlay[aria-hidden="true"] {
   visibility: hidden;
   pointer-events: none;
+}
+
+/* Keep the shared speaker stage in document flow, away from audio and inputs. */
+body[data-screen="mapScreen"] .guide-widget,
+body[data-screen="deviceScreen"] .guide-widget {
+  display: none;
+}
+
+.guide-slot {
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.font-slot #fontSizeControl {
+  position: static;
+  flex-wrap: wrap;
+  max-width: 100%;
+  box-shadow: none;
+  cursor: default;
+  touch-action: auto;
+  z-index: auto;
+}
+
+.museum-nav .nav-actions {
+  flex-wrap: wrap;
+}
+
+.guide-slot .guide-widget.active {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 4px 0 12px;
+  opacity: 1 !important;
+  transform: none;
+  z-index: 0;
+}
+
+.guide-slot .guide-stage,
+.guide-slot .guide-widget.dual .guide-stage,
+.guide-slot .guide-widget.triple .guide-stage {
+  width: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.guide-slot .guide-widget.dual .guide-stage {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.guide-slot .guide-widget.triple .guide-stage {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.guide-slot .guide-figure,
+.guide-slot .guide-widget.dual .guide-figure,
+.guide-slot .guide-widget.triple .guide-figure {
+  width: 100%;
+  height: 238px;
+  transform: none;
+  margin: 0;
+}
+
+.guide-slot .guide-portrait {
+  inset: auto 0 0;
+  height: 154px;
+  object-position: center bottom;
+}
+
+.guide-slot .guide-character-bubble {
+  left: 0;
+  right: 0;
+  bottom: 164px;
+  width: auto;
+  min-height: 62px;
+  padding: 8px;
+  border-radius: 8px;
+  box-shadow: none;
+  transform: none !important;
+  overflow-wrap: anywhere;
+}
+
+.guide-slot .guide-widget:not(.dual):not(.triple) .guide-figure {
+  height: 164px;
+}
+
+.guide-slot .guide-bubble {
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px !important;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+.guide-slot .world-pet.world-dock {
+  position: relative;
+  inset: auto !important;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 8px;
+  transform: none;
+  z-index: auto;
+  box-shadow: none;
+  border-radius: 8px;
+}
+
+.guide-slot .world-pet-drag-handle {
+  display: none;
+}
+
+.guide-slot .guide-widget.triple .guide-character-bubble strong {
+  font-size: calc(11px * var(--user-font-scale));
+}
+
+.world-message-portrait {
+  float: left;
+  width: 42px;
+  height: 60px;
+  margin: 0 10px 4px 0;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+#worldAskAudio {
+  display: block;
+  width: calc(100% - 44px);
+  margin: 0 22px 10px;
+  min-height: 44px;
+}
+
+#worldAskAudio[hidden] {
+  display: none;
+}
+
+.world-ask-message {
+  display: flow-root;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+}
+
+.world-ask-message.user .world-message-portrait {
+  float: right;
+  margin: 0 0 4px 10px;
+}
+
+.story-header .eyebrow {
+  color: #73572c;
+}
+
+.story-shell,
+.story-header > div,
+.story-scene,
+.story-dialogue {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.story-header h2 {
+  font-size: 28px;
+}
+
+.story-header p,
+.story-dialogue p {
+  overflow-wrap: anywhere;
+}
+
+.story-footer .text-btn {
+  color: var(--red-deep);
+}
+
+.story-actor {
+  width: 90px;
+  min-width: 0;
+  opacity: 0.94;
+}
+
+.story-actor img,
+.story-actor-fallback {
+  width: 86px;
+  max-width: 100%;
+  height: 144px;
+  object-position: center bottom;
+}
+
+.story-actor[data-character-state="listening"] img {
+  opacity: 0.94;
+}
+
+@media (max-width: 720px) {
+  .story-overlay {
+    padding: 12px;
+  }
+  .story-shell {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .story-header h2 {
+    font-size: 24px;
+  }
+  .story-scene {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+    gap: 14px;
+  }
+  .story-ambient {
+    position: static;
+    max-width: 100%;
+    border-radius: 8px;
+  }
+  .story-dialogue {
+    max-height: 190px;
+  }
+  .story-choice-panel {
+    padding: 14px;
+  }
+  .story-actors {
+    min-height: 178px;
+    padding-top: 32px;
+    gap: 6px;
+  }
+  .story-actor {
+    width: 64px;
+    flex: 1;
+  }
+  .story-actor img,
+  .story-actor-fallback {
+    width: 64px;
+    height: 106px;
+  }
+}
+
+.ai-panel > * {
+  flex-shrink: 0;
+}
+
+body[data-screen="detailScreen"] .detail-copy {
+  padding-bottom: 36px;
 }
 
 @media (prefers-reduced-motion: reduce) {

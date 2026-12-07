@@ -1,0 +1,53 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const sceneData = JSON.parse(fs.readFileSync('data/gallery_experience.json', 'utf8')).scenes;
+const galleries = JSON.parse(fs.readFileSync('data/palace_museum_demo.json', 'utf8')).galleries;
+galleries.forEach((gallery) => { gallery.visit_scene = sceneData[gallery.id]; });
+const lookup = (id) => galleries.find((item) => item.id === id);
+const context = { window: {}, Date, JSON, Set };
+vm.createContext(context); vm.runInContext(fs.readFileSync('web/visit-arrival.js', 'utf8'), context);
+const values = new Map();
+const storage = { getItem: (key) => values.get(key) || null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
+const memory = (sessionId) => new context.window.PalaceArrivals({ sessionId, gallery: lookup, storage });
+const tour = memory('one');
+assert(tour.arrive(lookup('ceramics')).first);
+const first = tour.lines(lookup('ceramics'));
+assert(first[1].text.includes('先从瓷器'));
+assert(!first[1].text.includes('来客不必拘礼'));
+const next = tour.arrive(lookup('clocks'), { question_log: [{ text: '釉色与烧造工艺有什么关系？' }] });
+assert.equal(next.previous.id, 'ceramics'); assert(!next.first && !next.revisit);
+const transition = tour.lines(lookup('clocks'));
+assert(transition[1].text.includes('陶瓷馆'));
+assert(transition[1].text.includes('先前提到工艺'));
+assert(tour.arrive(lookup('ceramics')).revisit);
+assert(/又|还是/.test(tour.lines(lookup('ceramics'))[1].text));
+tour.arrive(lookup('clocks'));
+assert(tour.lines(lookup('clocks'), { giftReceived: true })[1].text.includes('凭笺你已收好'));
+const trailCount = tour.trail.length;
+assert.notEqual(tour.lines(lookup('clocks'), { replay: true })[1].text, tour.lines(lookup('clocks'), { replay: true })[1].text);
+assert.equal(tour.trail.length, trailCount);
+const restored = memory('one');
+assert.equal(restored.arrive(lookup('bronzes')).previous.id, 'clocks');
+assert(restored.lines(lookup('bronzes'))[1].text.includes('钟表馆'));
+assert(memory('two').arrive(lookup('furniture')).first);
+const remote = memory('remote');
+assert.equal(remote.arrive(lookup('furniture'), { gallery_history: ['ceramics', 'clocks'], event_log: [
+  { type: 'room_welcome:ceramics' }, { type: 'room_arrival:clocks' },
+] }).previous.id, 'clocks');
+restored.reset(); assert(restored.arrive(lookup('clocks')).first);
+const openings = new Set();
+for (const gallery of galleries) {
+  const fresh = memory(`fresh-${gallery.id}`); fresh.arrive(gallery);
+  const line = fresh.lines(gallery)[1].text;
+  assert(line.length < 105 && !line.includes('{') && !line.includes('前一馆'));
+  openings.add(line);
+}
+assert.equal(openings.size, 9);
+const handoff = memory('handoff'); handoff.arrive(lookup('furniture'));
+const summoned = handoff.lines(lookup('furniture'), { guideId: 'display_officer' });
+assert.equal(summoned.length, 3);
+assert.equal(summoned[1].to, 'display_officer');
+assert.equal(summoned[2].character_id, 'display_officer');
+assert.equal(summoned[2].action, 'bow');
+console.log('Arrival memory passed: nine distinct openings, route continuity, revisit, replay, gift, reload and session isolation.');

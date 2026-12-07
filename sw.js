@@ -1,10 +1,24 @@
-const CACHE_NAME = "palace-v44";
+const CACHE_NAME = "palace-v58-matte-stage";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./",
   "./index.html",
-  "./web/styles.css?v=20261204-world-system-v29",
-  "./web/app.js?v=20261204-world-system-v29",
+  "./web/styles.css?v=20261206-character-integration-v30",
+  "./web/app.js?v=20261207-local-preview-v42",
+  "./web/visit-arrival.js?v=20261207-rooms-v40",
+  "./web/visit-room.js?v=20261207-rooms-v40",
+  "./web/visit-room.css?v=20261207-rooms-v41",
+  "./web/story-stage.js?v=20261207-rooms-v40",
+  "./web/story-stage.css?v=20261207-matte-v43",
+  "./assets/palace-story-room-v1.webp",
+  "./assets/scenes/architecture-room-v1.webp",
+  "./assets/scenes/clocks-room-v1.webp",
+  "./assets/scenes/treasures-room-v1.webp",
+  "./assets/scenes/calligraphy-room-v1.webp",
+  "./assets/scenes/sculpture-room-v1.webp",
+  "./assets/scenes/bronzes-room-v1.webp",
+  "./assets/scenes/furniture-room-v1.webp",
+  "./assets/scenes/original_display-room-v1.webp",
   "./manifest.json",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
@@ -21,7 +35,18 @@ const CRITICAL_ASSETS = [
   "./assets/characters/tang-ying.svg",
   "./assets/characters/clockmaker.svg",
   "./assets/characters/neiwufu-manager.svg",
-  "./assets/characters/zaobanchu-officer.svg"
+  "./assets/characters/zaobanchu-officer.svg",
+  "./assets/characters/qianlong-approved.webp",
+  "./assets/characters/tangying-approved.webp",
+  "./assets/characters/visitor-approved.webp",
+  "./assets/characters/stackchan-approved.webp",
+  "./assets/characters/clockmaker-q-v1.webp",
+  "./assets/characters/display_officer-q-v1.webp",
+  "./assets/characters/treasure_keeper-q-v1.webp",
+  "./assets/characters/yangshi_lei_craftsman-q-v1.webp",
+  "./assets/characters/calligrapher_editor-q-v1.webp",
+  "./assets/characters/sculptor-q-v1.webp",
+  "./assets/characters/bronze_editor-q-v1.webp"
 ];
 const OPTIONAL_ASSETS = [
   "./assets/arch_beast.jpg",

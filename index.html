@@ -10,9 +10,11 @@
   <link rel="apple-touch-icon" href="assets/icon-192.png">
 
   <title>故宫虚拟展馆 Agent</title>
-  <link rel="stylesheet" href="/web/styles.css?v=20261204-world-system-v29">
+  <link rel="stylesheet" href="/web/styles.css?v=20261206-character-integration-v30">
+  <link rel="stylesheet" href="/web/story-stage.css?v=20261207-matte-v43">
+  <link rel="stylesheet" href="/web/visit-room.css?v=20261207-rooms-v41">
 </head>
-<body>
+<body data-screen="gateScreen">
 <section id="gateScreen" class="screen gate active">
   <div class="gate-panel">
     <div class="eyebrow">Palace Museum Agent</div>
@@ -41,9 +43,13 @@
     </div>
     <div class="map-actions">
       <button type="button" class="ghost-btn" id="itineraryBtn">路线奏折</button>
-     <button type="button" class="ghost-btn" id="arNavBtn">AR 导览</button>
-      <button type="button" class="text-btn" id="mapDeviceBtn">讲解器模拟</button>
-      <button type="button" class="text-btn" id="backGateBtn">退出</button>
+      <details class="map-menu"><summary class="ghost-btn">更多</summary><div class="map-menu-items">
+        <button type="button" class="ghost-btn" id="arNavBtn">AR 导览</button>
+        <div id="mapFontSlot"></div>
+        <button type="button" class="text-btn" id="backGateBtn">退出</button>
+        <p>导览地图为艺术化示意，不是精确测绘图。</p>
+      </div></details>
+      <button type="button" id="mapDeviceBtn" hidden>讲解器模拟</button>
     </div>
   </div>
   <svg id="routeLayer" class="route-layer"></svg>
@@ -156,6 +162,7 @@
     </div>
     <div class="nav-actions">
       <button type="button" class="ghost-btn" id="galleryBackMapBtn">返回地图</button>
+      <div id="galleryFontSlot" class="font-slot"></div>
     </div>
   </nav>
   <div class="gallery-layout">
@@ -179,6 +186,7 @@
       <div class="artifact-carousel" id="artifactCarousel"></div>
     </main>
     <aside class="ai-panel">
+      <div id="galleryGuideSlot" class="guide-slot"></div>
       <div class="persona-card">
         <div class="avatar" id="galleryAvatar">宫</div>
         <strong id="galleryPersonaName">讲解者</strong>
@@ -215,6 +223,7 @@
     <div class="nav-actions">
       <button type="button" class="ghost-btn" id="detailBackGalleryBtn">返回展馆</button>
       <button type="button" class="ghost-btn" id="detailBackMapBtn">返回地图</button>
+      <div id="detailFontSlot" class="font-slot"></div>
     </div>
   </nav>
   <div class="detail-layout">
@@ -246,6 +255,7 @@
       </section>
       <div class="detail-ai">
         <h3 id="detailPersona">向讲解者提问</h3>
+        <div id="detailGuideSlot" class="guide-slot"></div>
         <div class="relationship-meter" id="detailRelationship">初次见面</div>
         <div class="ai-output" id="detailAiOutput">可以问：这件文物为什么重要？它和当时的宫廷生活有什么关系？</div>
         <div class="audio-player-row">
@@ -323,7 +333,7 @@
   <button type="button" class="world-pet-drag-handle" id="worldPetDragHandle" aria-label="拖动小世界桌宠">⋮⋮</button>
   <button type="button" class="world-pet-main" id="worldAskToggle" aria-label="打开故宫小世界对话">
     <span class="world-pet-avatar">
-      <img id="worldPetPortrait" src="/assets/characters/qianlong-front.webp" alt="乾隆皇帝桌宠">
+      <img id="worldPetPortrait" src="/assets/characters/qianlong-approved.webp" alt="乾隆皇帝桌宠">
       <span class="world-pet-signal" aria-hidden="true"></span>
     </span>
     <span class="world-pet-copy">
@@ -347,7 +357,7 @@
       <button type="button" class="story-close" id="worldAskCloseBtn" aria-label="关闭世界对话">×</button>
     </div>
     <div class="world-ask-history" id="worldAskHistory"></div>
-    <audio id="worldAskAudio" hidden preload="auto"></audio>
+    <audio id="worldAskAudio" controls hidden preload="metadata" aria-label="小世界对话音频"></audio>
     <div class="world-ask-form">
       <input id="worldAskInput" placeholder="例如：乾隆，你怎么看这件瓷器？">
       <button type="button" class="primary-btn" id="worldAskSendBtn">请问</button>
@@ -422,25 +432,71 @@
   <div class="story-shell">
     <header class="story-header">
       <div>
-        <div class="eyebrow">Palace Living World · Chapter 01</div>
-        <h2 id="storyTitle">乾隆宫廷来客</h2>
-        <p id="storyObjective">玩家以现代来客身份进入宫廷，决定参观哪件陶瓷。</p>
+        <div class="eyebrow" id="roomLocation">故宫 · 会客厅</div>
+        <h2 id="storyTitle">展馆会客厅</h2>
+        <p id="storyObjective">宫廷来客</p>
       </div>
-      <button type="button" class="story-close" id="storyCloseBtn" aria-label="暂离小世界">×</button>
+      <div class="story-header-actions">
+        <div class="room-modes" role="group" aria-label="参观重心">
+          <button type="button" class="story-tool" id="roomBrowseBtn" aria-pressed="true">看文物</button>
+          <button type="button" class="story-tool" id="roomTalkBtn" aria-pressed="false" aria-label="与人物交流">交谈</button>
+        </div>
+        <button type="button" class="story-tool" id="roomInfoBtn" disabled>资料</button>
+        <button type="button" class="story-tool" id="storyHistoryBtn" aria-controls="storyHistory" aria-expanded="false" title="历史对话" aria-label="历史对话">历史</button>
+        <details class="room-menu"><summary class="story-tool" title="更多工具" aria-label="更多工具">⋯</summary><div class="room-menu-items">
+          <button type="button" class="story-tool" id="roomIntroBtn">重播接待</button>
+          <button type="button" class="story-tool" id="roomCouncilBtn">听不同看法</button>
+          <button type="button" class="story-tool" id="roomStoryBtn">继续参观故事</button>
+          <button type="button" class="story-tool" id="roomCardBtn">本馆参观赠礼</button>
+          <button type="button" class="story-tool" id="storyFullscreenBtn">浏览器全屏</button>
+          <div id="roomFontSlot"></div>
+        </div></details>
+        <button type="button" class="story-close" id="storyCloseBtn" title="返回地图" aria-label="返回地图">←</button>
+      </div>
     </header>
     <div class="story-scene" id="storyScene">
+      <img id="roomBackdrop" class="room-backdrop" alt="" aria-hidden="true" draggable="false">
       <div class="story-ambient" id="storyAmbient">乾隆正在案前观察一件御用瓷。</div>
       <div class="story-actors" id="storyActors"></div>
-      <div class="story-dialogue" id="storyDialogue" aria-live="polite"></div>
+      <button type="button" class="room-object" id="roomObject" hidden aria-label="放大当前文物"><div id="roomObjectImage" class="room-media" role="img"></div><span id="roomObjectTitle"></span></button>
+      <section class="room-collection" id="roomCollection" aria-label="馆藏文物"></section>
+      <span class="story-scene-credit">剧情场景 · 艺术化演绎</span>
     </div>
+    <aside class="story-history" id="storyHistory" hidden aria-label="历史对话">
+      <div class="story-history-heading"><strong>历史对话</strong><button type="button" class="story-close" id="storyHistoryCloseBtn" aria-label="收起历史对话">×</button></div>
+      <div class="story-dialogue" id="storyDialogue" role="log" aria-live="off"></div>
+    </aside>
     <div class="story-choice-panel">
-      <div class="story-turn" id="storyTurn">等待来客开口</div>
+      <form class="room-question" id="roomQuestionForm">
+        <label class="room-target-label">点名<select id="roomTarget" aria-label="点名交谈对象"></select></label>
+        <input id="roomQuestion" aria-label="围绕当前展馆或文物提问" placeholder="你想了解什么？" maxlength="600" autocomplete="off">
+        <button type="button" class="story-tool" id="roomMicBtn" title="语音输入" aria-label="语音输入">语音</button>
+        <button type="button" class="story-tool" id="roomExplainBtn">听本馆</button>
+        <button type="submit" class="story-tool" id="roomSendBtn">提问 →</button>
+      </form>
+      <div class="room-voice-status" id="roomVoiceStatus" role="status"></div>
+      <div class="story-controls">
+        <div class="room-turn-row"><div class="story-turn" id="storyTurn" aria-live="polite">等待来客开口</div><button type="button" class="story-tool" id="roomGiftBtn">本馆留念</button></div>
+        <div class="story-audio-actions">
+          <button type="button" class="story-tool" id="storyVoiceBtn" aria-pressed="true">语音开启</button>
+          <button type="button" class="story-tool" id="storyPlayBtn">暂停</button>
+          <button type="button" class="story-tool" id="storyReplayBtn">重听本句</button>
+          <button type="button" class="story-tool" id="storyNextBtn">下一句 →</button>
+        </div>
+      </div>
+      <audio id="storyAudio" preload="auto" hidden></audio>
       <div class="story-choices" id="storyChoices"></div>
       <div class="story-footer">
         <button type="button" class="ghost-btn" id="storySkipBtn">跳过剧情，自由参观</button>
+        <button type="button" class="text-btn" id="storyRestartBtn">从头重演</button>
         <button type="button" class="text-btn" id="storyAskBtn">点我向人物提问</button>
       </div>
     </div>
+    <section class="room-inspector" id="roomInspector" hidden role="dialog" aria-modal="true" aria-label="文物资料">
+      <header><h3 id="roomInspectorTitle">文物资料</h3><button type="button" class="story-tool" id="roomInspectorClose">返回会客厅</button></header>
+      <div class="room-inspector-content"><figure><div id="roomInspectorImage" class="room-media" role="img"></div><figcaption id="roomImageNote"></figcaption></figure>
+        <article><div id="roomInspectorPeriod"></div><p id="roomInspectorDescription"></p><div id="roomEvidenceMount"></div><div id="roomInspectorSources"></div></article></div>
+    </section>
   </div>
 </div>
 
@@ -457,10 +513,11 @@
   <button id="pwaStatusAction" type="button" hidden>刷新启用</button>
 </div>
 
-<div class="nft-overlay" id="nftOverlay" role="dialog" aria-modal="true" aria-label="观物凭笺" aria-hidden="true">
+<div class="nft-overlay" id="nftOverlay" role="dialog" aria-modal="true" aria-label="乾隆赠予未来来客的参观纪念卡" aria-hidden="true">
   <div class="nft-card" id="nftCard">
     <div class="nft-light"></div>
-    <div class="nft-kicker">故宫虚拟展馆 · 观物凭笺</div>
+    <div class="nft-kicker">乾隆赠礼 · 未来来客观物纪念</div>
+    <div class="nft-gift-heading"><img src="/assets/characters/qianlong-approved.webp" alt="乾隆皇帝"><p id="nftGiftMessage">朕以此笺赠未来来客，留作今日观物之念。</p></div>
     <div class="nft-tag" id="nftTag">观物</div>
     <img src="" class="nft-img" id="nftImg" alt="">
     <div class="nft-glyph" id="nftGlyph" hidden aria-hidden="true"></div>
@@ -468,20 +525,23 @@
     <div class="nft-gallery" id="nftGallery">展馆</div>
     <p class="nft-excerpt" id="nftExcerpt">本次观物线索</p>
     <div class="nft-lens">
-      <span>本次视角</span>
+      <span>赠礼人</span>
       <strong id="nftPersona">讲解者</strong>
     </div>
-    <p class="nft-disclaimer">探索记录，不是官方数字藏品、鉴定证书或馆藏编号。</p>
+    <p class="nft-disclaimer">剧情参观纪念，非真实御赐、官方数字藏品或鉴定证书。</p>
     <div class="nft-info">
       <span id="nftDate">2026.07.16</span>
       <span id="nftEdition">探索签 #000000</span>
     </div>
-    <button class="primary-btn" id="saveNfBtn">保存观物凭笺</button>
+    <button class="primary-btn" id="saveNfBtn">保存参观纪念卡</button>
   </div>
   <button class="nft-close" id="nftCloseBtn" type="button" data-dialog-autofocus aria-label="关闭观物凭笺">×</button>
 </div>
 
 
-  <script src="/web/app.js?v=20261204-world-system-v29" defer></script>
+  <script src="/web/story-stage.js?v=20261207-rooms-v40" defer></script>
+  <script src="/web/visit-arrival.js?v=20261207-rooms-v40" defer></script>
+  <script src="/web/visit-room.js?v=20261207-rooms-v40" defer></script>
+  <script src="/web/app.js?v=20261207-local-preview-v42" defer></script>
 </body>
 </html>
