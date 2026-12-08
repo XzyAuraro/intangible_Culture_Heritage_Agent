@@ -12,7 +12,7 @@
   <title>故宫虚拟展馆 Agent</title>
   <link rel="stylesheet" href="/web/styles.css?v=20261206-character-integration-v30">
   <link rel="stylesheet" href="/web/story-stage.css?v=20261207-matte-v43">
-  <link rel="stylesheet" href="/web/visit-room.css?v=20261207-fact-coverage-v2">
+  <link rel="stylesheet" href="/web/visit-room.css?v=20261208-camera-v1">
 </head>
 <body data-screen="gateScreen">
 <section id="gateScreen" class="screen gate active">
@@ -446,6 +446,7 @@
         <details class="room-menu"><summary class="story-tool" title="更多工具" aria-label="更多工具">⋯</summary><div class="room-menu-items">
           <button type="button" class="story-tool" id="roomIntroBtn">重播接待</button>
           <button type="button" class="story-tool" id="roomCouncilBtn">听不同看法</button>
+          <button type="button" class="story-tool" id="roomCameraBtn" title="实物观察"><img src="/assets/icons/camera.svg" alt="" width="18" height="18">实物观察</button>
           <button type="button" class="story-tool" id="roomStoryBtn">继续参观故事</button>
           <button type="button" class="story-tool" id="roomCardBtn">本馆参观赠礼</button>
           <button type="button" class="story-tool" id="storyFullscreenBtn">浏览器全屏</button>
@@ -503,6 +504,17 @@
       <div class="room-inspector-content"><figure><div id="roomInspectorImage" class="room-media" role="img"></div><figcaption id="roomImageNote"></figcaption></figure>
         <article><div id="roomInspectorPeriod"></div><p id="roomInspectorDescription"></p><div id="roomEvidenceMount"></div><div id="roomInspectorSources"></div></article></div>
     </section>
+    <section class="room-inspector camera-panel" id="roomCameraPanel" hidden role="dialog" aria-modal="true" aria-label="实物观察">
+      <header><h3>实物观察</h3><button type="button" class="story-close" id="cameraCloseBtn" aria-label="关闭实物观察">×</button></header>
+      <form id="cameraForm" class="camera-form">
+        <div id="cameraStatus" role="status">等待本次观察</div>
+        <label>想观察什么<input id="cameraQuestion" required maxlength="600" autocomplete="off"></label>
+        <label>本次照片<input type="file" id="cameraPhoto" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
+        <img id="cameraPreview" hidden alt="本次选择的照片">
+        <label class="camera-consent"><input type="checkbox" id="cameraConsent" required>同意将本次照片提交至视觉模型分析</label>
+        <div class="camera-actions"><button type="submit" class="story-tool" id="cameraSubmitBtn">分析照片</button><button type="button" class="story-tool" id="cameraCancelBtn">取消本次观察</button></div>
+      </form>
+    </section>
   </div>
 </div>
 
@@ -545,9 +557,10 @@
 </div>
 
 
-  <script src="/web/story-stage.js?v=20261207-voice-fast-v1" defer></script>
+  <script src="/web/story-stage.js?v=20261208-delivery-v1" defer></script>
   <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
-  <script src="/web/visit-room.js?v=20261207-fact-coverage-v2" defer></script>
-  <script src="/web/app.js?v=20261207-facts-memory-v2" defer></script>
+  <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>
+  <script src="/web/visit-room.js?v=20261208-camera-v1" defer></script>
+  <script src="/web/app.js?v=20261208-stackchan-v1" defer></script>
 </body>
 </html>

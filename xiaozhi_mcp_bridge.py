@@ -2,28 +2,24 @@ import asyncio
 import logging
 import os
 import signal
-import subprocess
 import sys
+import time
 from pathlib import Path
 
 import websockets
+from dotenv import load_dotenv
 
 
 ROOT = Path(__file__).parent
 SERVER_SCRIPT = ROOT / "stackchan_mcp_server.py"
 INITIAL_BACKOFF_SECONDS = 1
 MAX_BACKOFF_SECONDS = 60
+BRIDGE_STATUS = {"state": "not_started", "last_connected_at": None, "last_error": None}
 
 
 def load_local_env() -> None:
-    env_path = ROOT / ".env.local"
-    if not env_path.exists():
-        return
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        if not line or line.strip().startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip())
+    for name in (".env.local", ".env.deepseek.local", ".env.stackchan.local"):
+        load_dotenv(ROOT / name, override=False)
 
 
 load_local_env()
@@ -38,64 +34,73 @@ def endpoint_from_env() -> str:
     return endpoint
 
 
-async def pipe_websocket_to_process(websocket, process: subprocess.Popen) -> None:
+async def pipe_websocket_to_process(websocket, process: asyncio.subprocess.Process) -> None:
     while True:
         message = await websocket.recv()
         if isinstance(message, bytes):
             message = message.decode("utf-8")
         if process.stdin is None:
             raise RuntimeError("MCP server stdin is unavailable")
-        process.stdin.write(message + "\n")
-        process.stdin.flush()
+        process.stdin.write((message + "\n").encode("utf-8"))
+        await process.stdin.drain()
 
 
-async def pipe_process_to_websocket(process: subprocess.Popen, websocket) -> None:
+async def pipe_process_to_websocket(process: asyncio.subprocess.Process, websocket) -> None:
     if process.stdout is None:
         raise RuntimeError("MCP server stdout is unavailable")
     while True:
-        data = await asyncio.to_thread(process.stdout.readline)
+        data = await process.stdout.readline()
         if not data:
             raise RuntimeError("MCP server process ended")
-        await websocket.send(data)
+        await websocket.send(data.decode("utf-8"))
 
 
-async def pipe_stderr(process: subprocess.Popen) -> None:
+async def pipe_stderr(process: asyncio.subprocess.Process) -> None:
     if process.stderr is None:
         return
     while True:
-        data = await asyncio.to_thread(process.stderr.readline)
+        data = await process.stderr.readline()
         if not data:
             return
-        sys.stderr.write(data)
+        sys.stderr.write(data.decode("utf-8", errors="replace"))
         sys.stderr.flush()
 
 
 async def connect_once(endpoint: str) -> None:
+    BRIDGE_STATUS["state"] = "connecting"
     logger.info("Connecting StackChan text-only MCP guide service...")
     async with websockets.connect(endpoint) as websocket:
+        BRIDGE_STATUS.update(state="connected", last_connected_at=int(time.time() * 1000), last_error=None)
         logger.info("Connected. StackChan MCP page should show Online.")
-        process = subprocess.Popen(
-            [sys.executable, str(SERVER_SCRIPT)],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            encoding="utf-8",
-            text=True,
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, str(SERVER_SCRIPT),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
             env=os.environ.copy(),
         )
+        tasks = [asyncio.create_task(pump) for pump in (
+            pipe_websocket_to_process(websocket, process),
+            pipe_process_to_websocket(process, websocket),
+            pipe_stderr(process),
+        )]
         try:
-            await asyncio.gather(
-                pipe_websocket_to_process(websocket, process),
-                pipe_process_to_websocket(process, websocket),
-                pipe_stderr(process),
-            )
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
         finally:
+            BRIDGE_STATUS["state"] = "disconnected"
             logger.info("Stopping local MCP server process.")
-            process.terminate()
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            if process.returncode is None:
+                process.terminate()
             try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
+                await asyncio.wait_for(process.wait(), timeout=5)
+            except asyncio.TimeoutError:
                 process.kill()
+                await process.wait()
 
 
 async def run_forever() -> None:
@@ -108,7 +113,8 @@ async def run_forever() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.warning("MCP bridge disconnected: %s. Reconnecting in %ss.", exc, backoff)
+            BRIDGE_STATUS.update(state="retrying", last_error=type(exc).__name__)
+            logger.warning("MCP bridge disconnected: %s. Reconnecting in %ss.", type(exc).__name__, backoff)
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, MAX_BACKOFF_SECONDS)
 

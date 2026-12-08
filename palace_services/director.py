@@ -85,6 +85,7 @@ def validate_scene_action(
     memory_ids: list[str] | None = None,
     proposed_reason: str = "",
     now_ms: int | None = None,
+    direct_request: bool = False,
 ) -> dict[str, Any]:
     decision_fields = {
         "candidate_source": candidate_source,
@@ -113,9 +114,11 @@ def validate_scene_action(
     preferences = (state or {}).get("user_preferences") or {}
     if (
         preferences.get("speaking_scope") == "solo"
+        and preferences.get("preferred_gallery") in {None, gallery_id}
         and preferences.get("preferred_speaker")
         and speaker_id != preferences["preferred_speaker"]
         and action in {"interject", "clarify"}
+        and not direct_request
     ):
         return _decision(False, "visitor_requested_solo_speaker", **decision_fields)
     if action in {"invite_observe", "invite_compare"} and not artifact_id:
@@ -171,7 +174,8 @@ def scene_actions(
         item
         for item in (state or {}).get("unresolved_threads") or []
         if item.get("status") == "open"
-        and (not artifact_id or item.get("artifact_id") == artifact_id)
+        and item.get("gallery_id") == gallery_id
+        and item.get("artifact_id") == artifact_id
     ]
     if unresolved:
         actions.append(

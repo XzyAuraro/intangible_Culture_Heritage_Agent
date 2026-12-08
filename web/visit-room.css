@@ -180,6 +180,15 @@ body.room-open #nftOverlay { z-index: 600; }
   .room-inspector img { max-height: 42vh; }
   .story-history { top: 110px; }
 }
+.camera-form { display: grid; gap: 16px; padding: 20px; max-width: 720px; margin: 0 auto; }
+#roomCameraBtn { display: inline-flex; align-items: center; gap: 8px; }
+#roomCameraBtn img { width: 18px; height: 18px; flex: none; }
+.camera-form > label { display: grid; gap: 8px; min-width: 0; }
+.camera-form input:not([type="checkbox"]) { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px; border: 1px solid #a9bdae; border-radius: 6px; background: #fff; color: #19382d; font: inherit; }
+.camera-form .camera-consent { display: flex; align-items: flex-start; gap: 8px; }
+.camera-consent input { flex: none; margin-top: 5px; }
+.camera-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#cameraPreview { width: 100%; max-height: 38vh; object-fit: contain; }
 @keyframes room-entry { from { opacity: 0; } to { opacity: 1; } }
 @media (max-height: 540px) {
   #storyOverlay.visit-room .story-header p { display: none; }

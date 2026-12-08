@@ -75,12 +75,19 @@ function wav() {
     await page.waitForSelector('#storyOverlay.visit-room.active');
     await page.fill('#roomQuestion', '延迟测试');
     ttsRequests.length = 0;
-    const started = Date.now();
-    await page.click('#roomSendBtn');
-    await page.waitForFunction(() => document.querySelector('#storyAudio').currentTime > 0, null, {
-      timeout: 1500,
+    await page.evaluate(() => {
+      document.querySelector('#roomQuestionForm').addEventListener('submit', () => {
+        const started = performance.now();
+        document.querySelector('#storyAudio').addEventListener('playing', () => {
+          window.firstVoiceMs = performance.now() - started;
+        }, { once: true });
+      }, { once: true, capture: true });
     });
-    const elapsed = Date.now() - started;
+    await page.click('#roomSendBtn');
+    await page.waitForFunction(() => window.firstVoiceMs > 0, null, {
+      timeout: 5000,
+    });
+    const elapsed = await page.evaluate(() => window.firstVoiceMs);
     assert(elapsed < 1200, `first voice waited for later lines: ${elapsed}ms`);
     assert.equal(ttsRequests.length, 4);
     assert(ttsRequests.some((turn) => turn.text.startsWith('第二句')));

@@ -7,6 +7,7 @@ import logging
 import math
 import os
 import re
+import secrets
 import sqlite3
 import threading
 import time
@@ -21,12 +22,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from dotenv import load_dotenv
 
 from palace_services.agent_runtime import actor_runtime_defaults, build_turn_candidates
 from palace_services.ai import AIClient
 from palace_services.config import AISettings
+from palace_services.delivery import acknowledge_delivery, queue_delivery
+from palace_services.stackchan import resolve_context as resolve_stackchan_context
+from palace_services.vision import (
+    CameraConsent, CameraRequest, ReportedObservation, MAX_IMAGE_BYTES,
+    OBSERVATION_TTL_MS, analyze_image, current_request, new_request,
+    observation_context, visual_fallback, needs_observation, ground_visual_reply,
+)
 from palace_services.director import (
     character_allowed_in_scene,
     scene_actions,
@@ -35,7 +43,6 @@ from palace_services.director import (
 from palace_services.facts import fact_card_for, ground_with_fact_card, load_fact_cards
 from palace_services.memory import (
     apply_memory_events,
-    build_answer_memory,
     character_memory_brief,
     detect_user_signals,
     open_understanding_threads,
@@ -71,6 +78,7 @@ def load_local_env() -> None:
     # Server environment takes precedence over ignored local development files.
     load_dotenv(ROOT / ".env.local", override=False)
     load_dotenv(ROOT / ".env.deepseek.local", override=False)
+    load_dotenv(ROOT / ".env.stackchan.local", override=False)
 
 
 load_local_env()
@@ -115,6 +123,7 @@ async def lifespan(_app: FastAPI):
     cleanup_runtime_caches()
     _audio_cleanup_task = asyncio.create_task(audio_cleanup_loop())
     if stackchan_mcp_enabled():
+        prepare_stackchan_bridge()
         from xiaozhi_mcp_bridge import run_forever
 
         _stackchan_mcp_task = asyncio.create_task(run_forever())
@@ -151,7 +160,7 @@ app.mount("/web", StaticFiles(directory=ROOT / "web"), name="web")
 
 _stackchan_mcp_task: asyncio.Task | None = None
 _audio_cleanup_task: asyncio.Task | None = None
-_state_lock = threading.Lock()
+_state_lock = threading.RLock()
 _catalog_cache_lock = threading.Lock()
 _tts_locks: dict[str, asyncio.Lock] = {}
 _palace_index_cache: dict[str, Any] | None = None
@@ -162,6 +171,16 @@ def stackchan_mcp_enabled() -> bool:
     flag = os.getenv("ENABLE_STACKCHAN_MCP_BRIDGE", "").strip().lower()
     endpoint = os.getenv("XIAOZHI_MCP_ENDPOINT") or os.getenv("MCP_ENDPOINT")
     return flag in {"1", "true", "yes", "on"} and bool(endpoint)
+
+
+def prepare_stackchan_bridge() -> None:
+    if not stackchan_mcp_enabled():
+        return
+    # The child adapter inherits this process-only secret; it is never served to browsers.
+    if not os.getenv("DEVICE_API_TOKEN", "").strip():
+        os.environ["DEVICE_API_TOKEN"] = secrets.token_urlsafe(32)
+    if not os.getenv("STACKCHAN_SESSION_ID", "").strip():
+        os.environ["STACKCHAN_SESSION_ID"] = stackchan_session_id()
 
 
 AI_SETTINGS = AISettings.from_env()
@@ -227,6 +246,11 @@ def init_state_db() -> None:
                     created_at INTEGER NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS world_state (
+                    session_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS camera_state (
                     session_id TEXT PRIMARY KEY,
                     payload TEXT NOT NULL,
                     updated_at INTEGER NOT NULL
@@ -314,7 +338,11 @@ def read_web_state(session_id: str | None = None) -> dict[str, Any]:
 
 
 def publish_web_state(payload: dict[str, Any], session_id: str | None = None) -> dict[str, Any]:
-    return publish_persisted_state("web_state", "updated_at", payload, session_id)
+    with _state_lock:
+        previous = read_web_state(session_id)
+        same_context = previous.get("active") and previous.get("gallery_id") == payload.get("gallery_id") and previous.get("artifact_id") == payload.get("artifact_id")
+        context_id = previous.get("context_id") if same_context else None
+        return publish_persisted_state("web_state", "updated_at", {**payload, "context_id": context_id or uuid.uuid4().hex}, session_id)
 
 
 WORLD_STATE_VERSION = 5
@@ -344,6 +372,7 @@ def default_world_state(session_id: str | None = None) -> dict[str, Any]:
         "unlocked_route_stops": [],
         "relationships": {},
         "memory_events": [],
+        "delivery_lines": [],
         "character_memory": {},
         "unresolved_threads": [],
         "user_preferences": {
@@ -420,6 +449,11 @@ def reset_world_state(session_id: str | None = None) -> dict[str, Any]:
 
 
 def update_world_state(payload: dict[str, Any], session_id: str | None = None) -> dict[str, Any]:
+    with _state_lock:
+        return _update_world_state_locked(payload, session_id)
+
+
+def _update_world_state_locked(payload: dict[str, Any], session_id: str | None = None) -> dict[str, Any]:
     state = read_world_state(session_id)
     state["active"] = True
     now = int(time.time() * 1000)
@@ -553,7 +587,6 @@ def update_world_state(payload: dict[str, Any], session_id: str | None = None) -
             actor["intent"] = str(action.get("action") or "idle")[:80]
             actor["last_action_at"] = now
             if action.get("approved", True):
-                actor["last_spoke_at"] = now
                 if action.get("action") == "interject":
                     cooldown_ms = max(
                         0,
@@ -675,6 +708,8 @@ def update_world_state(payload: dict[str, Any], session_id: str | None = None) -
         actors[actor_id] = actor
     if payload.get("interrupt"):
         state["interruption_token"] = int(state.get("interruption_token") or 0) + 1
+    if isinstance(payload.get("delivery_lines"), list):
+        state["delivery_lines"] = payload["delivery_lines"][-80:]
     return publish_persisted_state("world_state", "updated_at", state, session_id)
 
 
@@ -767,6 +802,7 @@ def cleanup_expired_state(ttl_hours: float | None = None) -> int:
                 "DELETE FROM rate_limit_events WHERE observed_at < ?",
                 (time.time() - 60,),
             )
+            conn.execute("DELETE FROM camera_state WHERE updated_at < ?", (int(time.time() * 1000) - OBSERVATION_TTL_MS,))
     return removed
 
 
@@ -1929,7 +1965,39 @@ class StackchanPlaybackAck(BaseModel):
     session_id: str | None = Field(default=None, max_length=80)
     event_id: str = Field(min_length=1, max_length=80)
     line_id: str | None = Field(default=None, max_length=120)
-    status: Literal["submitted", "started", "completed", "failed"]
+    status: Literal["submitted", "started", "completed", "failed", "interrupted"]
+
+
+class StackchanGuideRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1, max_length=600)
+    gallery_id: str | None = Field(default=None, max_length=80)
+    artifact_id: str | None = Field(default=None, max_length=80)
+    target_character_id: str | None = Field(default=None, max_length=80)
+    request_id: str | None = Field(default=None, max_length=80)
+    observation_id: str | None = Field(default=None, max_length=80)
+
+
+def require_stackchan_token(request: Request, session_id: str | None = None) -> None:
+    required = os.getenv("DEVICE_API_TOKEN", "").strip()
+    if not required:
+        raise HTTPException(status_code=503, detail="请先配置 DEVICE_API_TOKEN 再启用实体设备接口。")
+    if not hmac.compare_digest(required, request.headers.get("x-device-token", "").strip()):
+        raise HTTPException(status_code=401, detail="设备令牌无效。")
+    bound = os.getenv("STACKCHAN_SESSION_ID", "").strip()
+    if session_id is not None and bound and normalize_session_id(bound) != normalize_session_id(session_id):
+        raise HTTPException(status_code=403, detail="设备只能访问绑定的展台会话。")
+
+
+def stackchan_context_current(device: dict[str, Any], state: dict[str, Any], web: dict[str, Any]) -> bool:
+    return device.get("turn_id") == state.get("current_turn_id") and (
+        device.get("gallery_id") == state.get("gallery_id")
+        and device.get("artifact_id") == state.get("artifact_id")
+    ) and (not web.get("active") or (
+        device.get("gallery_id") == web.get("gallery_id")
+        and device.get("artifact_id") == web.get("artifact_id")
+    )) and device.get("delivery_status") not in {"interrupted", "cancel_requested"}
 
 
 class WebStateRequest(BaseModel):
@@ -1947,20 +2015,17 @@ class WorldEventRequest(BaseModel):
 
 
 class WorldActorPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     character_id: str = Field(min_length=1, max_length=80)
     presence: Literal["on_site", "remote_voice", "memory_only"] | None = None
     location_id: str | None = Field(default=None, max_length=80)
     activity: str | None = Field(default=None, max_length=80)
     emotion: str | None = Field(default=None, max_length=40)
     attention: str | None = Field(default=None, max_length=120)
-    intent: str | None = Field(default=None, max_length=80)
-    available: bool | None = None
-    last_spoke_at: int | None = Field(default=None, ge=0)
-    last_action_at: int | None = Field(default=None, ge=0)
-    cooldown_until: int | None = Field(default=None, ge=0)
 
 
 class WorldStateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     session_id: str | None = Field(default=None, max_length=80)
     scene_id: str | None = Field(default=None, max_length=80)
     gallery_id: str | None = Field(default=None, max_length=80)
@@ -1977,16 +2042,16 @@ class WorldStateRequest(BaseModel):
     card_id: str | None = Field(default=None, max_length=160)
     route_stop: str | None = Field(default=None, max_length=80)
     playback: dict[str, Any] | None = None
-    memory_events: list[dict[str, Any]] | None = Field(default=None, max_length=12)
-    user_preferences: dict[str, Any] | None = None
-    director_action: dict[str, Any] | None = None
-    director_actions: list[dict[str, Any]] | None = Field(default=None, max_length=8)
-    agent_proposals: list[dict[str, Any]] | None = Field(default=None, max_length=16)
-    resolved_thread_ids: list[str] | None = Field(default=None, max_length=8)
-    resolved_by: str | None = Field(default=None, max_length=80)
     event: WorldEventRequest | None = None
     actor: WorldActorPatch | None = None
     interrupt: bool = False
+
+
+class WorldDeliveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=1, max_length=80)
+    line_id: str = Field(min_length=1, max_length=80)
+    status: Literal["displayed", "completed", "failed", "interrupted"]
 
 
 class WorldTurnRequest(BaseModel):
@@ -2032,6 +2097,7 @@ class WorldChatStreamRequest(BaseModel):
     reply_style: Literal["answer", "perspective"] = "answer"
     record_question: bool = True
     ensemble: bool = False
+    observation_id: str | None = Field(default=None, max_length=80)
 
 
 def request_client_id(request: Request) -> str:
@@ -2074,10 +2140,17 @@ def enforce_rate_limit(request: Request, key: str, limit: int) -> int | None:
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
-    if request.method == "POST" and request.url.path in {
+    if request.method == "POST" and request.url.path == "/api/world/delivery":
+        retry_after = enforce_rate_limit(
+            request, "delivery", max(1, int(os.getenv("DELIVERY_RATE_LIMIT_PER_MINUTE", "240"))),
+        )
+    elif request.method == "POST" and request.url.path in {
         "/api/palace/chat",
         "/api/palace/scene-chat",
         "/api/device/chat",
+        "/api/stackchan/guide",
+        "/api/stackchan/camera/upload",
+        "/api/world/camera/upload",
     }:
         retry_after = enforce_rate_limit(
             request,
@@ -2162,12 +2235,18 @@ async def entity_not_found_handler(_request: Request, exc: EntityNotFound):
 
 @app.get("/api/health")
 async def health():
+    bridge = {"state": "disabled"}
+    if stackchan_mcp_enabled():
+        from xiaozhi_mcp_bridge import BRIDGE_STATUS
+        bridge = dict(BRIDGE_STATUS)
     return {
         "status": "ok",
         "has_api_key": bool(API_KEY),
         "state_store": "sqlite",
         "uptime_seconds": max(0, int(time.time() - APP_STARTED_AT)),
         "ai": ai_health_snapshot(),
+        "stackchan_mcp": bridge,
+        "features": {"stackchan_protocol": 2, "camera_observation": 1, "mcp_tools": 5},
     }
 
 
@@ -2208,20 +2287,51 @@ async def palace():
 
 @app.get("/api/stackchan/state")
 async def stackchan_state(session_id: str | None = Query(default=None, max_length=80)):
+    state = read_stackchan_state(session_id)
+    if state.get("schema_version") == 2 and not stackchan_context_current(state, read_world_state(session_id), read_web_state(session_id)):
+        state = {**state, "active": False, "delivery_status": "cancel_requested", "turns": []}
     return JSONResponse(
-        read_stackchan_state(session_id),
+        state,
         headers={"Cache-Control": "no-store"},
     )
 
 
 @app.post("/api/stackchan/playback-ack")
-async def stackchan_playback_ack(payload: StackchanPlaybackAck):
+async def stackchan_playback_ack(payload: StackchanPlaybackAck, request: Request):
     session = normalize_session_id(payload.session_id)
     current = read_stackchan_state(session)
     if not current.get("active"):
         raise HTTPException(status_code=404, detail="没有待确认的 StackChan 讲解。")
     if current.get("event_id") != payload.event_id:
         raise HTTPException(status_code=409, detail="播放回执与当前讲解事件不一致。")
+    if current.get("schema_version") == 2:
+        require_stackchan_token(request, session)
+        if not payload.line_id:
+            raise HTTPException(status_code=422, detail="逐句设备回执必须包含 line_id。")
+        with _state_lock:
+            current = read_stackchan_state(session)
+            state = read_world_state(session)
+            web = read_web_state(session)
+            if current.get("event_id") != payload.event_id or not stackchan_context_current(current, state, web):
+                raise HTTPException(status_code=409, detail="stale_device_turn")
+            if payload.line_id not in {line["delivery_id"] for line in current.get("turns", [])}:
+                raise HTTPException(status_code=409, detail="wrong_device_line")
+            try:
+                resolved = acknowledge_delivery(state, payload.line_id, payload.status, channel="stackchan")
+            except (KeyError, ValueError) as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from None
+            actual = next(item["status"] for item in state["delivery_lines"] if item["id"] == payload.line_id)
+            current["playback_ack"] = {"status": actual, "line_id": payload.line_id, "acknowledged_at": int(time.time() * 1000)}
+            current["delivery_status"] = actual
+            current["playback_acknowledged"] = actual in {"started", "completed", "failed", "interrupted"}
+            publish_persisted_state("world_state", "updated_at", state, session)
+            # Preserve the issue ID: an acknowledgement must not look like a new turn.
+            with state_connection() as conn:
+                conn.execute("UPDATE stackchan_state SET payload = ? WHERE session_id = ?", (json.dumps(current, ensure_ascii=False), session))
+        return {"status": "success", "event_id": payload.event_id, "playback_status": actual, "resolved_thread_count": resolved}
+    required = os.getenv("DEVICE_API_TOKEN", "").strip()
+    if required and not hmac.compare_digest(required, request.headers.get("x-device-token", "").strip()):
+        raise HTTPException(status_code=401, detail="设备令牌无效。")
     updated = {
         **current,
         "playback_ack": {
@@ -2265,7 +2375,7 @@ async def web_state(session_id: str | None = Query(default=None, max_length=80))
 @app.post("/api/web/state")
 async def update_web_state(payload: WebStateRequest):
     gallery = find_gallery(payload.gallery_id)
-    artifact = find_artifact(gallery, payload.artifact_id)
+    artifact = find_artifact(gallery, payload.artifact_id) if payload.artifact_id else None
     view = payload.view
     state = publish_web_state(
         {
@@ -2273,8 +2383,8 @@ async def update_web_state(payload: WebStateRequest):
             "view": view,
             "gallery_id": gallery["id"],
             "gallery_name": gallery["name"],
-            "artifact_id": artifact["id"],
-            "artifact_title": artifact["title"],
+            "artifact_id": artifact["id"] if artifact else None,
+            "artifact_title": artifact["title"] if artifact else None,
         },
         payload.session_id,
     )
@@ -2304,6 +2414,15 @@ async def update_world_state_endpoint(payload: WorldStateRequest):
         updates["current_speaker"] = payload.current_speaker
     if "artifact_id" in payload.model_fields_set:
         updates["artifact_id"] = payload.artifact_id
+    if payload.playback and payload.playback.get("status") == "interrupted":
+        with _state_lock:
+            device = read_stackchan_state(payload.session_id)
+            state = read_world_state(payload.session_id)
+            if device.get("schema_version") == 2 and device.get("turn_id") == state.get("current_turn_id"):
+                for line in device.get("turns", []):
+                    acknowledge_delivery(state, line["delivery_id"], "interrupted", channel="stackchan")
+                publish_persisted_state("world_state", "updated_at", state, payload.session_id)
+                updates["current_turn_id"] = uuid.uuid4().hex
     return update_world_state(updates, payload.session_id)
 
 
@@ -2315,6 +2434,27 @@ async def reset_world_state_endpoint(
         reset_world_state(session_id),
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.post("/api/world/delivery")
+async def world_delivery_ack(payload: WorldDeliveryRequest):
+    with _state_lock:
+        state = read_world_state(payload.session_id)
+        web = read_web_state(payload.session_id)
+        if web.get("active") and (
+            web.get("gallery_id") != state.get("gallery_id")
+            or web.get("artifact_id") != state.get("artifact_id")
+        ):
+            raise HTTPException(status_code=409, detail="stale_context")
+        try:
+            resolved = acknowledge_delivery(state, payload.line_id, payload.status)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="unknown_delivery_line") from None
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        actual_status = next(item["status"] for item in state["delivery_lines"] if item["id"] == payload.line_id)
+        publish_persisted_state("world_state", "updated_at", state, payload.session_id)
+    return {"status": actual_status, "resolved_thread_count": resolved}
 
 
 def select_world_chat_speaker(question: str, gallery: dict[str, Any], artifact: dict[str, Any] | None = None) -> str:
@@ -2352,7 +2492,7 @@ def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, An
         raise HTTPException(status_code=422, detail="该角色不能作为回答者。")
     if not character_allowed_in_scene(requested, characters, gallery["id"]):
         raise HTTPException(status_code=422, detail="该角色不属于当前展馆，请选择本馆讲解者。")
-    personal = any(word in payload.text for word in ("喜欢", "审美", "趣味", "你觉得", "感受", "题诗", "点评", "怎么看", "你是谁", "介绍自己", "介绍你"))
+    personal = any(word in payload.text for word in ("喜欢", "审美", "趣味", "你觉得", "感受", "题诗", "点评", "怎么看", "你是谁", "介绍自己", "介绍你", "亲手", "亲自", "亲历"))
     technical = any(word in payload.text for word in ("讲解", "介绍", "烧", "釉", "工艺", "制作", "结构", "来源", "材质", "为什么", "重要", "年代", "用途", "制度", "尺寸", "是什么", "工序", "怎么做"))
     if requested == "qianlong" and technical and not personal and payload.reply_style != "perspective":
         specialist = select_world_chat_speaker("请讲解器物", gallery, artifact if payload.artifact_id else None)
@@ -2484,6 +2624,8 @@ def build_world_chat_messages(
     artifact: dict[str, Any],
     world_state: dict[str, Any],
     speaker_id: str,
+    observation: dict[str, Any] | None = None,
+    camera_request_pending: bool = False,
 ) -> list[dict[str, str]]:
     persona = world_turn_persona(speaker_id)
     contexts = retrieve_palace_contexts(payload.text, gallery, artifact)
@@ -2507,8 +2649,11 @@ def build_world_chat_messages(
         world_state,
         speaker_id,
         payload.artifact_id,
+        gallery_id=gallery["id"],
     )
     preferences = world_state.get("user_preferences") or {}
+    if preferences.get("preferred_gallery") not in {None, gallery["id"]}:
+        preferences = {**preferences, "speaking_scope": "ensemble", "preferred_speaker": None}
     unresolved_text = "；".join(
         item.get("text", "") for item in unresolved if item.get("text")
     ) or "没有与当前文物相关、且你有权引用的未解决问题。"
@@ -2562,25 +2707,29 @@ def build_world_chat_messages(
     if payload.reply_style == "perspective":
         system += "\n这次只补充你自己的观察立场，不重复专题人物已解释的工艺。乾隆只从宫廷使用与审美作简短点评。"
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
-    for item in payload.history[-12:]:
-        if item.role == "user":
-            messages.append({"role": "user", "content": item.text})
-        else:
-            history_id = resolve_character_id({"character_id": item.speaker_id or speaker_id})
-            speaker_name = world_turn_persona(history_id).get(
-                "name",
-                "人物",
-            )
-            messages.append(
-                {
-                    "role": "assistant",
-                    "content": f"{speaker_name}：{clean_world_dialogue(item.text, history_id)}",
-                }
-            )
+    if observation:
+        messages.append(observation_context(observation))
+    elif camera_request_pending:
+        messages.append({"role": "system", "content": "游客希望你观察实物，但尚未获得拍照授权，也没有图像。先询问是否同意单次拍照，不描述不存在的画面。"})
+    # Browser history is a display log, not an authority on who witnessed a line.
+    history = retrieve_character_memory(
+        world_state, speaker_id, gallery_id=gallery["id"],
+        artifact_id=payload.artifact_id, question=payload.text, limit=12,
+    )
+    for item in sorted(history, key=lambda event: event.get("at", 0)):
+        if item.get("artifact_id") != payload.artifact_id:
+            continue
+        if item.get("type") == "visitor_question":
+            messages.append({"role": "user", "content": item["text"]})
+        elif item.get("type") == "answer_given":
+            name = world_turn_persona(item["actor_id"]).get("name", "人物")
+            delivery = "网页播放完成，不代表已理解" if item.get("status") == "completed" else "仅展示或已打断，不能声称游客听完"
+            messages.append({"role": "assistant", "content": f"{name}：{item['text']}（{delivery}）"})
     focus = f"当前选中：{artifact['title']}（{artifact['period']}）" if payload.artifact_id else "当前未选定文物，是整馆交流"
     messages.append({"role": "user", "content": (
-        f"本轮网页定位：{gallery['name']}；{focus}。"
-        "本轮的‘这件、这个、它’以此定位为准，不能沿用历史对话中另一件文物的指代。"
+        f"本轮网页定位：{gallery['name']}；{focus}。" +
+        ("本轮指代游客拍摄或设备转述的实物；网页选品只是比较参考，不能认定二者相同。" if observation else
+         "本轮的‘这件、这个、它’以此定位为准，不能沿用历史对话中另一件文物的指代。") +
         f"\n当前对象的已知说明：{artifact['description'] if payload.artifact_id else gallery['summary']}"
         f"\n已核对知识：{join_values(artifact.get('content_notes')) if payload.artifact_id else ''}"
         f"\n游客的问题：{payload.text}"
@@ -2595,12 +2744,17 @@ def sse_event(event: str, data: dict[str, Any]) -> bytes:
 
 @app.post("/api/world/chat/stream")
 async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
+    return await generate_world_chat(payload)
+
+
+async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_channel: str = "web", camera_request_pending: bool = False):
     requested_location = payload.gallery_id or "original_display"
     try:
         gallery = find_gallery(requested_location)
     except EntityNotFound:
         gallery = find_gallery("original_display")
     artifact = find_artifact(gallery, payload.artifact_id)
+    observation = authorized_observation(payload.session_id, payload.observation_id, gallery["id"], payload.artifact_id) if payload.observation_id else None
     state = read_world_state(payload.session_id)
     speaker_id, delegation = world_chat_assignment(payload, gallery, artifact)
     persona = world_turn_persona(speaker_id)
@@ -2641,12 +2795,12 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
         if item.get("id")
     ]
     runtime_actors = effective_state.setdefault("actors", {})
-    for character_id, presence in (
-        (speaker_id, "on_site"),
-        (local_actor_id, "on_site"),
-        ("stackchan", "on_site"),
-        ("visitor", "on_site"),
-    ):
+    participants = {
+        speaker_id: "on_site", local_actor_id: "on_site", "stackchan": "on_site", "visitor": "on_site",
+    }
+    if delegation:
+        participants.setdefault(delegation["speaker_id"], "remote_voice")
+    for character_id, presence in participants.items():
         actor = {
             **actor_runtime_defaults(),
             **runtime_actors.get(character_id, {}),
@@ -2686,6 +2840,7 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
             fact_ids=fact_ids,
             memory_ids=memory_ids,
             proposed_reason=str(candidate.get("reason") or ""),
+            direct_request=candidate.get("agent_id") == payload.target_character_id,
         )
         if not decision["approved"]:
             raise HTTPException(
@@ -2701,13 +2856,39 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
             }
         )
     main_decision = scene_decisions[-1]
+    request_turn_id = uuid.uuid4().hex
+    question_memory = {
+        "id": uuid.uuid4().hex, "type": "visitor_question", "actor_id": "visitor",
+        "text": payload.text, "gallery_id": gallery["id"], "artifact_id": payload.artifact_id,
+        "known_by": [speaker_id, "stackchan", *(["qianlong"] if delegation else [])],
+        "status": "received", "importance": 3, "topic": "本轮提问",
+    }
+    update_world_state({
+        "current_turn_id": request_turn_id,
+        "actors": [runtime_actors[character_id] for character_id in participants],
+        "memory_events": [*signal_events, *([question_memory] if payload.record_question else [])],
+        "user_preferences": preference_patch,
+    }, payload.session_id)
     messages = build_world_chat_messages(
         payload,
         gallery,
         artifact,
         effective_state,
         speaker_id,
+        observation,
+        camera_request_pending,
     )
+
+    def context_is_current() -> bool:
+        latest = read_world_state(payload.session_id)
+        web = read_web_state(payload.session_id)
+        observation_current = not observation or (read_camera_state(payload.session_id).get("observation") or {}).get("id") == observation.get("id")
+        return observation_current and latest.get("current_turn_id") == request_turn_id and (
+            not web.get("active") or (
+                web.get("gallery_id") == gallery["id"]
+                and web.get("artifact_id") == payload.artifact_id
+            )
+        )
 
     async def generate():
         full_text = ""
@@ -2726,17 +2907,22 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
             },
         )
         try:
-            async for chunk in ai_service.stream(messages, temperature=0.5):
-                choices = getattr(chunk, "choices", None) or []
-                delta = (
-                    getattr(choices[0].delta, "content", None)
-                    if choices
-                    else None
-                )
-                if not delta:
-                    continue
-                full_text += delta
-                yield sse_event("token", {"text": clean_world_dialogue(full_text, speaker_id, partial=True), "replace": True})
+            if camera_request_pending:
+                source = "clarification"
+                full_text = "来客，可允朕借小匣看一张眼前实物的照片？只用于本次观察。" if speaker_id == "qianlong" else "可以先看一张眼前实物的照片吗？需你同意，只用于本次观察。"
+                yield sse_event("token", {"text": full_text, "replace": True})
+            else:
+                async for chunk in ai_service.stream(messages, temperature=0.5):
+                    choices = getattr(chunk, "choices", None) or []
+                    delta = (
+                        getattr(choices[0].delta, "content", None)
+                        if choices
+                        else None
+                    )
+                    if not delta:
+                        continue
+                    full_text += delta
+                    yield sse_event("token", {"text": clean_world_dialogue(full_text, speaker_id, partial=True), "replace": True})
         except Exception as exc:
             error = classify_ai_error(exc)
             ai_status = {"status": "fallback", **error}
@@ -2776,6 +2962,8 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
             source = "fallback"
             full_text = "我先听你再问一次。"
             yield sse_event("token", {"text": full_text})
+        if observation and source == "fallback":
+            full_text = visual_fallback(observation)
         full_text = clean_world_dialogue(full_text, speaker_id)
         if not full_text:
             source = "fallback"
@@ -2793,6 +2981,10 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
         if fact_result["changed"]:
             full_text = fact_result["text"]
             source = "grounded"
+        if observation:
+            guarded = ground_visual_reply(full_text, observation)
+            if guarded != full_text:
+                full_text, source = guarded, "grounded"
         verification = fact_result["status"]
         full_text = limit_world_reply(full_text, speaker_id)
         resolved_thread_ids = (
@@ -2800,43 +2992,36 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
                 effective_state,
                 artifact_id=payload.artifact_id,
                 resolver_id=speaker_id,
+                gallery_id=gallery["id"],
             )
             if speaker_id == "stackchan"
             and not delegation
             and main_decision["approved"]
             and source != "fallback"
+            and any(phrase in payload.text for phrase in (
+                "没听懂", "听不懂", "简单", "通俗", "换个说法", "继续上次没解决",
+            ))
             else []
         )
-        if resolved_thread_ids:
-            resolve_unresolved_threads(
-                effective_state,
-                resolved_thread_ids,
-                resolver_id=speaker_id,
-            )
         turns = room_dialogue_turns(speaker_id, full_text, delegation, None)
-        answer_memory = build_answer_memory(
-            visitor_text=payload.text,
-            speaker_id=speaker_id,
-            artifact_id=payload.artifact_id,
-            answer_text=full_text,
-            delegation=delegation,
-            interjection=None,
-            gallery_id=gallery["id"],
-            verification=verification,
-            evidence_level=fact_result["evidence_level"],
-            source_ids=fact_result["source_ids"],
-        )
-        latest_web = read_web_state(payload.session_id)
-        context_current = not latest_web.get("active") or (
-            latest_web.get("gallery_id") == gallery["id"]
-            and latest_web.get("artifact_id") == payload.artifact_id
-        )
-        if context_current:
+        if not context_is_current():
+            return
+        with _state_lock:
+            delivery_state = read_world_state(payload.session_id)
+            queue_delivery(
+                delivery_state, turns, turn_id=request_turn_id,
+                gallery_id=gallery["id"], artifact_id=payload.artifact_id,
+                question=payload.text, verification=verification,
+                evidence_level=fact_result["evidence_level"], source_ids=fact_result["source_ids"],
+                resolve_ids=resolved_thread_ids,
+                known_by=[speaker_id, "stackchan", *(["qianlong"] if delegation else [])],
+                channel=delivery_channel,
+            )
             update_world_state({
                 "scene_id": f"{gallery['id']}-world",
                 "gallery_id": gallery["id"],
                 "artifact_id": payload.artifact_id,
-                "current_speaker": speaker_id,
+                "current_speaker": None,
                 "question": payload.text if payload.record_question else None,
                 "relationship_character_id": speaker_id,
                 "relationship_delta": 1,
@@ -2846,17 +3031,14 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
                         "character_id": speaker_id,
                         "presence": "on_site",
                         "location_id": gallery["id"],
-                        "activity": "speaking",
+                        "activity": "waiting_for_delivery",
                         "emotion": "curious",
                         "attention": artifact["id"],
                     }
                 ],
-                "memory_events": [*signal_events, *answer_memory],
-                "user_preferences": preference_patch,
+                "delivery_lines": delivery_state["delivery_lines"],
                 "director_actions": scene_decisions,
                 "agent_proposals": agent_proposals,
-                "resolved_thread_ids": resolved_thread_ids,
-                "resolved_by": speaker_id,
                 "event": {
                     "type": "world_chat_completed",
                     "text": payload.text,
@@ -2872,10 +3054,12 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
                 "source": source,
                 "verification": verification,
                 "ai_status": ai_status,
+                "observation_source": observation.get("source") if observation else None,
+                "image_seen": observation.get("image_seen") if observation else False,
                 "delegation": delegation,
                 "contexts": retrieve_palace_contexts(payload.text, gallery, artifact),
                 "turns": turns,
-                "resolved_thread_count": len(resolved_thread_ids),
+                "resolved_thread_count": 0,
                 "director_actions": scene_decisions,
                 "agent_proposals": agent_proposals,
                 "scene_actions": scene_actions(
@@ -2892,18 +3076,29 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
         companion_id = room_interjection_speaker(payload, speaker_id, full_text, delegation)
         interjection = (
             await room_interjection(payload, companion_id, full_text, gallery, artifact)
-            if companion_id and source == "llm"
+            if companion_id and source == "llm" and delivery_channel == "web" and not observation
             else None
         )
         if not interjection:
             return
+        if not context_is_current():
+            return
+        interjection_check = ground_with_fact_card(
+            interjection["text"], card, payload.text, interjection["speaker_id"],
+        )
+        unsupported = (
+            interjection_check["changed"]
+            or ground_world_reply(interjection["text"], artifact, payload.text, interjection["speaker_id"]) != interjection["text"]
+            or bool(re.search(r"朕当年|(?:朕|我)(?:当年|曾经|当初|曾)?(?:亲手|亲眼)", interjection["text"]))
+        )
         interjection_action = "clarify" if interjection["speaker_id"] == "stackchan" else "interject"
+        latest_state = read_world_state(payload.session_id)
         interjection_decision = validate_scene_action(
             action=interjection_action,
             speaker_id=interjection["speaker_id"],
             target_id=speaker_id,
             characters=characters,
-            state=effective_state,
+            state=latest_state,
             artifact_id=payload.artifact_id,
             gallery_id=gallery["id"],
             candidate_source="companion_rule",
@@ -2912,19 +3107,36 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
             memory_ids=memory_ids,
             proposed_reason="a bounded second speaker matched the current scene",
         )
+        if unsupported:
+            interjection_decision.update(approved=False, reason="unsupported_interjection")
         decision = {
             "action": interjection_action,
             "speaker_id": interjection["speaker_id"],
             "target_id": speaker_id,
             **interjection_decision,
         }
-        if context_current:
-            update_world_state(
-                {"director_action": decision},
-                payload.session_id,
-            )
+        update_world_state({"director_action": decision}, payload.session_id)
         if not interjection_decision["approved"]:
             return
+        with _state_lock:
+            delivery_state = read_world_state(payload.session_id)
+            companion_resolves = (
+                open_understanding_threads(
+                    delivery_state, artifact_id=payload.artifact_id,
+                    resolver_id="stackchan", gallery_id=gallery["id"],
+                )
+                if interjection_action == "clarify" and any(
+                    phrase in payload.text for phrase in ("没听懂", "听不懂", "简单", "通俗", "换个说法", "继续上次没解决")
+                ) else []
+            )
+            queue_delivery(
+                delivery_state, [interjection], turn_id=request_turn_id,
+                gallery_id=gallery["id"], artifact_id=payload.artifact_id,
+                question=payload.text, verification=interjection_check["status"],
+                evidence_level=interjection_check["evidence_level"], source_ids=interjection_check["source_ids"],
+                resolve_ids=companion_resolves, known_by=[speaker_id, interjection["speaker_id"], "stackchan"],
+            )
+            publish_persisted_state("world_state", "updated_at", delivery_state, payload.session_id)
         yield sse_event(
             "actor_line",
             {
@@ -2947,6 +3159,283 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
             "Connection": "keep-alive",
         },
     )
+
+
+def read_camera_state(session_id: str | None) -> dict[str, Any]:
+    state = read_persisted_state("camera_state", session_id)
+    if not current_request(state, read_web_state(session_id)):
+        if state.get("active"):
+            publish_persisted_state("camera_state", "updated_at", {"active": False, "status": "expired", "observation": None}, session_id)
+        return {"active": False, "status": "idle", "session_id": normalize_session_id(session_id)}
+    return state
+
+
+def require_camera_job(session_id: str | None, request_id: str) -> dict[str, Any]:
+    state = read_camera_state(session_id)
+    if not state.get("active") or state.get("request_id") != request_id:
+        raise HTTPException(status_code=409, detail="camera_request_expired_or_context_changed")
+    return state
+
+
+def authorized_observation(session_id: str | None, observation_id: str, gallery_id: str, artifact_id: str | None) -> dict[str, Any]:
+    state = read_camera_state(session_id)
+    observation = state.get("observation") or {}
+    if state.get("gallery_id") != gallery_id or state.get("artifact_id") != artifact_id or observation.get("id") != observation_id:
+        raise HTTPException(status_code=409, detail="camera_observation_expired_or_wrong_context")
+    return observation
+
+
+def save_camera_state(state: dict[str, Any], session_id: str) -> dict[str, Any]:
+    return publish_persisted_state("camera_state", "updated_at", state, session_id)
+
+
+@app.get("/api/world/camera/state")
+async def world_camera_state(session_id: str = Query(min_length=1, max_length=80)):
+    state = read_camera_state(session_id)
+    return {key: state.get(key) for key in ("active", "request_id", "status", "source", "image_seen", "expires_at", "error", "gallery_id", "artifact_id")}
+
+
+@app.get("/api/stackchan/status")
+async def stackchan_status(request: Request, session_id: str = Query(min_length=1, max_length=80)):
+    require_stackchan_token(request, session_id)
+    return {
+        "session_id": normalize_session_id(session_id), "schema_version": 2,
+        "cloud_ready": True, "vision_configured": bool(ai_service.api_key and ai_service.provider == "deepseek" and "flash" in ai_service.model),
+        "camera_request": read_camera_state(session_id).get("status", "idle"),
+        "supported_observations": ["device_reported_text", "authorized_snapshot_upload", "browser_upload"],
+        "physical_device_online": None, "remote_capture_verified": False,
+        "playback_callbacks_verified": False,
+    }
+
+
+@app.post("/api/world/camera/request")
+async def world_camera_request(payload: CameraRequest):
+    if payload.source != "browser_upload":
+        raise HTTPException(status_code=403, detail="browser_cannot_authorize_device_camera")
+    return issue_camera_request(payload)
+
+
+def issue_camera_request(payload: CameraRequest) -> dict[str, Any]:
+    with _state_lock:
+        previous = read_camera_state(payload.session_id)
+        if previous.get("status") in {"awaiting_consent", "ready_to_capture", "processing"}:
+            raise HTTPException(status_code=409, detail="camera_request_already_pending")
+        try:
+            state = new_request(payload, read_web_state(payload.session_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        return save_camera_state(state, payload.session_id)
+
+
+@app.post("/api/stackchan/camera/request")
+async def stackchan_camera_request(payload: CameraRequest, request: Request):
+    require_stackchan_token(request, payload.session_id)
+    return issue_camera_request(payload)
+
+
+@app.get("/api/stackchan/camera/state")
+async def stackchan_camera_state(request: Request, session_id: str = Query(min_length=1, max_length=80)):
+    require_stackchan_token(request, session_id)
+    return read_camera_state(session_id)
+
+
+@app.post("/api/stackchan/camera/consent")
+async def stackchan_camera_consent(payload: CameraConsent, request: Request):
+    require_stackchan_token(request, payload.session_id)
+    with _state_lock:
+        state = require_camera_job(payload.session_id, payload.request_id)
+        if state.get("source") != "stackchan_snapshot" or state.get("status") != "awaiting_consent":
+            raise HTTPException(status_code=409, detail="camera_not_waiting_for_device_consent")
+        state.update(approved=payload.approved, status="ready_to_capture" if payload.approved else "cancelled")
+        return save_camera_state(state, payload.session_id)
+
+
+@app.post("/api/world/camera/cancel")
+async def world_camera_cancel(payload: CameraConsent):
+    with _state_lock:
+        state = require_camera_job(payload.session_id, payload.request_id)
+        state.update(status="cancelled", observation=None, approved=False)
+        return save_camera_state(state, payload.session_id)
+
+
+@app.get("/api/stackchan/camera/commands")
+async def stackchan_camera_commands(request: Request, session_id: str = Query(min_length=1, max_length=80)):
+    require_stackchan_token(request, session_id)
+    state = read_camera_state(session_id)
+    return {
+        **state, "command": "capture_once" if state.get("source") == "stackchan_snapshot" and state.get("status") == "ready_to_capture" else "idle",
+        "remote_capture_verified": False,
+    }
+
+
+@app.post("/api/stackchan/camera/report")
+async def stackchan_camera_report(payload: ReportedObservation, request: Request):
+    require_stackchan_token(request, payload.session_id)
+    with _state_lock:
+        state = require_camera_job(payload.session_id, payload.request_id)
+        if state.get("source") != "stackchan_snapshot" or state.get("status") not in {"awaiting_consent", "ready_to_capture"}:
+            raise HTTPException(status_code=409, detail="camera_report_not_expected")
+        observation = {
+            "id": uuid.uuid4().hex, "source": "device_reported_text", "image_seen": False,
+            "visible_details": [payload.description], "uncertainties": ["仅收到设备转述，无法核对原始照片。"],
+            "follow_up": "你想进一步看器形还是表面细节？", "received_at": int(time.time() * 1000),
+        }
+        state.update(status="reported", observation=observation, image_seen=False)
+        return save_camera_state(state, payload.session_id)
+
+
+async def receive_camera_image(request: Request, session_id: str, request_id: str, source: str):
+    with _state_lock:
+        state = require_camera_job(session_id, request_id)
+        if state.get("source") != source or state.get("status") not in {"awaiting_consent", "ready_to_capture"}:
+            raise HTTPException(status_code=409, detail="camera_image_not_expected")
+        if source == "stackchan_snapshot" and not state.get("approved"):
+            raise HTTPException(status_code=403, detail="camera_requires_device_consent")
+        if source == "browser_upload" and request.headers.get("x-camera-consent") != "single-photo":
+            raise HTTPException(status_code=403, detail="camera_requires_single_photo_consent")
+        state.update(status="processing", approved=True)
+        save_camera_state(state, session_id)
+    try:
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > MAX_IMAGE_BYTES:
+                raise ValueError("camera_image_too_large_or_empty")
+            data.extend(chunk)
+        details = await analyze_image(ai_service, bytes(data), state["question"])
+    except Exception as exc:
+        with _state_lock:
+            latest = read_camera_state(session_id)
+            if latest.get("request_id") == request_id:
+                latest.update(status="failed", error="camera_analysis_failed", observation=None)
+                save_camera_state(latest, session_id)
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=422, detail="camera_invalid_image_or_observation") from None
+        raise HTTPException(status_code=503, detail="camera_vision_unavailable") from None
+    finally:
+        if "data" in locals():
+            data.clear()
+    with _state_lock:
+        state = require_camera_job(session_id, request_id)
+        if state.get("status") != "processing":
+            raise HTTPException(status_code=409, detail="camera_request_cancelled")
+        observation = {
+            "id": uuid.uuid4().hex, "source": source, "image_seen": True,
+            **details, "received_at": int(time.time() * 1000),
+        }
+        state.update(status="ready", observation=observation, image_seen=True)
+        return save_camera_state(state, session_id)
+
+
+@app.post("/api/world/camera/upload")
+async def world_camera_upload(request: Request, session_id: str = Query(min_length=1, max_length=80), request_id: str = Query(min_length=1, max_length=80)):
+    return await receive_camera_image(request, session_id, request_id, "browser_upload")
+
+
+@app.post("/api/stackchan/camera/upload")
+async def stackchan_camera_upload(request: Request, session_id: str = Query(min_length=1, max_length=80), request_id: str = Query(min_length=1, max_length=80)):
+    require_stackchan_token(request, session_id)
+    return await receive_camera_image(request, session_id, request_id, "stackchan_snapshot")
+
+
+@app.post("/api/stackchan/guide")
+async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
+    require_stackchan_token(request, payload.session_id)
+    session = normalize_session_id(payload.session_id)
+    web = read_web_state(session)
+    try:
+        gallery_id, artifact_id, resolution = resolve_stackchan_context(
+            payload.text, load_palace()["galleries"], web, payload.gallery_id, payload.artifact_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    gallery = find_gallery(gallery_id)
+    artifact = find_artifact(gallery, artifact_id) if artifact_id else None
+    previous = read_stackchan_state(session)
+    fingerprint = hashlib.sha256(json.dumps({
+        "text": payload.text, "gallery_id": gallery_id, "artifact_id": artifact_id,
+        "target": payload.target_character_id,
+        "observation_id": payload.observation_id,
+    }, sort_keys=True).encode()).hexdigest()
+    if payload.request_id and previous.get("request_id") == payload.request_id:
+        if previous.get("request_fingerprint") != fingerprint:
+            raise HTTPException(status_code=409, detail="request_id_conflict")
+        if not stackchan_context_current(previous, read_world_state(session), web):
+            raise HTTPException(status_code=409, detail="stale_device_turn")
+        return previous
+    # Voice navigation must establish exactly the same context used by the browser.
+    publish_web_state({
+        "source": "stackchan_mcp", "gallery_id": gallery_id, "gallery_name": gallery["name"],
+        "artifact_id": artifact_id, "artifact_title": artifact["title"] if artifact else None,
+        "view": "detail" if artifact_id else "gallery",
+    }, session)
+    observation_request = None
+    if not payload.observation_id and needs_observation(payload.text):
+        current = read_camera_state(session)
+        if current.get("status") in {"awaiting_consent", "ready_to_capture", "processing"}:
+            observation_request = current
+        else:
+            observation_request = issue_camera_request(CameraRequest(session_id=session, question=payload.text))
+    response = await generate_world_chat(WorldChatStreamRequest(
+        session_id=session, gallery_id=gallery_id, artifact_id=artifact_id,
+        text=payload.text, target_character_id=payload.target_character_id,
+        ensemble=False,
+        observation_id=payload.observation_id,
+    ), delivery_channel="stackchan", camera_request_pending=bool(observation_request))
+    done = None
+    async for chunk in response.body_iterator:
+        block = chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
+        if block.startswith("event: done\n"):
+            done = json.loads(block.split("data: ", 1)[1])
+    if not done:
+        raise HTTPException(status_code=409, detail="device_context_changed")
+    with _state_lock:
+        state = read_world_state(session)
+        line_ids = {turn["delivery_id"] for turn in done["turns"]}
+        records = [item for item in state["delivery_lines"] if item["id"] in line_ids]
+        if len(records) != len(line_ids) or any(item["turn_id"] != state.get("current_turn_id") for item in records):
+            raise HTTPException(status_code=409, detail="device_context_changed")
+        names = load_character_registry()["characters"]
+        turns = [{**turn, "display_name": names[turn["speaker_id"]]["name"]} for turn in done["turns"]]
+        text = "\n".join(f"{turn['display_name']}：{turn['text']}" for turn in turns) if len({t["speaker_id"] for t in turns}) > 1 else done["text"]
+        result = publish_stackchan_state({
+            "schema_version": 2, "source": "stackchan_mcp", "session_id": session,
+            "turn_id": state["current_turn_id"], "question": payload.text, "text": text,
+            "turns": turns, "character_id": done["speaker_id"], "persona": done["display_name"],
+            "gallery_id": gallery_id, "gallery_name": gallery["name"], "artifact_id": artifact_id,
+            "artifact_title": artifact["title"] if artifact else None,
+            "target_view": "detail" if artifact_id else "gallery", "resolution_source": resolution,
+            "verification": done["verification"], "answer_source": done["source"], "ai_status": done["ai_status"],
+            "delivery_status": "submitted", "playback_acknowledged": False,
+            "request_id": payload.request_id, "request_fingerprint": fingerprint,
+            "transport": "mcp_text", "voice_mode": "device_native_tts",
+            "playback_ack_endpoint": "/api/stackchan/playback-ack",
+            "commands_endpoint": "/api/stackchan/commands", "playback_ack_required": True,
+            "hardware_capabilities_verified": False, "safety": "text_only_no_hardware_action",
+            "observation_id": payload.observation_id,
+            "image_seen": done.get("image_seen", False), "observation_source": done.get("observation_source"),
+            "needs_observation": bool(observation_request),
+            "observation_request_id": observation_request.get("request_id") if observation_request else None,
+        }, session)
+    return result
+
+
+@app.get("/api/stackchan/commands")
+async def stackchan_commands(request: Request, session_id: str = Query(min_length=1, max_length=80)):
+    require_stackchan_token(request, session_id)
+    current = read_stackchan_state(session_id)
+    if current.get("schema_version") != 2:
+        return {"command": "idle", "session_id": normalize_session_id(session_id), "turns": []}
+    valid = stackchan_context_current(current, read_world_state(session_id), read_web_state(session_id))
+    records = {item["id"]: item for item in read_world_state(session_id).get("delivery_lines", [])}
+    finished = bool(current.get("turns")) and all(
+        records.get(turn["delivery_id"], {}).get("status") in {"completed", "failed"}
+        for turn in current["turns"]
+    )
+    return {
+        **current, "command": "stop" if not valid else "idle" if finished else "speak",
+        "turns": current["turns"] if valid and not finished else [],
+        "line_statuses": {line["delivery_id"]: records.get(line["delivery_id"], {}).get("status", "generated") for line in current["turns"]},
+    }
 
 
 @app.post("/api/world/turn")

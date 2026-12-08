@@ -36,11 +36,18 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     );
     this.$('roomUnresolvedBtn').onclick = () => this.resumeUnresolved();
     this.setupMicrophone();
+    this.camera = new window.PalaceCameraObserver({
+      apiBase: hooks.apiBase, sessionId: hooks.sessionId,
+      context: () => this.active ? { gallery: this.gallery.id, artifact: this.artifact?.id || null } : null,
+      publish: () => hooks.publish(this.artifact),
+      answer: (question, id) => { this.observationId = id; return this.ask(question, { ensemble: false }); },
+    });
   }
 
   menuClose() { document.querySelector('.room-menu').open = false; }
 
-  enter(gallery) {
+  enter(gallery, { external = false } = {}) {
+    this.observationId = null; this.camera.reset();
     this.arrival = this.arrivals.arrive(gallery, this.hooks.world());
     this.cancel(); this.gallery = gallery; this.artifact = null; this.contexts = [];
     this.stage.clear();
@@ -59,9 +66,9 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     ].map(([value, text]) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; }));
     this.heading(); this.collection(); this.object(); this.mode('browse');
     this.$('storyChoices').replaceChildren();
-    this.hooks.publish(null);
+    if (!external) this.hooks.publish(null);
     this.hooks.recordArrival(gallery.id, this.arrival.previous?.id || null);
-    if (!this.arrival.consecutive) this.welcome();
+    if (!external && !this.arrival.consecutive) this.welcome();
     else this.stage.status('继续看本馆，或向人物提问');
   }
 
@@ -78,6 +85,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   leave() {
+    this.observationId = null; this.camera.reset();
+    if (this.deviceTurn && this.$('storyOverlay').dataset.roomSource === 'stackchan') this.hooks.interruptDevice();
     this.cancel(); this.stage.stop(); this.active = false; this.chapter = false;
     this.$('roomInspector').hidden = true;
     this.$('roomSceneActions').replaceChildren();
@@ -188,6 +197,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
 
   setArtifact(artifact) {
     if (this.artifact?.id !== artifact.id) {
+      this.observationId = null; this.camera.reset();
       this.cancel(); this.stage.clear();
       this.historyStart = this.hooks.history().length;
     }
@@ -234,14 +244,15 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
 
   resumeUnresolved() {
     const threads = (this.hooks.world()?.unresolved_threads || []).filter(
-      (item) => item.status === 'open' && (!this.artifact || item.artifact_id === this.artifact.id),
+      (item) => item.status === 'open' && item.gallery_id === this.gallery.id
+        && item.artifact_id === (this.artifact?.id || null),
     );
     const thread = threads.at(-1);
     const question = thread?.text
       ? `继续上次没解决的问题。上次我说：${thread.text}`
       : '继续上次没解决的问题，如果当前没有未解决问题，就指出当前文物最值得继续观察的一处。';
     return this.ask(question, {
-      target: this.hooks.localActor(this.gallery.id),
+      target: 'stackchan',
       ensemble: false,
     });
   }
@@ -281,11 +292,17 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       body: JSON.stringify({ session_id: this.hooks.sessionId, gallery_id: this.gallery.id,
         artifact_id: this.artifact?.id || null, text, target_character_id: target || null, history,
         reply_style: options.perspective ? 'perspective' : 'answer', record_question: options.record !== false,
-        ensemble: options.ensemble !== false }),
+        ensemble: options.ensemble !== false, observation_id: this.observationId || null }),
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(typeof error.detail === 'string' ? error.detail : response.status === 429 ? '请求较多，请稍后再问。' : '暂时无法回答，请稍后重试。');
+      const failure = new Error(typeof error.detail === 'string' ? error.detail : response.status === 429 ? '请求较多，请稍后再问。' : '暂时无法回答，请稍后重试。');
+      failure.status = response.status;
+      if (typeof error.detail === 'string' && error.detail.startsWith('camera_')) {
+        this.observationId = null;
+        failure.message = '这次观察已过期或场景已变化，请重新选择照片。';
+      }
+      throw failure;
     }
     let result = { text: '', speaker_id: target || this.hooks.localActor(this.gallery.id) };
     let done = false;
@@ -330,6 +347,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.stage.status('正在核对资料');
     this.stage.render({ character_id: target || this.hooks.localActor(this.gallery.id), to: 'visitor', text: '……' });
     try {
+      await this.hooks.publish(this.artifact);
+      if (token !== this.serial || !this.active) return;
       const pendingActorLines = [];
       let stageReady = false;
       const appendActorLine = (turn) => {
@@ -339,6 +358,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
           to: turn.to || 'visitor',
           text: turn.text,
           action: turn.action,
+          delivery_id: turn.delivery_id,
         };
         if (stageReady) this.stage.append(line);
         else pendingActorLines.push(line);
@@ -354,6 +374,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       this.contexts = result.contexts || [];
       const lines = result.turns?.length ? result.turns.map((turn) => ({
         character_id: turn.speaker_id, to: turn.to || 'visitor', text: turn.text, action: turn.action,
+        delivery_id: turn.delivery_id,
       })) : [
         ...(result.delegation ? [{ character_id: result.delegation.speaker_id, to: result.speaker_id, text: result.delegation.text, action: 'nod' }] : []),
         { character_id: result.speaker_id, to: result.delegation ? 'qianlong' : 'visitor', text: result.text },
@@ -383,7 +404,9 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     } catch (error) {
       if (token !== this.serial || this.controller.signal.aborted) return;
       this.stage.status(error.message); this.$('roomQuestion').value = question;
-      this.stage.render({ character_id: 'stackchan', to: 'visitor', text: '这次没有接通。你的问题保留着，可以再试一次。' });
+      this.stage.render({ character_id: 'stackchan', to: 'visitor', text: error.status === 409
+        ? '这次人物接入没有完成。你的问题保留着，可以重新点名。'
+        : '这次回答没有完成。你的问题保留着，可以再试一次。' });
     } finally {
       if (token === this.serial) { this.busy = false; this.$('roomSendBtn').textContent = '提问 →'; }
     }
@@ -409,6 +432,18 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   receive(state) {
     this.cancel(); this.stage.stop(); this.chapter = false; this.mode('talk');
     this.$('storyOverlay').dataset.roomSource = 'stackchan';
+    if (state.schema_version === 2) {
+      this.deviceTurn = state;
+      this.deviceReceipt = null;
+      this.stage.clear();
+      const first = state.turns?.[0];
+      if (state.question) this.hooks.record('visitor', state.question);
+      if (first) this.stage.render({ character_id: first.speaker_id, to: first.to || 'visitor', text: state.text || first.text });
+      this.stage.status('台词已交给 StackChan，尚无实际播放回执');
+      this.$('roomVoiceStatus').textContent = '实体设备发声，网页不重复播放';
+      if (state.playback_ack) this.receivePlayback(state);
+      return;
+    }
     const id = state.character_id || state.persona?.character_id;
     const character = id && this.hooks.character(id);
     const speaker = character?.can_speak ? id : 'stackchan';
@@ -417,6 +452,22 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.stage.render({ character_id: speaker, to: 'visitor', text });
     this.hooks.record(speaker, text);
     this.stage.status('StackChan 台词已提交，等待实际播放回执');
+  }
+
+  receivePlayback(state) {
+    if (this.deviceTurn?.event_id !== state.event_id) return;
+    const ack = state.playback_ack;
+    if (!ack || ack.status === 'submitted') return;
+    const receipt = `${ack.line_id}:${ack.status}:${ack.acknowledged_at}`;
+    if (receipt === this.deviceReceipt) return;
+    this.deviceReceipt = receipt;
+    const line = state.turns?.find((item) => item.delivery_id === ack.line_id);
+    if (line && this.$('storyOverlay').dataset.roomSource === 'stackchan') {
+      this.stage.render({ character_id: line.speaker_id, to: line.to || 'visitor', text: line.text });
+      if (ack.status === 'started') this.hooks.record(line.speaker_id, line.text);
+      const labels = { started: 'StackChan 正在播放', completed: '该句设备播放完成', failed: '设备播放失败，台词已保留', interrupted: '设备播放已打断' };
+      this.stage.status(labels[ack.status] || '设备状态已更新');
+    }
   }
 
   setupMicrophone() {

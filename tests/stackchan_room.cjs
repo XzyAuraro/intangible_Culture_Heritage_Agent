@@ -1,0 +1,60 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright');
+const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROME_PATH, headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
+    const session = `hardware-browser-${Date.now()}`;
+    const errors = [];
+    let localVoices = 0;
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('**/api/world/tts', (route) => {
+      localVoices += 1;
+      return route.fulfill({ json: { turns: [] } });
+    });
+    await page.goto(`${base}/?session=${session}`, { waitUntil: 'networkidle' });
+    await page.click('#enterBtn');
+    await page.waitForSelector('.map-pin');
+    await page.evaluate(() => { storyStage.voice = false; openGallery('ceramics'); });
+    await page.waitForTimeout(500);
+    const before = localVoices;
+    const response = await page.request.post(`${base}/api/stackchan/guide`, {
+      headers: { 'X-Device-Token': 'browser-hardware-fixture' },
+      data: { session_id: session, text: 'Explain the current gallery', target_character_id: 'tang_ying' },
+    });
+    assert.equal(response.status(), 200);
+    const turn = await response.json();
+    await page.waitForFunction((eventId) => visitRoom.deviceTurn?.event_id === eventId, turn.event_id, { timeout: 10000 });
+    assert.equal(await page.locator('#storyOverlay').getAttribute('data-room-source'), 'stackchan');
+    assert.equal(await page.evaluate(() => visitRoom.artifact), null);
+    assert.equal(await page.locator('.story-actor.speaking .story-speech p').textContent(), turn.text, 'all submitted text remains visible without device receipts');
+    assert.equal(localVoices, before, 'device dialogue must not request browser speech');
+    const line = turn.turns[0];
+    const ack = await page.request.post(`${base}/api/stackchan/playback-ack`, {
+      headers: { 'X-Device-Token': 'browser-hardware-fixture' },
+      data: { session_id: session, event_id: turn.event_id, line_id: line.delivery_id, status: 'started' },
+    });
+    assert.equal(ack.status(), 200);
+    await page.waitForFunction(() => document.querySelector('#storyTurn').textContent.includes('StackChan 正在播放'), null, { timeout: 10000 });
+    const state = await (await page.request.get(`${base}/api/world/state?session_id=${session}`)).json();
+    assert(state.memory_events.some((event) => event.type === 'answer_given' && event.status === 'started'));
+    fs.mkdirSync('output/stackchan-room', { recursive: true });
+    await page.screenshot({ path: 'output/stackchan-room/device-speaking.png' });
+    const interrupted = page.waitForResponse((reply) => {
+      if (!reply.url().includes('/api/world/state') || reply.request().method() !== 'POST') return false;
+      return reply.request().postDataJSON()?.playback?.status === 'interrupted' && reply.ok();
+    });
+    await page.click('#storyCloseBtn');
+    await interrupted;
+    const commands = await (await page.request.get(`${base}/api/stackchan/commands?session_id=${session}`, {
+      headers: { 'X-Device-Token': 'browser-hardware-fixture' },
+    })).json();
+    assert.equal(commands.command, 'stop');
+    assert.equal(commands.turns.length, 0);
+    assert.deepEqual(errors, []);
+    console.log(JSON.stringify({ status: 'passed', backend: 'real', hardware: 'simulated', noDuplicateBrowserVoice: true, playbackReceipt: true, stopRequest: true }));
+  } finally { await browser.close(); }
+})().catch((error) => { console.error(error); process.exitCode = 1; });

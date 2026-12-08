@@ -1,0 +1,296 @@
+import asyncio
+import json
+import os
+import tempfile
+import sys
+import threading
+import unittest
+import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+import app as application
+import stackchan_mcp_server as adapter
+
+EXPECTED_TOOLS = ["palace_museum_guide", "palace_request_observation", "palace_observation_status", "palace_visual_guide", "palace_device_status"]
+
+
+class StackchanContractTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.previous_db = application.STATE_DB_PATH
+        application.STATE_DB_PATH = Path(self.temp.name) / "state.db"
+        application.init_state_db()
+        self.client = TestClient(application.app)
+        self.headers = {"X-Device-Token": "fixture-only-secret"}
+        self.env = patch.dict(os.environ, {"DEVICE_API_TOKEN": "fixture-only-secret", "STACKCHAN_SESSION_ID": ""})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        application.STATE_DB_PATH = self.previous_db
+        self.temp.cleanup()
+
+    def guide(self, session="hardware", **changes):
+        payload = {"session_id": session, "gallery_id": "ceramics", "text": "Explain materials", **changes}
+
+        async def fake_stream(messages, temperature):
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Materials and processes work together\u3002Different workers contribute to the finished object\u3002"))])
+
+        with patch.object(application.ai_service, "stream", new=fake_stream):
+            return self.client.post("/api/stackchan/guide", json=payload, headers=self.headers)
+
+    def ack(self, result, status, index=0, headers=None):
+        return self.client.post("/api/stackchan/playback-ack", headers=self.headers if headers is None else headers, json={
+            "session_id": result["session_id"], "event_id": result["event_id"],
+            "line_id": result["turns"][index]["delivery_id"], "status": status,
+        })
+
+    def test_device_endpoints_require_explicit_token(self):
+        response = self.client.post("/api/stackchan/guide", json={"session_id": "hardware", "text": "hello"})
+        self.assertEqual(response.status_code, 401)
+        with patch.dict(os.environ, {"DEVICE_API_TOKEN": ""}):
+            self.assertEqual(self.guide().status_code, 503)
+            self.assertEqual(self.client.get("/api/stackchan/commands?session_id=hardware", headers=self.headers).status_code, 503)
+
+    def test_token_is_scoped_to_the_configured_exhibit_session(self):
+        with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "hall-01"}):
+            self.assertEqual(self.guide().status_code, 403)
+            self.assertEqual(self.guide("hall-01").status_code, 200)
+
+    def test_browser_cannot_create_hardware_delivery_lines(self):
+        response = self.client.post("/api/world/state", json={
+            "session_id": "hardware", "delivery_lines": [{"channel": "stackchan"}],
+        })
+        self.assertEqual(response.status_code, 422)
+
+    def test_gallery_overview_stays_unselected_and_uses_shared_role(self):
+        self.client.post("/api/web/state", json={"session_id": "hardware", "gallery_id": "ceramics"})
+        response = self.guide(gallery_id="clocks", artifact_id="automaton_clock")
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual(result["schema_version"], 2)
+        self.assertEqual(result["gallery_id"], "ceramics")
+        self.assertIsNone(result["artifact_id"])
+        self.assertEqual(result["character_id"], "tang_ying")
+        self.assertEqual(result["transport"], "mcp_text")
+        self.assertFalse(result["playback_acknowledged"])
+        state = application.read_world_state("hardware")
+        self.assertFalse(any(e["type"] == "answer_given" for e in state["memory_events"]))
+        self.assertTrue(all(e["channel"] == "stackchan" for e in state["delivery_lines"]))
+
+    def test_explicit_spoken_gallery_overrides_browser(self):
+        self.client.post("/api/web/state", json={"session_id": "hardware", "gallery_id": "ceramics", "artifact_id": "song_ceramic"})
+        response = self.guide(text="\u8bf7\u4ecb\u7ecd\u949f\u8868\u9986")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["gallery_id"], "clocks")
+        self.assertIsNone(response.json()["artifact_id"])
+        self.assertEqual(response.json()["character_id"], "clockmaker")
+
+    def test_explicit_artifact_selects_its_gallery(self):
+        result = self.guide(text="\u8bf7\u8bb2\u8bb2\u6e05\u5bab\u5fa1\u7528\u74f7").json()
+        self.assertEqual(result["artifact_id"], "qing_imperial_porcelain")
+        self.assertEqual(result["resolution_source"], "spoken_artifact")
+
+    def test_missing_location_requires_user_selection(self):
+        response = self.client.post("/api/stackchan/guide", json={"session_id": "hardware", "text": "this object"}, headers=self.headers)
+        self.assertEqual(response.status_code, 422)
+
+    def test_role_target_and_fact_gate_are_shared_with_browser(self):
+        async def bad_stream(messages, temperature):
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="\u5510\u82f1\u4eb2\u624b\u5236\u4f5c\u6bcf\u4e00\u4ef6\u5fa1\u7528\u74f7\u3002"))])
+
+        with patch.object(application.ai_service, "stream", new=bad_stream):
+            response = self.client.post("/api/stackchan/guide", headers=self.headers, json={
+                "session_id": "hardware", "gallery_id": "ceramics", "artifact_id": "qing_imperial_porcelain",
+                "target_character_id": "tang_ying", "text": "\u8c01\u5236\u4f5c\u7684",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["verification"], "corrected")
+        self.assertNotIn("\u5510\u82f1\u4eb2\u624b\u5236\u4f5c\u6bcf\u4e00\u4ef6", response.json()["text"])
+
+    def test_playback_receipts_need_hardware_auth_and_start(self):
+        result = self.guide().json()
+        self.assertEqual(self.ack(result, "started", headers={}).status_code, 401)
+        self.assertEqual(self.ack(result, "completed").status_code, 409)
+        self.assertEqual(self.ack(result, "submitted").status_code, 200)
+        self.assertFalse(any(e["type"] == "answer_given" for e in application.read_world_state("hardware")["memory_events"]))
+        for index in range(len(result["turns"])):
+            self.assertEqual(self.ack(result, "started", index).status_code, 200)
+            self.assertEqual(self.ack(result, "completed", index).status_code, 200)
+        state = application.read_world_state("hardware")
+        answers = [e for e in state["memory_events"] if e["type"] == "answer_given"]
+        self.assertEqual(len(answers), len(result["turns"]))
+        self.assertTrue(all(e["status"] == "completed" for e in answers))
+        self.assertEqual(application.read_stackchan_state("hardware")["event_id"], result["event_id"])
+        command = self.client.get("/api/stackchan/commands?session_id=hardware", headers=self.headers).json()
+        self.assertEqual(command["command"], "idle")
+        self.assertEqual(command["turns"], [])
+
+    def test_browser_cannot_acknowledge_device_voice(self):
+        result = self.guide().json()
+        response = self.client.post("/api/world/delivery", json={
+            "session_id": "hardware", "line_id": result["turns"][0]["delivery_id"], "status": "displayed",
+        })
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"], "wrong_delivery_channel")
+
+    def test_new_selection_revokes_device_lines_and_commands_stop(self):
+        result = self.guide().json()
+        self.client.post("/api/web/state", json={"session_id": "hardware", "gallery_id": "clocks"})
+        self.assertEqual(self.ack(result, "started").status_code, 409)
+        command = self.client.get("/api/stackchan/commands?session_id=hardware", headers=self.headers).json()
+        self.assertEqual(command["command"], "stop")
+        self.assertEqual(command["turns"], [])
+        self.assertFalse(self.client.get("/api/stackchan/state?session_id=hardware").json()["active"])
+
+    def test_browser_interrupt_revokes_device_turn_without_claiming_physical_stop(self):
+        result = self.guide().json()
+        self.ack(result, "started")
+        self.client.post("/api/world/state", json={"session_id": "hardware", "playback": {"status": "interrupted"}})
+        self.assertEqual(self.ack(result, "completed").status_code, 409)
+        command = self.client.get("/api/stackchan/commands?session_id=hardware", headers=self.headers).json()
+        self.assertEqual(command["command"], "stop")
+        state = application.read_world_state("hardware")
+        self.assertEqual(next(e for e in state["memory_events"] if e["type"] == "answer_given")["status"], "interrupted")
+
+    def test_duplicate_request_id_reuses_issued_turn(self):
+        first = self.guide(request_id="once").json()
+        second = self.guide(request_id="once").json()
+        self.assertEqual(first["event_id"], second["event_id"])
+        self.assertEqual(first["turns"], second["turns"])
+        self.assertEqual(self.guide(request_id="once", text="different").status_code, 409)
+
+    def test_read_commands_does_not_create_new_voice_events(self):
+        result = self.guide().json()
+        for _ in range(2):
+            command = self.client.get("/api/stackchan/commands?session_id=hardware", headers=self.headers).json()
+            self.assertEqual(command["event_id"], result["event_id"])
+            self.assertEqual(command["command"], "speak")
+
+    def test_completed_first_line_does_not_hide_pending_second_line(self):
+        result = self.guide().json()
+        self.assertGreater(len(result["turns"]), 1)
+        self.ack(result, "started")
+        self.ack(result, "completed")
+        command = self.client.get("/api/stackchan/commands?session_id=hardware", headers=self.headers).json()
+        self.assertEqual(command["command"], "speak")
+        self.assertEqual(command["line_statuses"][result["turns"][0]["delivery_id"]], "completed")
+        self.assertEqual(command["line_statuses"][result["turns"][1]["delivery_id"]], "generated")
+
+    def test_unknown_or_other_event_line_cannot_be_completed(self):
+        result = self.guide().json()
+        for line_id in (None, "made-up-line"):
+            with self.subTest(line=line_id):
+                response = self.client.post("/api/stackchan/playback-ack", headers=self.headers, json={
+                    "session_id": "hardware", "event_id": result["event_id"], "line_id": line_id, "status": "started",
+                })
+                self.assertIn(response.status_code, {409, 422})
+
+
+class McpAdapterTests(unittest.TestCase):
+    def test_enabled_internal_bridge_gets_process_only_auth_and_disabled_bridge_does_not(self):
+        with patch.dict(os.environ, {"ENABLE_STACKCHAN_MCP_BRIDGE": "false", "DEVICE_API_TOKEN": ""}):
+            application.prepare_stackchan_bridge()
+            self.assertEqual(os.environ["DEVICE_API_TOKEN"], "")
+        with patch.dict(os.environ, {"ENABLE_STACKCHAN_MCP_BRIDGE": "true", "XIAOZHI_MCP_ENDPOINT": "wss://fixture.invalid", "DEVICE_API_TOKEN": "", "STACKCHAN_SESSION_ID": "hall-fixture"}):
+            application.prepare_stackchan_bridge()
+            token = os.environ["DEVICE_API_TOKEN"]
+            self.assertGreaterEqual(len(token), 40)
+            application.prepare_stackchan_bridge()
+            self.assertEqual(token, os.environ["DEVICE_API_TOKEN"])
+
+    def test_only_bounded_guide_and_observation_tools_are_exposed(self):
+        tools = asyncio.run(adapter.mcp.list_tools())
+        self.assertEqual([tool.name for tool in tools], EXPECTED_TOOLS)
+
+    def test_adapter_forwards_role_to_shared_backend_without_extra_model(self):
+        with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "hall-01"}), patch.object(adapter, "guide_backend", return_value={"schema_version": 2, "text": "trusted", "request_fingerprint": "private"}) as backend:
+            result = asyncio.run(adapter.palace_museum_guide("question", target_character_id="qianlong", max_chars=1))
+        self.assertTrue(result["success"])
+        self.assertEqual(result["text"], "trusted")
+        self.assertNotIn("request_fingerprint", result)
+        self.assertEqual(backend.call_args.args[0]["target_character_id"], "qianlong")
+        self.assertEqual(backend.call_args.args[0]["session_id"], "hall-01")
+
+    def test_adapter_cannot_access_a_different_exhibit_session(self):
+        with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "hall-01"}), patch.object(adapter, "guide_backend") as backend:
+            result = asyncio.run(adapter.palace_museum_guide("question", session_id="another"))
+        self.assertFalse(result["success"])
+        backend.assert_not_called()
+
+    def test_adapter_http_error_does_not_leak_response_or_url_tokens(self):
+        error = urllib.error.HTTPError("https://example.test/?token=SECRET", 401, "SECRET", {}, None)
+        with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "hall-01"}), patch.object(adapter, "guide_backend", side_effect=error):
+            result = asyncio.run(adapter.palace_museum_guide("question"))
+        self.assertFalse(result["success"])
+        self.assertNotIn("SECRET", json.dumps(result))
+
+    def test_adapter_rejects_cleartext_remote_or_embedded_secret_urls(self):
+        for url in ("http://remote.example", "https://user:secret@example.test", "https://example.test?key=secret"):
+            with self.subTest(url=url), patch.dict(os.environ, {"STACKCHAN_BACKEND_URL": url}):
+                with self.assertRaises(ValueError):
+                    adapter.guide_backend({})
+
+
+class McpStdioTests(unittest.IsolatedAsyncioTestCase):
+    async def test_real_stdio_handshake_and_tool_call_without_hardware(self):
+        requests = []
+
+        class Backend(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                requests.append({"path": self.path, "token": self.headers.get("X-Device-Token"), "body": body})
+                response = json.dumps({
+                    "schema_version": 2, "text": "A verified fixture line.", "event_id": "fixture-event",
+                    "turns": [{"speaker_id": "tang_ying", "text": "A verified fixture line.", "delivery_id": "issued"}],
+                    "playback_acknowledged": False,
+                }).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(response)))
+                self.end_headers()
+                self.wfile.write(response)
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Backend)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        env = {
+            **os.environ, "STACKCHAN_SESSION_ID": "hall-stdio", "DEVICE_API_TOKEN": "stdio-fixture",
+            "STACKCHAN_BACKEND_URL": f"http://127.0.0.1:{server.server_port}",
+            "ENABLE_STACKCHAN_MCP_BRIDGE": "false", "PYTHONIOENCODING": "utf-8",
+            "DEEPSEEK_API_KEY": "", "CULTURE_AGENT_DASHSCOPE_API_KEY": "", "DASHSCOPE_API_KEY": "",
+        }
+
+        async def verify():
+            params = StdioServerParameters(command=sys.executable, args=[str(adapter.ROOT / "stackchan_mcp_server.py")], env=env)
+            async with stdio_client(params) as (reader, writer):
+                async with ClientSession(reader, writer) as session:
+                    await session.initialize()
+                    listed = await session.list_tools()
+                    self.assertEqual([item.name for item in listed.tools], EXPECTED_TOOLS)
+                    result = await session.call_tool("palace_museum_guide", {"question": "explain", "target_character_id": "tang_ying"})
+                    self.assertFalse(result.isError)
+                    text = "".join(item.text for item in result.content if item.type == "text")
+                    self.assertIn("fixture-event", text)
+                    self.assertIn('"playback_acknowledged": false', text)
+
+        try:
+            await asyncio.wait_for(verify(), timeout=25)
+        finally:
+            await asyncio.to_thread(server.shutdown)
+            server.server_close()
+            thread.join(timeout=3)
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0]["path"], "/api/stackchan/guide")
+        self.assertEqual(requests[0]["token"], "stdio-fixture")
+        self.assertEqual(requests[0]["body"]["session_id"], "hall-stdio")

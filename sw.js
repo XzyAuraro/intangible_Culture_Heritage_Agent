@@ -1,14 +1,16 @@
-const CACHE_NAME = "palace-v63-all-gallery-audit";
+const CACHE_NAME = "palace-v67-camera-observation";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
+  "./assets/icons/camera.svg",
   "./",
   "./index.html",
   "./web/styles.css?v=20261206-character-integration-v30",
-  "./web/app.js?v=20261207-facts-memory-v2",
+  "./web/app.js?v=20261208-stackchan-v1",
   "./web/visit-arrival.js?v=20261207-fact-coverage-v2",
-  "./web/visit-room.js?v=20261207-fact-coverage-v2",
-  "./web/visit-room.css?v=20261207-fact-coverage-v2",
-  "./web/story-stage.js?v=20261207-voice-fast-v1",
+  "./web/camera-observer.js?v=20261208-camera-v1",
+  "./web/visit-room.js?v=20261208-camera-v1",
+  "./web/visit-room.css?v=20261208-camera-v1",
+  "./web/story-stage.js?v=20261208-delivery-v1",
   "./web/story-stage.css?v=20261207-matte-v43",
   "./assets/palace-story-room-v1.webp",
   "./assets/scenes/architecture-room-v1.webp",

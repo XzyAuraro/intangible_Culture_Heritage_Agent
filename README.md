@@ -42,7 +42,7 @@
 | 多 Agent | 双人讲解与场景导演 | 两个角色分别输出观点，再整合为适合语音播放的对话 |
 | 语音体验 | 浏览器语音识别 + TTS | 支持麦克风转文字和 `edge-tts` 讲解音频生成 |
 | AR 导览原型 | 摄像头叠加 + 模拟识别 | 预留面向展厅实景导览的交互入口，当前为模拟识别效果 |
-| StackChan | MCP 文本讲解工具 | 只返回讲解文本，不控制舵机、灯光、表情、音量等硬件动作 |
+| StackChan | MCP 讲解与单次观察 | 角色讲解、观察请求与来源标记；不控制舵机、灯光、表情或音量 |
 | 状态同步 | 按会话隔离的设备联动 | 使用 SQLite 保存 `session_id` 状态；StackChan 与网页可在同一会话内同步 |
 | 部署 | Render 云端部署 | 支持公开访问，密钥通过环境变量配置 |
 
@@ -72,15 +72,18 @@ sequenceDiagram
 
     User->>StackChan: 请讲解当前文物
     StackChan->>MCP: 调用 MCP 工具
-    MCP->>API: 读取 /api/web/state
-    API-->>MCP: 当前展馆与文物
-    MCP->>API: RAG 检索 + 生成讲解状态
-    API-->>MCP: 讲解文本
-    MCP-->>StackChan: 返回文本
-    StackChan-->>User: 语音播报
+    MCP->>API: POST /api/stackchan/guide（设备鉴权）
+    API->>API: 绑定网页上下文、角色路由、事实核验、生成台词
+    API-->>MCP: 角色 turns、逐句 ID、未确认播放
+    MCP-->>StackChan: 返回角色台词
+    StackChan-->>User: 小智原生语音（需真机验证）
     Web->>API: 轮询 /api/stackchan/state
     API-->>Web: 最新讲解状态
-    Web-->>User: 自动切换到对应展馆/文物
+    Web-->>User: 显示对应角色台词，不重复播音
+    opt 固件支持真实播放回执
+        StackChan->>API: /api/stackchan/playback-ack
+        API-->>Web: 实际播放状态
+    end
 ```
 
 ## 技术架构
@@ -242,13 +245,19 @@ DEVICE_API_TOKEN=
 
 ## StackChan 安全边界
 
-当前 MCP 只暴露一个工具：
+第一版入口是“对 StackChan 说话，网页同步显示角色回答”。MCP 复用网页会客厅后台，不再独立生成旧版讲解。软件协议和模拟测试不代表真机已经接通；配置、回执限制与验收步骤见 [STACKCHAN_MCP.md](STACKCHAN_MCP.md)。v2 设备写接口需要令牌：显式启用内置桥接时可使用进程内随机令牌；外部固件另行配置持久设备令牌。默认不主动连接硬件。
+
+当前 MCP 暴露五个有界工具，不暴露模型授权或伪造设备回执的工具：
 
 ```text
 palace_museum_guide
+palace_request_observation
+palace_observation_status
+palace_visual_guide
+palace_device_status
 ```
 
-它只返回讲解文本，不注册、不调用以下能力：
+它们返回讲解、观察请求或状态；原图分析与设备转述严格区分。网页“更多 → 实物观察”可用单张照片测试云端视觉讲解。出厂设备的原生拍照工具串联与原图回传仍需真机验收，不注册、不调用以下能力：
 
 - 舵机 / 动作控制
 - 表情 / 灯光控制

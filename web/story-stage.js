@@ -25,6 +25,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
   }
 
   stop() {
+    if (!this.finished && this.index >= 0) this.onPlayback('interrupted', this.lines[this.index]);
     this.epoch += 1;
     this.lineToken += 1;
     this.controller?.abort();
@@ -166,6 +167,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.finished = false;
     const line = this.lines[index];
     this.render(line);
+    this.onPlayback('displayed', line);
     if (record) this.onLine(line);
     const name = this.character(line.character_id).name;
     const current = () => epoch === this.epoch && token === this.lineToken;
@@ -225,6 +227,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
   }
 
   next() {
+    if (!this.voice && this.index >= 0) this.onPlayback('completed', this.lines[this.index]);
     if (this.index + 1 < this.lines.length) this.present(this.index + 1);
   }
 
