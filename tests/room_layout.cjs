@@ -44,6 +44,34 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
           });
         });
         if (!selected) problems.push('selected_exhibit_clipped');
+        await page.evaluate(() => {
+          visitRoom.chapter = true; visitRoom.mode('talk');
+          visitRoom.renderSceneActions([
+            { action: 'clarify', label: '没听懂，换简单点' },
+            { action: 'answer', label: '只听本馆讲解者' },
+          ]);
+          document.querySelector('#roomVoiceStatus').textContent = '事实核验：本题暂无单件事实卡，只按馆藏说明回答';
+          document.querySelector('#storyChoices').replaceChildren(...['随 StackChan 正式入内', '让 StackChan 先回答', '直接看看清宫御用瓷'].map((label) => {
+            const button = document.createElement('button'); button.className = 'story-choice'; button.textContent = label; return button;
+          }));
+          storyStage.render({ character_id: 'qianlong', to: 'stackchan', text: '未来的来客？有趣。你们那个时代的人又怎样看待这些器物？不妨先说说你最留意的一处。' });
+        });
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const chapter = await page.evaluate(() => {
+          const p = document.querySelector('.speaking .story-speech p');
+          return { sceneHeight: document.querySelector('#storyScene').clientHeight,
+            footerHeight: document.querySelector('.story-choice-panel').clientHeight,
+            scroll: p.scrollHeight > p.clientHeight + 1, pages: storyStage.speechPages.length,
+            duplicateActions: document.querySelector('#roomSceneActions').children.length,
+            portraitHeight: document.querySelector('.speaking img').clientHeight };
+        });
+        if (chapter.scroll) problems.push('normal_speech_scroll');
+        if (chapter.duplicateActions) problems.push('duplicate_actions');
+        if (viewport.width >= 1000 && viewport.scale === 1 && (chapter.sceneHeight < viewport.height * .60 || chapter.pages !== 1)) problems.push('chapter_scene_too_small');
+        if (gallery === 'ceramics') {
+          await page.waitForTimeout(700);
+          await page.screenshot({ path: `output/room-layout/${viewport.width}-${viewport.height}-${viewport.scale}-chapter.png` });
+        }
         const before = voices;
         await page.evaluate((id) => {
           const local = visitRoom.hooks.localActor(id);
@@ -64,16 +92,32 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
           bubble: document.querySelector('.story-actor.speaking .story-speech').getBoundingClientRect().toJSON(),
           text: document.querySelector('.story-actor.speaking .story-speech p').getBoundingClientRect().toJSON(),
           name: document.querySelector('.story-actor.speaking .story-speech strong').getBoundingClientRect().toJSON(),
+          scroll: document.querySelector('.speaking .story-speech p').scrollHeight > document.querySelector('.speaking .story-speech p').clientHeight + 1,
         }));
+        if (speech.scroll) problems.push('long_speech_scroll');
         if (speech.bubble.top < speech.scene.top - 1 || speech.bubble.bottom > speech.scene.bottom + 1 || speech.name.top < speech.scene.top - 1 || speech.text.top < speech.scene.top - 1) problems.push('speech_under_header');
         if (speech.bubble.left < -1 || speech.bubble.right > viewport.width + 1) problems.push('speech_horizontal_overflow');
+        const paged = await page.evaluate(() => {
+          const full = storyStage.speechPages.join('');
+          let contained = true;
+          const scene = document.querySelector('#storyScene').getBoundingClientRect();
+          for (let index = 0; index < storyStage.speechPages.length; index += 1) {
+            storyStage.showSpeechPage(index);
+            const p = document.querySelector('.speaking .story-speech p');
+            const b = p.closest('.story-speech').getBoundingClientRect();
+            if (b.top < scene.top - 1 || b.bottom > scene.bottom + 1 || p.scrollHeight > p.clientHeight + 1) contained = false;
+          }
+          storyStage.showSpeechPage(0);
+          return { full, expected: storyStage.speechText, contained };
+        });
+        if (paged.full !== paged.expected || !paged.contained) problems.push('speech_page_content_or_bounds');
         assert.equal(voices, before, `${label}: no browser voice for submitted device dialogue`);
         fs.mkdirSync('output/room-layout', { recursive: true });
         if (gallery === 'ceramics') {
           await page.waitForTimeout(700);
           await page.screenshot({ path: `output/room-layout/${viewport.width}-${viewport.height}-${viewport.scale}-talk.png` });
         }
-        results.push({ label, problems, overview, speech });
+        results.push({ label, problems, overview, chapter, speech });
         await page.click('#storyCloseBtn');
       }
       await page.close();

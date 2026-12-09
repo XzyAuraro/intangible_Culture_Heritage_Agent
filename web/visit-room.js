@@ -265,7 +265,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
 
   renderSceneActions(actions = []) {
     const mount = this.$('roomSceneActions');
-    mount.replaceChildren(...actions.map((item) => {
+    const existing = new Set([...this.$('roomDirectives').querySelectorAll('button')].map((button) => button.textContent.trim()));
+    mount.replaceChildren(...actions.filter((item) => !existing.has(item.label.trim())).map((item) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'story-tool';

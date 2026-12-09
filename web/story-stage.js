@@ -12,6 +12,11 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.lines = [];
     this.index = -1;
     this.timer = null;
+    this.speechResize = new ResizeObserver(() => this.fitSpeech());
+    this.speechResize.observe(document.getElementById('storyScene'));
+    this.speechFonts = new MutationObserver(() => this.fitSpeech());
+    this.speechFonts.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    document.fonts.ready.then(() => this.fitSpeech());
     document.getElementById('storyNextBtn').onclick = () => this.next();
     document.getElementById('storyReplayBtn').onclick = () => this.replay();
     document.getElementById('storyPlayBtn').onclick = () => this.togglePause();
@@ -124,7 +129,16 @@ window.PalaceStoryStage = class PalaceStoryStage {
         const name = document.createElement('strong');
         name.textContent = person.name;
         const text = document.createElement('p');
-        bubble.append(name, text);
+        const pages = document.createElement('div'); pages.className = 'story-speech-pages'; pages.hidden = true;
+        const previous = document.createElement('button'); previous.type = 'button'; previous.className = 'story-tool';
+        previous.textContent = '←'; previous.title = previous.ariaLabel = '上一页台词';
+        const count = document.createElement('span'); count.setAttribute('aria-live', 'polite');
+        const next = document.createElement('button'); next.type = 'button'; next.className = 'story-tool';
+        next.textContent = '→'; next.title = next.ariaLabel = '下一页台词';
+        previous.onclick = () => this.showSpeechPage(this.speechPageIndex - 1);
+        next.onclick = () => this.showSpeechPage(this.speechPageIndex + 1);
+        pages.append(previous, count, next);
+        bubble.append(name, text, pages);
         const image = document.createElement('img');
         image.src = person.portrait || '';
         image.alt = person.name;
@@ -145,6 +159,65 @@ window.PalaceStoryStage = class PalaceStoryStage {
       actor.querySelector('.story-speech').hidden = !speaking;
       actor.querySelector('.story-speech p').textContent = speaking ? line.text : '';
     });
+    this.speechPageIndex = 0;
+    this.speechText = line.text;
+    this.fitSpeech();
+  }
+
+  fitSpeech() {
+    const actor = this.root.querySelector('.speaking');
+    if (!actor || !this.speechText || !this.root.clientHeight) return;
+    const bubble = actor.querySelector('.story-speech');
+    const text = bubble.querySelector('p');
+    const navigation = bubble.querySelector('.story-speech-pages');
+    this.root.style.removeProperty('--fitted-portrait-height');
+    const portrait = parseFloat(getComputedStyle(actor.querySelector('img')).height) || 0;
+    const gap = parseFloat(getComputedStyle(actor).rowGap) || 0;
+    const fixed = actor.querySelector('.story-actor-name').getBoundingClientRect().height + gap * 2;
+    const minimumPortrait = Math.min(portrait, 110, this.root.clientHeight * .25);
+    const budget = this.root.clientHeight - fixed - minimumPortrait;
+    navigation.hidden = true;
+    text.textContent = this.speechText;
+    this.speechPages = [this.speechText];
+    // Measure actual text at the selected font size; long lines page without scrolling or changing audio.
+    if (bubble.getBoundingClientRect().height > budget + 1) {
+      navigation.hidden = false;
+      const characters = [...new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(this.speechText)].map((part) => part.segment);
+      this.speechPages = [];
+      let start = 0;
+      while (start < characters.length) {
+        let low = 1, high = characters.length - start, fit = 1;
+        while (low <= high) {
+          const length = Math.floor((low + high) / 2);
+          text.textContent = characters.slice(start, start + length).join('');
+          if (bubble.getBoundingClientRect().height <= budget + 1) { fit = length; low = length + 1; }
+          else high = length - 1;
+        }
+        let part = characters.slice(start, start + fit).join('');
+        const boundary = [...part.matchAll(/[。！？；，、]/g)].at(-1);
+        if (start + fit < characters.length && boundary && boundary.index >= part.length * .6) {
+          part = part.slice(0, boundary.index + 1);
+          fit = [...new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(part)].length;
+        }
+        this.speechPages.push(part);
+        start += fit;
+      }
+    }
+    this.showSpeechPage(Math.min(this.speechPageIndex || 0, this.speechPages.length - 1));
+    const available = this.root.clientHeight - fixed - bubble.getBoundingClientRect().height;
+    this.root.style.setProperty('--fitted-portrait-height', `${Math.max(0, Math.min(portrait, available))}px`);
+  }
+
+  showSpeechPage(index) {
+    const bubble = this.root.querySelector('.speaking .story-speech');
+    if (!bubble || !this.speechPages?.[index]) return;
+    this.speechPageIndex = index;
+    bubble.querySelector('p').textContent = this.speechPages[index];
+    const navigation = bubble.querySelector('.story-speech-pages');
+    navigation.hidden = this.speechPages.length < 2;
+    navigation.querySelector('span').textContent = `${index + 1}/${this.speechPages.length}`;
+    navigation.firstElementChild.disabled = index === 0;
+    navigation.lastElementChild.disabled = index === this.speechPages.length - 1;
   }
 
   status(text) {

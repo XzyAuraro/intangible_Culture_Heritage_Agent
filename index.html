@@ -11,8 +11,8 @@
 
   <title>故宫虚拟展馆 Agent</title>
   <link rel="stylesheet" href="/web/styles.css?v=20261206-character-integration-v30">
-  <link rel="stylesheet" href="/web/story-stage.css?v=20261209-scene-layout-v1">
-  <link rel="stylesheet" href="/web/visit-room.css?v=20261209-scene-layout-v1">
+  <link rel="stylesheet" href="/web/story-stage.css?v=20261210-original-proportions-v1">
+  <link rel="stylesheet" href="/web/visit-room.css?v=20261210-original-proportions-v1">
 </head>
 <body data-screen="gateScreen">
 <section id="gateScreen" class="screen gate active">
@@ -450,6 +450,13 @@
           <button type="button" class="story-tool" id="roomStoryBtn">继续参观故事</button>
           <button type="button" class="story-tool" id="roomCardBtn">本馆参观赠礼</button>
           <button type="button" class="story-tool" id="storyFullscreenBtn">浏览器全屏</button>
+          <div class="room-directives" id="roomDirectives" role="group" aria-label="互动方式">
+            <button type="button" class="story-tool" id="roomSimpleBtn">没听懂，换简单点</button>
+            <button type="button" class="story-tool" id="roomSoloBtn">只听本馆讲解者</button>
+            <button type="button" class="story-tool" id="roomUnresolvedBtn">继续上次问题</button>
+          </div>
+          <div class="room-scene-actions" id="roomSceneActions"></div>
+          <div class="room-voice-status" id="roomVoiceStatus" role="status"></div>
           <div id="roomFontSlot"></div>
         </div></details>
         <button type="button" class="story-close" id="storyCloseBtn" title="返回地图" aria-label="返回地图">←</button>
@@ -475,13 +482,6 @@
         <button type="button" class="story-tool" id="roomExplainBtn">听本馆</button>
         <button type="submit" class="story-tool" id="roomSendBtn">提问 →</button>
       </form>
-      <div class="room-voice-status" id="roomVoiceStatus" role="status"></div>
-      <div class="room-directives" id="roomDirectives" role="group" aria-label="互动方式">
-        <button type="button" class="story-tool" id="roomSimpleBtn">没听懂，换简单点</button>
-        <button type="button" class="story-tool" id="roomSoloBtn">只听本馆讲解者</button>
-        <button type="button" class="story-tool" id="roomUnresolvedBtn">继续上次问题</button>
-      </div>
-      <div class="room-scene-actions" id="roomSceneActions"></div>
       <div class="story-controls">
         <div class="room-turn-row"><div class="story-turn" id="storyTurn" aria-live="polite">等待来客开口</div><button type="button" class="story-tool" id="roomGiftBtn">本馆留念</button></div>
         <div class="room-device-pages" id="roomDevicePages" hidden role="group" aria-label="设备台词分页">
@@ -562,10 +562,10 @@
 </div>
 
 
-  <script src="/web/story-stage.js?v=20261208-delivery-v1" defer></script>
+  <script src="/web/story-stage.js?v=20261210-readable-speech-v1" defer></script>
   <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
   <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>
-  <script src="/web/visit-room.js?v=20261209-device-pages-v1" defer></script>
+  <script src="/web/visit-room.js?v=20261210-original-controls-v1" defer></script>
   <script src="/web/app.js?v=20261208-stackchan-v1" defer></script>
 </body>
 </html>
