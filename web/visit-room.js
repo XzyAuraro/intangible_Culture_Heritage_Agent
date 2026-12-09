@@ -26,6 +26,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     };
     this.$('roomCardBtn').onclick = () => { this.menuClose(); this.gift(); };
     this.$('roomGiftBtn').onclick = () => this.gift();
+    this.$('roomDevicePrevBtn').onclick = () => this.renderDevicePage(this.devicePageIndex - 1);
+    this.$('roomDeviceNextBtn').onclick = () => this.renderDevicePage(this.devicePageIndex + 1);
     this.$('roomSimpleBtn').onclick = () => this.ask(
       '我没听懂，请用更简单、更通俗的话解释当前选中的文物，不要增加资料中没有的细节。',
       { target: 'stackchan', ensemble: false },
@@ -73,6 +75,9 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   cancel() {
+    this.devicePages = [];
+    this.devicePageIndex = 0;
+    this.$('roomDevicePages').hidden = true;
     this.serial += 1;
     this.pendingGift = null;
     this.controller?.abort();
@@ -182,7 +187,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       const img = document.createElement('div'); img.className = 'room-media'; img.setAttribute('role', 'img'); this.hooks.applyVisual(img, artifact);
       const title = document.createElement('strong'); title.textContent = artifact.title;
       const period = document.createElement('span'); period.textContent = artifact.period;
-      card.append(img, title, period); card.onclick = () => this.select(artifact.id);
+      const visual = document.createElement('div'); visual.className = 'room-exhibit-visual'; visual.append(img);
+      card.append(visual, title, period); card.onclick = () => this.select(artifact.id);
       return card;
     }));
   }
@@ -436,9 +442,18 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       this.deviceTurn = state;
       this.deviceReceipt = null;
       this.stage.clear();
-      const first = state.turns?.[0];
+      for (const turn of state.turns || []) {
+        const last = this.devicePages.at(-1);
+        if (last && last.speaker_id === turn.speaker_id && last.to === turn.to) {
+          last.text += turn.text;
+          last.lines.push(turn);
+        } else {
+          this.devicePages.push({ ...turn, lines: [turn] });
+        }
+      }
+      if (!this.devicePages.length && state.text) this.devicePages.push({ speaker_id: state.character_id || 'stackchan', text: state.text, lines: [] });
       if (state.question) this.hooks.record('visitor', state.question);
-      if (first) this.stage.render({ character_id: first.speaker_id, to: first.to || 'visitor', text: state.text || first.text });
+      this.renderDevicePage(0);
       this.stage.status('台词已交给 StackChan，尚无实际播放回执');
       this.$('roomVoiceStatus').textContent = '实体设备发声，网页不重复播放';
       if (state.playback_ack) this.receivePlayback(state);
@@ -455,7 +470,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   receivePlayback(state) {
-    if (this.deviceTurn?.event_id !== state.event_id) return;
+    if (!this.active || !this.devicePages?.length || this.deviceTurn?.event_id !== state.event_id) return;
     const ack = state.playback_ack;
     if (!ack || ack.status === 'submitted') return;
     const receipt = `${ack.line_id}:${ack.status}:${ack.acknowledged_at}`;
@@ -463,11 +478,24 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.deviceReceipt = receipt;
     const line = state.turns?.find((item) => item.delivery_id === ack.line_id);
     if (line && this.$('storyOverlay').dataset.roomSource === 'stackchan') {
+      const page = this.devicePages.findIndex((item) => item.lines.some((turn) => turn.delivery_id === ack.line_id));
+      if (page >= 0) this.renderDevicePage(page);
       this.stage.render({ character_id: line.speaker_id, to: line.to || 'visitor', text: line.text });
       if (ack.status === 'started') this.hooks.record(line.speaker_id, line.text);
       const labels = { started: 'StackChan 正在播放', completed: '该句设备播放完成', failed: '设备播放失败，台词已保留', interrupted: '设备播放已打断' };
       this.stage.status(labels[ack.status] || '设备状态已更新');
     }
+  }
+
+  renderDevicePage(index) {
+    const page = this.devicePages?.[index];
+    if (!page) return;
+    this.devicePageIndex = index;
+    this.stage.render({ character_id: page.speaker_id, to: page.to || 'visitor', text: page.text });
+    this.$('roomDevicePages').hidden = this.devicePages.length < 2;
+    this.$('roomDevicePrevBtn').disabled = index === 0;
+    this.$('roomDeviceNextBtn').disabled = index === this.devicePages.length - 1;
+    this.$('roomDevicePageLabel').textContent = `${this.hooks.character(page.speaker_id).name} · 台词 ${index + 1}/${this.devicePages.length}`;
   }
 
   setupMicrophone() {

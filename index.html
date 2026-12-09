@@ -11,8 +11,8 @@
 
   <title>故宫虚拟展馆 Agent</title>
   <link rel="stylesheet" href="/web/styles.css?v=20261206-character-integration-v30">
-  <link rel="stylesheet" href="/web/story-stage.css?v=20261207-matte-v43">
-  <link rel="stylesheet" href="/web/visit-room.css?v=20261208-camera-v1">
+  <link rel="stylesheet" href="/web/story-stage.css?v=20261209-scene-layout-v1">
+  <link rel="stylesheet" href="/web/visit-room.css?v=20261209-scene-layout-v1">
 </head>
 <body data-screen="gateScreen">
 <section id="gateScreen" class="screen gate active">
@@ -484,6 +484,11 @@
       <div class="room-scene-actions" id="roomSceneActions"></div>
       <div class="story-controls">
         <div class="room-turn-row"><div class="story-turn" id="storyTurn" aria-live="polite">等待来客开口</div><button type="button" class="story-tool" id="roomGiftBtn">本馆留念</button></div>
+        <div class="room-device-pages" id="roomDevicePages" hidden role="group" aria-label="设备台词分页">
+          <button type="button" class="story-tool" id="roomDevicePrevBtn" title="上一段台词" aria-label="上一段台词">←</button>
+          <span id="roomDevicePageLabel" aria-live="polite"></span>
+          <button type="button" class="story-tool" id="roomDeviceNextBtn" title="下一段台词" aria-label="下一段台词">→</button>
+        </div>
         <div class="story-audio-actions">
           <button type="button" class="story-tool" id="storyVoiceBtn" aria-pressed="true">语音开启</button>
           <button type="button" class="story-tool" id="storyPlayBtn">暂停</button>
@@ -560,7 +565,7 @@
   <script src="/web/story-stage.js?v=20261208-delivery-v1" defer></script>
   <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
   <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>
-  <script src="/web/visit-room.js?v=20261208-camera-v1" defer></script>
+  <script src="/web/visit-room.js?v=20261209-device-pages-v1" defer></script>
   <script src="/web/app.js?v=20261208-stackchan-v1" defer></script>
 </body>
 </html>

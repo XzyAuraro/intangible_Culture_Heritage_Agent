@@ -31,6 +31,8 @@
   overflow: visible; container-type: size;
   --scene-width: min(100cqw, calc(100cqh * var(--scene-aspect, 2)));
   --scene-inset: max(0px, calc((100cqw - var(--scene-width)) / 2));
+  --portrait-height: min(310px, 29vh, 35cqh);
+  --scene-safe-top: min(80px, 20cqh);
 }
 .room-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center top; pointer-events: none; user-select: none; }
 #storyOverlay .story-ambient {
@@ -39,43 +41,45 @@
   color: #29433a; background: rgba(255, 254, 246, .9); border: 1px solid #9eafa0;
 }
 #storyOverlay .story-actors {
-  position: absolute; bottom: 25px; left: 10%; right: 10%; width: auto;
+  position: absolute; top: var(--scene-safe-top); bottom: 25px; left: 10%; right: 10%; width: auto;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end; justify-items: center; min-height: 0; gap: 24px; padding: 0; z-index: 2;
+  align-items: stretch; justify-items: center; min-height: 0; gap: 24px; padding: 0; z-index: 2;
 }
 #storyOverlay .story-actor {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px;
-  width: 100%; min-width: 0; opacity: 1; color: #fffdf3; transform: none;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) var(--portrait-height) auto; align-items: end; justify-items: center; gap: 8px;
+  width: 100%; height: 100%; min-height: 0; min-width: 0; opacity: 1; color: #fffdf3; transform: none;
 }
 #storyOverlay .story-actor img {
-  width: 100%; max-width: 280px; height: clamp(140px, 29vh, 310px);
+  width: 100%; max-width: 280px; height: var(--portrait-height); grid-row: 2;
   object-fit: contain; object-position: center bottom; opacity: 1;
   filter: drop-shadow(0 12px 7px rgba(12, 35, 26, .3));
   transform-origin: center 95%;
 }
 #storyOverlay .story-actor[data-character-id="stackchan"] img { padding-top: 42px; }
 .story-actor-name {
+  grid-row: 3;
   padding: 5px 14px; border-radius: 6px; background: rgba(13, 39, 32, .92);
   font-size: 14px; font-weight: 700; line-height: 1.3;
 }
 #storyOverlay .story-speech {
-  position: absolute; z-index: 2; bottom: calc(100% + 20px);
-  width: min(370px, calc(100vw - 48px)); max-height: min(220px, 30vh);
+  position: relative; z-index: 2; grid-row: 1; align-self: end;
+  width: min(370px, calc(100vw - 48px)); max-height: min(220px, 100%); min-height: 0;
+  display: flex; flex-direction: column;
   padding: 15px 18px; border: 1px solid #a0b6a5; border-radius: 8px;
   background: #fffef6; color: #253e35; box-shadow: 0 10px 30px rgba(10, 33, 24, .18);
   overflow: visible;
 }
 #storyOverlay .story-speech[hidden] { display: none; }
-#storyOverlay .story-actor[data-side="left"] .story-speech { left: 50%; transform: translateX(-30%); }
-#storyOverlay .story-actor[data-side="right"] .story-speech { right: 50%; transform: translateX(30%); }
+#storyOverlay .story-actor[data-side="left"] .story-speech,
+#storyOverlay .story-actor[data-side="right"] .story-speech { left: auto; right: auto; transform: none; }
 .story-speech::after {
   content: ''; position: absolute; bottom: -9px; left: 30%;
   width: 16px; height: 16px; background: #fffef6;
   border-right: 1px solid #a0b6a5; border-bottom: 1px solid #a0b6a5; transform: rotate(45deg);
 }
 .story-actor[data-side="right"] .story-speech::after { left: auto; right: 30%; }
-#storyOverlay .story-speech strong { display: block; padding: 0; margin: 0 0 5px; background: none; color: #8c302b; font-size: 14px; }
-#storyOverlay .story-speech p { margin: 0; font-size: calc(16px * var(--user-font-scale)); line-height: 1.7; max-height: 150px; overflow: auto; overflow-wrap: anywhere; }
+#storyOverlay .story-speech strong { display: block; flex: none; padding: 0; margin: 0 0 5px; background: none; color: #8c302b; font-size: 14px; }
+#storyOverlay .story-speech p { margin: 0; min-height: 0; font-size: calc(16px * var(--user-font-scale)); line-height: 1.7; max-height: 150px; overflow: auto; overflow-wrap: anywhere; }
 .story-scene-credit { position: absolute; right: 12px; bottom: 6px; font-size: 10px; color: #183b30; background: rgba(255,255,250,.7); padding: 2px 5px; }
 #storyOverlay .story-choice-panel {
   z-index: 3; padding: 12px 28px 14px; color: #25483c;
@@ -125,9 +129,12 @@ body.story-open { overflow: hidden !important; }
   .story-header-actions { gap: 5px; }
   #storyOverlay .story-header-actions .story-tool { padding: 6px 8px; font-size: 12px; }
   #storyOverlay .story-actors { left: 6%; right: 6%; bottom: 22px; gap: 12px; }
-  #storyOverlay .story-actor img { height: clamp(110px, 22vh, 190px); max-width: 160px; }
+  #storyOverlay .story-scene { --portrait-height: min(190px, 22vh, 30cqh); }
+  #storyOverlay .story-actor img { max-width: 160px; }
   #storyOverlay .story-actor[data-character-id="stackchan"] img { padding-top: 20px; }
-  #storyOverlay .story-speech { padding: 10px 13px; bottom: calc(100% + 16px); width: min(290px, calc(100vw - 40px)); max-height: 29vh; }
+  #storyOverlay .story-speech { padding: 10px 13px; width: min(290px, calc(100vw - 40px)); }
+  #storyOverlay .story-actor[data-side="left"] .story-speech { justify-self: start; }
+  #storyOverlay .story-actor[data-side="right"] .story-speech { justify-self: end; }
   #storyOverlay .story-speech p { font-size: calc(14px * var(--user-font-scale)); max-height: 120px; line-height: 1.6; }
   #storyOverlay .story-ambient { top: 10px; left: 14px; max-width: calc(100% - 28px); font-size: 11px; }
   #storyOverlay .story-choice-panel { padding: 10px 14px; }
@@ -142,10 +149,10 @@ body.story-open { overflow: hidden !important; }
 @media (max-height: 540px) {
   #storyOverlay .story-header { padding: 7px 18px; }
   #storyOverlay .story-header p, #storyOverlay .story-header .eyebrow, #storyOverlay .story-ambient { display: none; }
-  #storyOverlay .story-actor img { height: 85px; }
+  #storyOverlay .story-scene { --portrait-height: min(85px, 30cqh); --scene-safe-top: 8px; }
   #storyOverlay .story-actor[data-character-id="stackchan"] img { padding-top: 10px; }
   #storyOverlay .story-actors { bottom: 12px; }
-  #storyOverlay .story-speech { max-height: 90px; bottom: calc(100% + 8px); padding: 6px 10px; }
+  #storyOverlay .story-speech { max-height: min(130px, 100%); padding: 6px 10px; }
   #storyOverlay .story-speech p { font-size: 12px; max-height: 52px; }
   #storyOverlay .story-speech strong { font-size: 12px; margin-bottom: 2px; }
   #storyOverlay .story-choice-panel { padding: 6px 18px; }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "palace-v67-camera-observation";
+const CACHE_NAME = "palace-v68-scene-layout";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
@@ -8,10 +8,10 @@ const CRITICAL_ASSETS = [
   "./web/app.js?v=20261208-stackchan-v1",
   "./web/visit-arrival.js?v=20261207-fact-coverage-v2",
   "./web/camera-observer.js?v=20261208-camera-v1",
-  "./web/visit-room.js?v=20261208-camera-v1",
-  "./web/visit-room.css?v=20261208-camera-v1",
+  "./web/visit-room.js?v=20261209-device-pages-v1",
+  "./web/visit-room.css?v=20261209-scene-layout-v1",
   "./web/story-stage.js?v=20261208-delivery-v1",
-  "./web/story-stage.css?v=20261207-matte-v43",
+  "./web/story-stage.css?v=20261209-scene-layout-v1",
   "./assets/palace-story-room-v1.webp",
   "./assets/scenes/architecture-room-v1.webp",
   "./assets/scenes/clocks-room-v1.webp",
