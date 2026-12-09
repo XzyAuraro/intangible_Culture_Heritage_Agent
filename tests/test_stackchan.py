@@ -17,6 +17,7 @@ from mcp.client.stdio import stdio_client
 
 import app as application
 import stackchan_mcp_server as adapter
+from palace_services.stackchan import named_role
 
 EXPECTED_TOOLS = ["palace_museum_guide", "palace_request_observation", "palace_observation_status", "palace_visual_guide", "palace_device_status"]
 
@@ -167,6 +168,55 @@ class StackchanContractTests(unittest.TestCase):
         self.assertEqual(first["turns"], second["turns"])
         self.assertEqual(self.guide(request_id="once", text="different").status_code, 409)
 
+    def test_device_speech_is_dialogue_only_even_when_roles_delegate(self):
+        result = self.guide(text="乾隆，请解释瓷器的烧造工艺", target_character_id="qianlong").json()
+        self.assertEqual({turn["speaker_id"] for turn in result["turns"]}, {"qianlong", "tang_ying"})
+        self.assertEqual(result["text"].replace("\n", ""), "".join(turn["text"] for turn in result["turns"]))
+        self.assertEqual(result["speech_text"], result["text"])
+        self.assertFalse(result["speak_role_names"])
+        self.assertNotIn("乾隆皇帝：", result["text"])
+        self.assertNotIn("唐英：", result["text"])
+        self.assertEqual(result["active_role_id"], "tang_ying")
+        self.assertTrue(all(turn["display_name"] for turn in result["turns"]))
+
+    def test_followups_keep_role_until_explicit_switch_or_scene_change(self):
+        first = self.guide(text="乾隆，你是谁？").json()
+        self.assertEqual(first["active_role_id"], "qianlong")
+        followup = self.guide(text="你是谁？", request_id="followup").json()
+        self.assertEqual(followup["character_id"], "qianlong")
+        self.assertEqual(followup["role_selection"], "continuation")
+        duplicate = self.guide(text="你是谁？", request_id="followup").json()
+        self.assertEqual(duplicate["event_id"], followup["event_id"])
+        switched = self.guide(text="换唐英回答，你是谁？").json()
+        self.assertEqual(switched["character_id"], "tang_ying")
+        self.assertEqual(switched["role_selection"], "explicit")
+        navigated = self.guide(text="请介绍钟表馆").json()
+        self.assertEqual(navigated["character_id"], "clockmaker")
+        self.assertEqual(navigated["role_selection"], "scene_default")
+
+    def test_browser_reselection_resets_role_and_keeps_historical_guard(self):
+        self.guide(text="乾隆，你是谁？")
+        self.client.post("/api/web/state", json={"session_id": "hardware", "gallery_id": "clocks"})
+        self.client.post("/api/web/state", json={"session_id": "hardware", "gallery_id": "ceramics"})
+        result = self.guide(text="你是谁？").json()
+        self.assertEqual(result["character_id"], "tang_ying")
+        self.assertEqual(result["role_selection"], "scene_default")
+
+    def test_embodied_prompt_does_not_change_web_prompt(self):
+        captured = []
+
+        async def stream(messages, temperature):
+            captured.extend(messages)
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="朕从宫廷审美讲起。"))])
+
+        with patch.object(application.ai_service, "stream", new=stream):
+            response = self.client.post("/api/stackchan/guide", headers=self.headers, json={
+                "session_id": "hardware", "gallery_id": "ceramics", "text": "乾隆，你是谁？",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("不是机器人转述", json.dumps(captured, ensure_ascii=False))
+        self.assertIn("不冒充亲手制作", json.dumps(captured, ensure_ascii=False))
+
     def test_read_commands_does_not_create_new_voice_events(self):
         result = self.guide().json()
         for _ in range(2):
@@ -195,6 +245,13 @@ class StackchanContractTests(unittest.TestCase):
 
 
 class McpAdapterTests(unittest.TestCase):
+    def test_spoken_name_selection_ignores_mentions_inside_questions(self):
+        aliases = {"乾隆": "qianlong", "唐英": "tang_ying"}
+        self.assertEqual(named_role("请让乾隆来说", aliases), "qianlong")
+        self.assertEqual(named_role("换唐英回答", aliases), "tang_ying")
+        self.assertIsNone(named_role("唐英和乾隆有什么不同？", aliases))
+        self.assertIsNone(named_role("这件和乾隆有关吗？", aliases))
+
     def test_enabled_internal_bridge_gets_process_only_auth_and_disabled_bridge_does_not(self):
         with patch.dict(os.environ, {"ENABLE_STACKCHAN_MCP_BRIDGE": "false", "DEVICE_API_TOKEN": ""}):
             application.prepare_stackchan_bridge()
@@ -213,24 +270,43 @@ class McpAdapterTests(unittest.TestCase):
     def test_adapter_forwards_role_to_shared_backend_without_extra_model(self):
         with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "hall-01"}), patch.object(adapter, "guide_backend", return_value={"schema_version": 2, "text": "trusted", "request_fingerprint": "private"}) as backend:
             result = asyncio.run(adapter.palace_museum_guide("question", target_character_id="qianlong", max_chars=1))
-        self.assertTrue(result["success"])
-        self.assertEqual(result["text"], "trusted")
-        self.assertNotIn("request_fingerprint", result)
+        self.assertTrue(result.structuredContent["success"])
+        self.assertEqual(result.content[0].text, "trusted")
+        self.assertNotIn("request_fingerprint", result.structuredContent)
         self.assertEqual(backend.call_args.args[0]["target_character_id"], "qianlong")
         self.assertEqual(backend.call_args.args[0]["session_id"], "hall-01")
 
     def test_adapter_cannot_access_a_different_exhibit_session(self):
         with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "hall-01"}), patch.object(adapter, "guide_backend") as backend:
             result = asyncio.run(adapter.palace_museum_guide("question", session_id="another"))
-        self.assertFalse(result["success"])
+        self.assertFalse(result.structuredContent["success"])
+        self.assertTrue(result.isError)
         backend.assert_not_called()
 
     def test_adapter_http_error_does_not_leak_response_or_url_tokens(self):
         error = urllib.error.HTTPError("https://example.test/?token=SECRET", 401, "SECRET", {}, None)
         with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "hall-01"}), patch.object(adapter, "guide_backend", side_effect=error):
             result = asyncio.run(adapter.palace_museum_guide("question"))
-        self.assertFalse(result["success"])
-        self.assertNotIn("SECRET", json.dumps(result))
+        self.assertFalse(result.structuredContent["success"])
+        self.assertNotIn("SECRET", result.model_dump_json())
+
+    def test_structured_roles_are_not_audible_and_legacy_combined_text_is_ignored(self):
+        result = adapter.speech_result({
+            "text": "乾隆皇帝：朕先看。唐英：我讲工艺。", "event_id": "private-event",
+            "turns": [{"speaker_id": "qianlong", "text": "朕先看。"}, {"speaker_id": "tang_ying", "text": "我讲工艺。"}],
+            "image_seen": False, "observation_source": "device_reported_text", "playback_acknowledged": False,
+        }, "unused")
+        self.assertEqual(result.content[0].text, "朕先看。\n我讲工艺。")
+        self.assertEqual(result.structuredContent["turns"][0]["speaker_id"], "qianlong")
+        self.assertFalse(result.structuredContent["image_seen"])
+        self.assertFalse(result.structuredContent["playback_acknowledged"])
+
+    def test_camera_tools_keep_request_handle_out_of_speech(self):
+        with patch.object(adapter, "request_observation_result", return_value={"request_id": "camera-handle", "status": "awaiting_consent"}):
+            result = asyncio.run(adapter.palace_request_observation("look"))
+        self.assertEqual(result.structuredContent["request_id"], "camera-handle")
+        self.assertIn("可以", result.content[0].text)
+        self.assertNotIn("camera-handle", result.content[0].text)
 
     def test_adapter_rejects_cleartext_remote_or_embedded_secret_urls(self):
         for url in ("http://remote.example", "https://user:secret@example.test", "https://example.test?key=secret"):
@@ -275,14 +351,16 @@ class McpStdioTests(unittest.IsolatedAsyncioTestCase):
             params = StdioServerParameters(command=sys.executable, args=[str(adapter.ROOT / "stackchan_mcp_server.py")], env=env)
             async with stdio_client(params) as (reader, writer):
                 async with ClientSession(reader, writer) as session:
-                    await session.initialize()
+                    initialized = await session.initialize()
+                    self.assertIn("不是转述员", initialized.instructions)
                     listed = await session.list_tools()
                     self.assertEqual([item.name for item in listed.tools], EXPECTED_TOOLS)
                     result = await session.call_tool("palace_museum_guide", {"question": "explain", "target_character_id": "tang_ying"})
                     self.assertFalse(result.isError)
                     text = "".join(item.text for item in result.content if item.type == "text")
-                    self.assertIn("fixture-event", text)
-                    self.assertIn('"playback_acknowledged": false', text)
+                    self.assertEqual(text, "A verified fixture line.")
+                    self.assertEqual(result.structuredContent["event_id"], "fixture-event")
+                    self.assertFalse(result.structuredContent["playback_acknowledged"])
 
         try:
             await asyncio.wait_for(verify(), timeout=25)

@@ -29,7 +29,7 @@ from palace_services.agent_runtime import actor_runtime_defaults, build_turn_can
 from palace_services.ai import AIClient
 from palace_services.config import AISettings
 from palace_services.delivery import acknowledge_delivery, queue_delivery
-from palace_services.stackchan import resolve_context as resolve_stackchan_context
+from palace_services.stackchan import named_role, spoken_dialogue, resolve_context as resolve_stackchan_context
 from palace_services.vision import (
     CameraConsent, CameraRequest, ReportedObservation, MAX_IMAGE_BYTES,
     OBSERVATION_TTL_MS, analyze_image, current_request, new_request,
@@ -2246,7 +2246,7 @@ async def health():
         "uptime_seconds": max(0, int(time.time() - APP_STARTED_AT)),
         "ai": ai_health_snapshot(),
         "stackchan_mcp": bridge,
-        "features": {"stackchan_protocol": 2, "camera_observation": 1, "mcp_tools": 5},
+        "features": {"stackchan_protocol": 2, "camera_observation": 1, "mcp_tools": 5, "embodied_speech": 1},
     }
 
 
@@ -2626,6 +2626,7 @@ def build_world_chat_messages(
     speaker_id: str,
     observation: dict[str, Any] | None = None,
     camera_request_pending: bool = False,
+    embodied: bool = False,
 ) -> list[dict[str, str]]:
     persona = world_turn_persona(speaker_id)
     contexts = retrieve_palace_contexts(payload.text, gallery, artifact)
@@ -2708,7 +2709,7 @@ def build_world_chat_messages(
         system += "\n这次只补充你自己的观察立场，不重复专题人物已解释的工艺。乾隆只从宫廷使用与审美作简短点评。"
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
     if observation:
-        messages.append(observation_context(observation))
+        messages.append(observation_context(observation, embodied=embodied))
     elif camera_request_pending:
         messages.append({"role": "system", "content": "游客希望你观察实物，但尚未获得拍照授权，也没有图像。先询问是否同意单次拍照，不描述不存在的画面。"})
     # Browser history is a display log, not an authority on who witnessed a line.
@@ -2877,7 +2878,17 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
         speaker_id,
         observation,
         camera_request_pending,
+        delivery_channel == "stackchan",
     )
+    if delivery_channel == "stackchan":
+        messages.append({"role": "system", "content": (
+            "本轮你通过StackChan这个现实身体直接与游客交谈。当前发言者就是你所扮演的角色，"
+            "不是机器人转述角色的话。只给出可直接说出的第一人称台词：乾隆以朕自称，其他人物保持本人的口吻。"
+            "不要加姓名标签、‘某某说’、‘我替某某转述’、‘据设备转述’或幕后技术说明。"
+            "观察来源和角色名称由系统元数据记录，不需要每句播报。"
+            "仅引用本轮有效观察；没有图像或观察结果时不能假装看见，更不能虚构已拍照、已执行动作或已播放完成。"
+            "身份体验不改变史实边界，不冒充亲手制作未参与的文物，不鉴定眼前物品的年代或真伪。"
+        )})
 
     def context_is_current() -> bool:
         latest = read_world_state(payload.session_id)
@@ -2963,7 +2974,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             full_text = "我先听你再问一次。"
             yield sse_event("token", {"text": full_text})
         if observation and source == "fallback":
-            full_text = visual_fallback(observation)
+            full_text = visual_fallback(observation, embodied=delivery_channel == "stackchan")
         full_text = clean_world_dialogue(full_text, speaker_id)
         if not full_text:
             source = "fallback"
@@ -2982,7 +2993,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             full_text = fact_result["text"]
             source = "grounded"
         if observation:
-            guarded = ground_visual_reply(full_text, observation)
+            guarded = ground_visual_reply(full_text, observation, embodied=delivery_channel == "stackchan")
             if guarded != full_text:
                 full_text, source = guarded, "grounded"
         verification = fact_result["status"]
@@ -3362,6 +3373,13 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
         if not stackchan_context_current(previous, read_world_state(session), web):
             raise HTTPException(status_code=409, detail="stale_device_turn")
         return previous
+    target_id = payload.target_character_id or named_role(payload.text, load_character_registry().get("alias_to_id", {}))
+    role_selection = "explicit" if target_id else "scene_default"
+    if (not target_id and previous.get("context_id") == web.get("context_id")
+            and previous.get("gallery_id") == gallery_id and previous.get("artifact_id") == artifact_id
+            and stackchan_context_current(previous, read_world_state(session), web)):
+        target_id = previous.get("active_role_id") or previous.get("character_id")
+        role_selection = "continuation" if target_id else "scene_default"
     # Voice navigation must establish exactly the same context used by the browser.
     publish_web_state({
         "source": "stackchan_mcp", "gallery_id": gallery_id, "gallery_name": gallery["name"],
@@ -3377,7 +3395,7 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
             observation_request = issue_camera_request(CameraRequest(session_id=session, question=payload.text))
     response = await generate_world_chat(WorldChatStreamRequest(
         session_id=session, gallery_id=gallery_id, artifact_id=artifact_id,
-        text=payload.text, target_character_id=payload.target_character_id,
+        text=payload.text, target_character_id=target_id,
         ensemble=False,
         observation_id=payload.observation_id,
     ), delivery_channel="stackchan", camera_request_pending=bool(observation_request))
@@ -3396,10 +3414,13 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
             raise HTTPException(status_code=409, detail="device_context_changed")
         names = load_character_registry()["characters"]
         turns = [{**turn, "display_name": names[turn["speaker_id"]]["name"]} for turn in done["turns"]]
-        text = "\n".join(f"{turn['display_name']}：{turn['text']}" for turn in turns) if len({t["speaker_id"] for t in turns}) > 1 else done["text"]
+        text = spoken_dialogue(turns)
         result = publish_stackchan_state({
             "schema_version": 2, "source": "stackchan_mcp", "session_id": session,
             "turn_id": state["current_turn_id"], "question": payload.text, "text": text,
+            "speech_text": text, "speech_mode": "embodied_role", "speak_role_names": False,
+            "active_role_id": turns[-1]["speaker_id"], "role_selection": role_selection,
+            "context_id": read_web_state(session).get("context_id"),
             "turns": turns, "character_id": done["speaker_id"], "persona": done["display_name"],
             "gallery_id": gallery_id, "gallery_name": gallery["name"], "artifact_id": artifact_id,
             "artifact_title": artifact["title"] if artifact else None,

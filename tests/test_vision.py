@@ -208,12 +208,15 @@ class CameraContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn("没有收到原图", json.dumps(captured, ensure_ascii=False))
         self.assertIn("网页选品只是比较参考", json.dumps(captured, ensure_ascii=False))
+        self.assertFalse(response.json()["image_seen"])
+        self.assertEqual(response.json()["observation_source"], "device_reported_text")
+        self.assertNotIn("据设备转述", response.json()["speech_text"])
 
     def test_visual_mcp_refuses_to_invent_observation(self):
-        with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "camera"}), patch.object(adapter, "palace_observation_status", return_value={"active": False}):
+        with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "camera"}), patch.object(adapter, "observation_status_result", return_value={"active": False}):
             result = asyncio.run(adapter.palace_visual_guide("what is here"))
-        self.assertFalse(result["success"])
-        self.assertFalse(result["image_seen"])
+        self.assertFalse(result.structuredContent["success"])
+        self.assertFalse(result.structuredContent["image_seen"])
 
     def test_visual_reply_does_not_identify_current_object_as_imperial_artifact(self):
         observation = {"image_seen": True, "visible_details": ["圆形器口", "蓝色表面"]}
@@ -225,10 +228,11 @@ class CameraContractTests(unittest.TestCase):
         pending = {"request_id": "waiting", "status": "awaiting_consent"}
         reported = {"request_id": "waiting", "observation": {"id": "text-result", "source": "device_reported_text", "image_seen": False}}
         with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "camera"}), \
-                patch.object(adapter, "palace_observation_status", return_value=pending), \
+                patch.object(adapter, "observation_status_result", return_value=pending), \
                 patch.object(adapter, "camera_backend", return_value=reported) as backend, \
-                patch.object(adapter, "palace_museum_guide", return_value={"success": True, "text": "据设备转述。"}) as guide:
+                patch.object(adapter, "museum_guide_result", return_value={"success": True, "text": "杯口呈圆形。"}) as guide:
             result = asyncio.run(adapter.palace_visual_guide("look", observed_details="Blue surface", target_character_id="tang_ying"))
-        self.assertFalse(result["image_seen"])
+        self.assertFalse(result.structuredContent["image_seen"])
+        self.assertEqual(result.content[0].text, "杯口呈圆形。")
         self.assertEqual(backend.call_args.args[1]["request_id"], "waiting")
         self.assertEqual(guide.call_args.kwargs["observation_id"], "text-result")
