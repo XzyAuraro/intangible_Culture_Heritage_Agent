@@ -2246,7 +2246,7 @@ async def health():
         "uptime_seconds": max(0, int(time.time() - APP_STARTED_AT)),
         "ai": ai_health_snapshot(),
         "stackchan_mcp": bridge,
-        "features": {"stackchan_protocol": 2, "camera_observation": 1, "mcp_tools": 5, "embodied_speech": 1},
+        "features": {"stackchan_protocol": 2, "camera_observation": 1, "mcp_tools": 5, "embodied_speech": 1, "mcp_role_aliases": 1},
     }
 
 
@@ -3373,7 +3373,9 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
         if not stackchan_context_current(previous, read_world_state(session), web):
             raise HTTPException(status_code=409, detail="stale_device_turn")
         return previous
-    target_id = payload.target_character_id or named_role(payload.text, load_character_registry().get("alias_to_id", {}))
+    requested_role = (payload.target_character_id or "").strip()
+    target_id = (resolve_character_id({"name": requested_role}) or requested_role) if requested_role else None
+    target_id = target_id or named_role(payload.text, load_character_registry().get("alias_to_id", {}))
     role_selection = "explicit" if target_id else "scene_default"
     if (not target_id and previous.get("context_id") == web.get("context_id")
             and previous.get("gallery_id") == gallery_id and previous.get("artifact_id") == artifact_id

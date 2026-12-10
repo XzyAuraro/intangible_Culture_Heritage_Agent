@@ -63,6 +63,45 @@ def guide_backend(payload: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def guide_http_error(exc: urllib.error.HTTPError) -> dict[str, Any]:
+    detail = ""
+    try:
+        body = json.loads(exc.read(4096)) if exc.fp is not None else {}
+        if isinstance(body, dict) and isinstance(body.get("detail"), str):
+            detail = body["detail"]
+    except (ValueError, OSError):
+        pass
+    # Match only known categories; never expose arbitrary upstream messages or credentials.
+    reason, text = "backend_unavailable", "讲解服务暂时没有完成这次请求，请稍后再试。"
+    if exc.code == 403 and detail == "设备只能访问绑定的展台会话。":
+        reason, text = "session_mismatch", "设备只能访问绑定的展台会话，请打开配对网页后选馆。"
+    elif exc.code in {401, 403}:
+        reason, text = "device_auth_failed", "设备身份校验未通过，需要检查服务端的设备配置。"
+    elif exc.code == 422:
+        if detail == "该角色不能作为回答者。":
+            reason, text = "invalid_speaker", "没有识别到可讲解的角色，请点名乾隆或本馆讲解者。"
+        elif detail == "该角色不属于当前展馆，请选择本馆讲解者。":
+            reason, text = "speaker_outside_scene", "这位讲解者不负责当前展馆，请选择本馆讲解者或乾隆。"
+        elif detail == "请选择网页展馆，或说出要参观的展馆名称。":
+            reason, text = "gallery_required", "还没有确定展馆，请先在配对网页选馆，或直接说出展馆名称。"
+        else:
+            reason, text = "invalid_arguments", "这次工具参数不正确，请按游客原问题重新发起讲解。"
+    elif exc.code == 409:
+        if detail.startswith("当前场景不能执行该人物行动："):
+            reason, text = "scene_action_rejected", "当前场景暂不能让这位人物发言，请重新点名本馆讲解者或乾隆。"
+        elif detail.startswith("camera_"):
+            reason, text = "observation_expired", "这次观察已失效，请重新发起一次实物观察。"
+        else:
+            reason, text = "context_changed", "刚才的场景或对话已变化，请停留在当前展馆后再问一次。"
+    elif exc.code == 404:
+        reason, text = "entity_not_found", "没有找到指定的展馆或文物，请换一个明确名称。"
+    elif exc.code == 429:
+        reason, text = "rate_limited", "提问有点密集，请稍等一下再问。"
+    logger.warning("Museum backend rejected MCP request: HTTP %s reason=%s", exc.code, reason)
+    return {"success": False, "text": text, "error": f"backend_http_{exc.code}",
+            "reason": reason, "http_status": exc.code, "playback_acknowledged": False}
+
+
 def backend_request(path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     base = os.getenv("STACKCHAN_BACKEND_URL", f"http://127.0.0.1:{os.getenv('PORT', '8000')}").strip().rstrip("/")
     parsed = urlsplit(base)
@@ -121,8 +160,7 @@ async def museum_guide_result(
             if key not in {"request_fingerprint", "request_id"}
         }
     except urllib.error.HTTPError as exc:
-        logger.warning("Museum backend rejected MCP request: HTTP %s", exc.code)
-        return {"success": False, "text": "本次讲解没有接通，请确认网页选馆与设备配对。", "error": f"backend_http_{exc.code}", "playback_acknowledged": False}
+        return guide_http_error(exc)
     except (ValueError, OSError) as exc:
         logger.warning("Museum MCP request failed: %s", type(exc).__name__)
         return {"success": False, "text": "故宫讲解服务暂未接通，请检查展台配置后重试。", "error": type(exc).__name__, "playback_acknowledged": False}
@@ -209,6 +247,7 @@ async def palace_museum_guide(
     """故宫角色直接发言；讲解、点名、你是谁、继续讲等追问均调用。只原样说出content文本，不加姓名或转述。
 
     当前选品跟随绑定网页；不指定target_character_id时由后台保持当前角色。状态只在structuredContent中，不朗读。
+    点名乾隆可用qianlong、乾隆或乾隆皇帝，唐英可用tang_ying或唐英；其他角色接受已登记的中文名或内部ID。
     needs_observation表示尚需同意和真实拍照；工具不拍照、不控制硬件，也不代表已播放。
     """
     result = await museum_guide_result(question, gallery_id, artifact_id, max_chars, session_id, target_character_id, observation_id)

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import io
 import os
 import tempfile
 import sys
@@ -30,7 +31,7 @@ class StackchanContractTests(unittest.TestCase):
         application.init_state_db()
         self.client = TestClient(application.app)
         self.headers = {"X-Device-Token": "fixture-only-secret"}
-        self.env = patch.dict(os.environ, {"DEVICE_API_TOKEN": "fixture-only-secret", "STACKCHAN_SESSION_ID": ""})
+        self.env = patch.dict(os.environ, {"DEVICE_API_TOKEN": "fixture-only-secret", "STACKCHAN_SESSION_ID": "", "AI_RATE_LIMIT_PER_MINUTE": "1000"})
         self.env.start()
 
     def tearDown(self):
@@ -115,6 +116,28 @@ class StackchanContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["verification"], "corrected")
         self.assertNotIn("\u5510\u82f1\u4eb2\u624b\u5236\u4f5c\u6bcf\u4e00\u4ef6", response.json()["text"])
+
+    def test_chinese_role_tool_arguments_match_canonical_ids_in_every_gallery(self):
+        for gallery in application.load_palace()["galleries"]:
+            for target in ("qianlong", "乾隆", "乾隆皇帝", " 乾隆 "):
+                with self.subTest(gallery=gallery["id"], target=target):
+                    result = self.guide(session=f"aliases-{gallery['id']}", gallery_id=gallery["id"],
+                                        target_character_id=target, text="你是谁？").json()
+                    self.assertEqual(result.get("character_id"), "qianlong", result)
+                    self.assertFalse(result["playback_acknowledged"])
+
+    def test_qianlong_alias_can_delegate_clock_question_after_voice_navigation(self):
+        self.assertEqual(self.guide(text="请带我去钟表馆").status_code, 200)
+        result = self.guide(target_character_id="乾隆皇帝", text="让乾隆来讲解当前展馆").json()
+        self.assertEqual(result.get("gallery_id"), "clocks", result)
+        self.assertEqual({turn["speaker_id"] for turn in result["turns"]}, {"qianlong", "clockmaker"})
+
+    def test_role_aliases_do_not_bypass_speech_or_gallery_constraints(self):
+        self.assertEqual(self.guide(target_character_id="唐英", text="你是谁？").json()["character_id"], "tang_ying")
+        self.assertEqual(self.guide(target_character_id="not-a-role").status_code, 422)
+        self.assertEqual(self.guide(target_character_id="游客").status_code, 422)
+        self.client.post("/api/web/state", json={"session_id": "hardware", "gallery_id": "clocks"})
+        self.assertEqual(self.guide(target_character_id="唐英").status_code, 422)
 
     def test_playback_receipts_need_hardware_auth_and_start(self):
         result = self.guide().json()
@@ -289,6 +312,35 @@ class McpAdapterTests(unittest.TestCase):
             result = asyncio.run(adapter.palace_museum_guide("question"))
         self.assertFalse(result.structuredContent["success"])
         self.assertNotIn("SECRET", result.model_dump_json())
+
+    def test_http_errors_have_safe_specific_reasons_instead_of_pairing_for_everything(self):
+        cases = [
+            (422, "该角色不能作为回答者。", "invalid_speaker"),
+            (422, "该角色不属于当前展馆，请选择本馆讲解者。", "speaker_outside_scene"),
+            (422, "请选择网页展馆，或说出要参观的展馆名称。", "gallery_required"),
+            (409, "device_context_changed", "context_changed"),
+            (409, "当前场景不能执行该人物行动：target_not_present", "scene_action_rejected"),
+            (401, "SECRET", "device_auth_failed"),
+            (403, "设备只能访问绑定的展台会话。", "session_mismatch"),
+            (429, "SECRET", "rate_limited"),
+            (500, "SECRET", "backend_unavailable"),
+        ]
+        for status, detail, reason in cases:
+            with self.subTest(status=status, reason=reason):
+                error = urllib.error.HTTPError("https://backend.test/?token=SECRET", status, "SECRET", {}, io.BytesIO(json.dumps({"detail": detail}).encode()))
+                with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "hall-01"}), patch.object(adapter, "guide_backend", side_effect=error):
+                    result = asyncio.run(adapter.palace_museum_guide("question"))
+                self.assertTrue(result.isError)
+                self.assertEqual(result.structuredContent["reason"], reason)
+                self.assertEqual(result.structuredContent["http_status"], status)
+                self.assertNotIn("SECRET", result.model_dump_json())
+
+    def test_http_error_body_is_bounded_and_non_json_does_not_leak(self):
+        body = io.BytesIO(b'SECRET' * 2000)
+        error = urllib.error.HTTPError("https://backend.test", 502, "error", {}, body)
+        result = adapter.guide_http_error(error)
+        self.assertEqual(body.tell(), 4096)
+        self.assertNotIn("SECRET", json.dumps(result))
 
     def test_structured_roles_are_not_audible_and_legacy_combined_text_is_ignored(self):
         result = adapter.speech_result({
