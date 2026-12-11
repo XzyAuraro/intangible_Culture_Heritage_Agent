@@ -1,4 +1,4 @@
-const CACHE_NAME = "palace-v79-approved-gameplay-readability";
+const CACHE_NAME = "palace-v80-readability-voice-sync";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
@@ -13,13 +13,13 @@ const CRITICAL_ASSETS = [
   "./web/camera-observer.js?v=20261208-camera-v1",
   "./web/visit-room.js?v=20261211-approved-gameplay-v1",
   "./web/visit-room.css?v=20261211-visitor-replies-v2",
-  "./web/story-stage.js?v=20261211-approved-gameplay-v1",
-  "./web/story-stage.css?v=20261211-approved-gameplay-v1",
+  "./web/story-stage.js?v=20261212-readability-voice-v2",
+  "./web/story-stage.css?v=20261212-readability-voice-v2",
   "./web/world-intro.js?v=20261211-visitor-replies-v2",
   "./web/world-intro.css?v=20261211-shared-visit-v2",
   "./web/game-world.css?v=20261211-shared-visit-v2",
   "./web/world-life.js?v=20261211-approved-gameplay-v1",
-  "./web/world-life.css?v=20261211-approved-gameplay-v1",
+  "./web/world-life.css?v=20261212-readability-voice-v2",
   "./assets/intro/palace-night.webp",
   "./assets/intro/liuguang-realm.webp",
   "./assets/intro/between-worlds.webp",

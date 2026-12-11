@@ -56,6 +56,18 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.root.querySelectorAll('.story-actor').forEach((actor) => actor.classList.remove('voicing', 'is-walking'));
   }
 
+  currentSpeechBubble() {
+    return this.root.querySelector('.speaking .story-speech');
+  }
+
+  holdSpeechForVoice() {
+    this.currentSpeechBubble()?.classList.add('speech-awaiting-voice');
+  }
+
+  revealSpeech() {
+    this.currentSpeechBubble()?.classList.remove('speech-awaiting-voice');
+  }
+
   clear() {
     this.stop();
     this.lines = []; this.urls = []; this.index = -1;
@@ -417,14 +429,17 @@ window.PalaceStoryStage = class PalaceStoryStage {
     const name = this.character(line.character_id).name;
     const current = () => epoch === this.epoch && token === this.lineToken;
     if (!this.voice || line.character_id === 'visitor') {
+      this.revealSpeech();
       this.status(`${name} · 文字对话`);
       if (index === this.lines.length - 1) this.complete();
       return;
     }
+    this.holdSpeechForVoice();
     this.status(`${name} · 正在准备语音`);
     const url = await this.voiceUrl(index, current);
     if (!current()) return;
     if (!url) {
+      this.revealSpeech();
       this.status('本句语音暂不可用，可阅读气泡或继续下一句');
       this.onPlayback('failed', line);
       return;
@@ -433,6 +448,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     if (this.audio.dataset) this.audio.dataset.playbackToken = `${epoch}:${token}`;
     this.audio.onplay = () => {
       if (!current()) return;
+      this.revealSpeech();
       this.root.querySelector('.speaking')?.classList.add('voicing');
       this.status(`${name} · 正在说话`);
       this.onPlayback('playing', line);
@@ -442,6 +458,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     };
     this.audio.onerror = () => {
       if (!current()) return;
+      this.revealSpeech();
       this.status('本句语音加载失败，可重听或继续');
       this.onPlayback('failed', line);
     };
@@ -460,6 +477,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
       const ready = await this.waitUntilPlayable(current);
       if (!current() || this.paused) return;
       if (!ready) {
+        this.revealSpeech();
         this.status('语音准备超时，可阅读气泡或点击重听');
         this.onPlayback('failed', line);
         return;
@@ -503,6 +521,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     } catch {
       if (!current()) return;
       this.paused = true;
+      this.revealSpeech();
       this.status('点击“继续播放”开启本句语音');
     }
   }
@@ -554,6 +573,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     clearTimeout(this.timer);
     if (this.paused) {
       this.audio.pause();
+      this.revealSpeech();
       this.status('已暂停');
       this.onPlayback('paused', this.lines[this.index]);
     } else if (this.audio.ended && !this.finished) this.next();

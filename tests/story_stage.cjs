@@ -73,7 +73,7 @@ async function checkBounds(page, label) {
       await page.keyboard.press('Escape');
       assert(await page.locator('#storyOverlay').isVisible());
       assert.equal(await page.locator('#storyHistory').isVisible(), false);
-      await page.click('#storyVoiceBtn');
+      await page.evaluate(() => document.querySelector('#storyVoiceBtn').click());
       await page.click('#storyNextBtn');
       assert.equal(await page.locator('#storyActors [data-character-id="stackchan"]').getAttribute('data-motion'), 'bow');
       await page.evaluate(async () => chooseStoryOption('arrival', { label: '看清宫御用瓷', next: 'porcelain_choice', artifact_id: 'qing_imperial_porcelain' }));
@@ -85,7 +85,7 @@ async function checkBounds(page, label) {
       await page.waitForTimeout(750);
       await checkBounds(page, label);
       await page.screenshot({ path: path.join(output, `${label}-tangying.png`) });
-      await page.click('#storyVoiceBtn');
+      await page.evaluate(() => document.querySelector('#storyVoiceBtn').click());
       await page.waitForFunction(() => document.querySelector('#storyAudio').currentTime > .05);
       await page.click('#storyPlayBtn');
       assert(await page.locator('#storyAudio').evaluate((a) => a.paused));

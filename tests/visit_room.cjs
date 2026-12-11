@@ -156,7 +156,11 @@ async function run() {
       assert.equal(await page.locator('#nftOverlay').isVisible(), false);
       await page.click('#roomGiftBtn');
       assert.equal(await page.locator('#storyActors').getAttribute('data-speaker'), 'qianlong');
-      assert((await page.locator('.story-speech:not([hidden])').innerText()).includes('赠你这位未来来客'));
+      await page.waitForFunction(() => {
+        const bubble = document.querySelector('.story-speech:not([hidden])');
+        return bubble && !bubble.classList.contains('speech-awaiting-voice')
+          && bubble.textContent.includes('赠你这位未来来客');
+      });
       await page.waitForSelector('#nftOverlay.active');
       assert.equal(await page.locator('#nftTitle').innerText(), '清宫御用瓷');
       assert((await page.locator('#nftPersona').innerText()).includes('乾隆皇帝'));

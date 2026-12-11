@@ -70,6 +70,19 @@
   overflow: visible;
 }
 #storyOverlay .story-speech[hidden] { display: none; }
+#storyOverlay .story-speech.speech-awaiting-voice p,
+#storyOverlay .story-speech.speech-awaiting-voice .story-speech-pages {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+#storyOverlay .story-speech.speech-awaiting-voice::before {
+  content: "语音准备中…";
+  position: absolute;
+  inset: 34px 18px auto;
+  color: #718078;
+  font-size: 14px;
+}
 #storyOverlay .story-actor[data-side="left"] .story-speech,
 #storyOverlay .story-actor[data-side="right"] .story-speech { left: auto; right: auto; transform: none; }
 .story-speech::after {
