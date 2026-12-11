@@ -364,6 +364,104 @@ def retrieve_character_memory(
     return result
 
 
+def retrieve_visit_memory(
+    state: dict[str, Any] | None,
+    question: str,
+    *,
+    current_gallery_id: str | None = None,
+    gallery_names: dict[str, str] | None = None,
+    limit: int = 8,
+) -> list[dict[str, Any]]:
+    """Retrieve actual visitor events across halls for one isolated session."""
+    if not state:
+        return []
+    gallery_names = gallery_names or {}
+    compact_question = "".join(
+        char for char in str(question) if char not in "，。！？；：,.!?;: \n\t"
+    )
+    question_terms = {
+        compact_question[index:index + 2]
+        for index in range(max(0, len(compact_question) - 1))
+        if compact_question[index:index + 2]
+    }
+    named_galleries: set[str] = set()
+    for gallery_id, name_spec in gallery_names.items():
+        names = [name for name in str(name_spec or "").replace("/", " ").split() if name]
+        if any(name in str(question) for name in names):
+            named_galleries.add(gallery_id)
+    now = int(time.time() * 1000)
+    allowed_types = {
+        "visitor_question",
+        "answer_given",
+        "visitor_correction",
+        "speaker_preference",
+        "understanding_need",
+    }
+    scored: list[tuple[float, dict[str, Any]]] = []
+    for item in (state.get("memory_events") or [])[-200:]:
+        if not isinstance(item, dict) or item.get("type") not in allowed_types:
+            continue
+        if (
+            named_galleries
+            and item.get("gallery_id") not in named_galleries
+            and item.get("gallery_id") != current_gallery_id
+        ):
+            continue
+        haystack = f"{item.get('topic', '')}{item.get('text', '')}"
+        score = float(item.get("importance") or 2) * 0.35
+        if item.get("type") in {"visitor_question", "answer_given"}:
+            score += 2.0
+        if current_gallery_id and item.get("gallery_id") == current_gallery_id:
+            score += 1.4
+        if named_galleries and item.get("gallery_id") in named_galleries:
+            score += 7.0
+        if question_terms:
+            score += min(4.0, sum(0.35 for term in question_terms if term in haystack))
+        age_seconds = max(0.0, (now - int(item.get("at") or now)) / 1000)
+        score += max(0.0, 1.2 - age_seconds / 86400)
+        scored.append((score, item))
+    scored.sort(
+        key=lambda pair: (pair[0], int(pair[1].get("at") or 0)),
+        reverse=True,
+    )
+    return [item for _, item in scored[:limit]]
+
+
+def visit_memory_brief(
+    state: dict[str, Any] | None,
+    question: str,
+    *,
+    current_gallery_id: str | None = None,
+    gallery_names: dict[str, str] | None = None,
+    limit: int = 8,
+) -> str:
+    entries = retrieve_visit_memory(
+        state,
+        question,
+        current_gallery_id=current_gallery_id,
+        gallery_names=gallery_names,
+        limit=limit,
+    )
+    if not entries:
+        return "没有找到此前真实发生、且与本轮问题相关的跨馆参观记录。"
+    gallery_names = gallery_names or {}
+    labels = {
+        "visitor_question": "今客曾问",
+        "answer_given": "当时实际回答",
+        "visitor_correction": "今客曾纠正",
+        "speaker_preference": "今客曾指定",
+        "understanding_need": "今客曾表示未听懂",
+    }
+    lines: list[str] = []
+    for item in entries:
+        gallery_spec = str(gallery_names.get(str(item.get("gallery_id") or ""), "未知场馆"))
+        gallery = gallery_spec.replace("/", " ").split()[0] if gallery_spec else "未知场馆"
+        lines.append(
+            f"[{gallery}] {labels.get(item.get('type'), '记录')}：{item.get('text', '')}"
+        )
+    return "；".join(lines)
+
+
 def unresolved_threads_for(
     state: dict[str, Any] | None,
     character_id: str,

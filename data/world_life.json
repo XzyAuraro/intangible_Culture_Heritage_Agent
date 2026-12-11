@@ -1,0 +1,274 @@
+{
+  "version": 1,
+  "status": "implemented",
+  "hub": {
+    "title": "故人小院",
+    "subtitle": "居所是故人生活的地方；展馆则是他们今日与今客谈论器物的场所。",
+    "background": "assets/intro/liuguang-realm.webp"
+  },
+  "residences": [
+    {
+      "id": "yushang_zhai",
+      "name": "御赏斋",
+      "character_id": "qianlong",
+      "status": "乾隆正在案前品鉴一幅书画，想听听后世来客的看法。",
+      "story_id": "qianlong_mind",
+      "tone": "amber",
+      "open_condition": "任何时候都可以拜访",
+      "summary": "这里不是原状陈列，而是乾隆在留光境中的私人赏鉴空间。"
+    },
+    {
+      "id": "yaohuo_ju",
+      "name": "窑火居",
+      "character_id": "tang_ying",
+      "status": "唐英正在试一种新的釉色，炉火尚未熄。",
+      "story_id": "tang_ying_fire",
+      "tone": "kiln",
+      "open_condition": "任何时候都可以拜访",
+      "summary": "这里记录唐英的试釉、笔记和对无名工匠的牵挂。"
+    },
+    {
+      "id": "guren_ting",
+      "name": "故人庭",
+      "character_id": "qianlong",
+      "status": "乾隆与唐英正在庭中争论一器之美。",
+      "story_id": "guren_courtyard",
+      "tone": "jade",
+      "open_condition": "完成一次展馆问答后更有话题",
+      "summary": "不同身份的人在这里相遇，展馆之外的日常由此展开。"
+    },
+    {
+      "id": "liuguang_yi",
+      "name": "留光驿",
+      "character_id": "stackchan",
+      "status": "StackChan 正在整理故人的来信和今客的《人间书》。",
+      "story_id": "station_letters",
+      "tone": "night",
+      "open_condition": "始终开放",
+      "summary": "StackChan 的居所，也是来信、参观记录和两界消息的归档处。"
+    }
+  ],
+  "gallery_status": {
+    "architecture": [
+      {"character_id": "yangshi_lei_craftsman", "status": "正在核对一张转角屋架的图样。"}
+    ],
+    "clocks": [
+      {"character_id": "clockmaker", "status": "正在听一座活动钟的报时声。"},
+      {"character_id": "zaobanchu_officer", "status": "在看钟表验收记录。"}
+    ],
+    "treasures": [
+      {"character_id": "treasure_keeper", "status": "正在登记一件地方贡品的来历。"},
+      {"character_id": "qianlong", "status": "偶尔会来问一件珍宝是否该留在御赏斋。"}
+    ],
+    "ceramics": [
+      {"character_id": "tang_ying", "status": "正在比较两种釉色，窑火还亮着。"},
+      {"character_id": "qianlong", "status": "传来消息：陛下想听后人怎样评价这批器物。"}
+    ],
+    "calligraphy": [
+      {"character_id": "calligrapher_editor", "status": "正在核对题跋、印章和著录。"},
+      {"character_id": "qianlong", "status": "刚在御赏斋读完一幅画，暂未入馆。"}
+    ],
+    "sculpture": [
+      {"character_id": "sculptor", "status": "正在绕到石像侧面看衣纹与体量。"}
+    ],
+    "bronzes": [
+      {"character_id": "bronze_editor", "status": "正在对读青铜铭文与《西清古鉴》图录。"},
+      {"character_id": "qianlong", "status": "可能随时来问一件古器的清宫来路。"}
+    ],
+    "furniture": [
+      {"character_id": "display_officer", "status": "正拿着尺子和陈设图核对桌案位置。"},
+      {"character_id": "qianlong", "status": "正在回想书斋中的日常陈设。"}
+    ],
+    "original_display": [
+      {"character_id": "display_officer", "status": "正在沿中轴检查各殿的功能差别。"},
+      {"character_id": "qianlong", "status": "会亲自解释哪些空间属于典礼，哪些属于日常。"}
+    ]
+  },
+  "stackchan_thoughts": [
+    "陛下昨天又在一幅画上题诗了，我劝了半天都没劝住……",
+    "唐先生今天换了三次釉色，说这次一定能成。我选择先不发表意见。",
+    "御赏斋的画又换了一幅，陛下说只是随手看看。嗯，我信。",
+    "故人庭的茶已经续了两回，他们还在争论一只瓷器该看器形还是看釉色。",
+    "留光驿今天收到七封信。有三封是给今客的，不过邮路有点长。",
+    "我总觉得展馆里那些人一听见门响，就会立刻装作本来就在忙正事。",
+    "如果把现代相机带来，陛下大概会先问它能不能题诗。"
+  ],
+  "letters": [
+    {
+      "from": "乾隆",
+      "title": "关于后人如何看朕",
+      "text": "朕想知道，后世的人看见一件器物时，先看见它的主人，还是先看见其中的手艺？"
+    },
+    {
+      "from": "唐英",
+      "title": "关于窑火与无名工匠",
+      "text": "若能再听听今日窑场与工艺传习之事，老夫便少一件挂心的事。"
+    },
+    {
+      "from": "StackChan",
+      "title": "写给人间的一页",
+      "text": "今客说过的话会写进《人间书》。离开留光境之后，驿站仍会替你保管这一页。"
+    }
+  ],
+  "stories": {
+    "qianlong_mind": {
+      "title": "百年之后，谁解朕意",
+      "character_id": "qianlong",
+      "residence": "御赏斋",
+      "start": "opening",
+      "beats": {
+        "opening": {
+          "ambient": "御赏斋内展着一幅书画。乾隆放下题笔，看向刚被 StackChan 引进门的今客。",
+          "lines": [
+            {"character_id": "qianlong", "text": "小使者，朕听闻如今的人间，有不少人对朕的收藏颇有微词？"},
+            {"character_id": "stackchan", "text": "呃……陛下，这件事可能还是让今客亲自告诉您比较好。"},
+            {"character_id": "qianlong", "text": "哦？那便请这位小友说说，数百年之后的人，究竟如何看待这些器物？朕倒愿闻其详。"}
+          ],
+          "choices": [
+            {"label": "后世也会认真追问器物背后的手艺", "next": "craft_answer"},
+            {"label": "后世会赞赏您的收藏，也会重新评价您的趣味", "next": "debate"}
+          ]
+        },
+        "craft_answer": {
+          "ambient": "乾隆没有立刻反驳，只把目光移回画上的题跋与纸绢。",
+          "lines": [
+            {"character_id": "qianlong", "text": "愿意追问手艺，倒比只记住朕的名字更难得。题诗是朕的话，纸绢、笔墨和装裱却是许多人共同留下的话。"},
+            {"character_id": "stackchan", "text": "所以一幅画不只有作者，还保存了工匠、藏家和后来每一次照看它的痕迹。"}
+          ],
+          "choices": [
+            {"label": "把今天的看法写进《人间书》", "next": "ending"}
+          ]
+        },
+        "debate": {
+          "ambient": "乾隆轻轻合上书卷，神情并不恼怒。",
+          "lines": [
+            {"character_id": "qianlong", "text": "重新评价才好。若后世只会重复朕的题诗与印章，那便没有真正看见这幅画。"},
+            {"character_id": "qianlong", "text": "你可以赞同朕，也可以与朕争一争。留下自己的判断，比迎合主人更有趣。"}
+          ],
+          "choices": [
+            {"label": "这一页由今天的人来写", "next": "ending"}
+          ]
+        },
+        "ending": {
+          "ambient": "StackChan 把新写下的一页收入《人间书》，御赏斋的灯仍然亮着。",
+          "lines": [
+            {"character_id": "qianlong", "text": "下次再来，朕还在这里。收藏不会替人回答，来客的看法也不会。"},
+            {"character_id": "stackchan", "text": "这一页我记下了。陛下，笔墨请先放一放，纸真的经不起再题一首了。"}
+          ],
+          "choices": []
+        }
+      }
+    },
+    "tang_ying_fire": {
+      "title": "窑火可曾熄",
+      "character_id": "tang_ying",
+      "residence": "窑火居",
+      "start": "opening",
+      "beats": {
+        "opening": {
+          "ambient": "窑火居里放满胎土、釉料和尚未完成的瓷器。唐英把一只试釉小盏移到灯下。",
+          "lines": [
+            {"character_id": "tang_ying", "text": "小友来得正好。老夫近日正在试一种新的釉色，颇费了些心思。"},
+            {"character_id": "tang_ying", "text": "听小使者说，你们那个时代已有许多新奇的制瓷之法。不知当年景德镇的窑火，如今可还旺盛？"}
+          ],
+          "choices": [
+            {"label": "窑火没有熄，它换了新的烧成方式继续燃烧", "next": "fire_continues"},
+            {"label": "更重要的是记得那些没有留下名字的工匠", "next": "unnamed_hands"}
+          ]
+        },
+        "fire_continues": {
+          "ambient": "唐英把试釉盏放到一线光里，釉面浮出细微的深浅。",
+          "lines": [
+            {"character_id": "tang_ying", "text": "火换了，人换了，等待开窑时的那份心却未必变。若今日还有人在调釉、守火，这门技艺便还在呼吸。"},
+            {"character_id": "stackchan", "text": "唐先生每次见到今客都要问这个问题。"}
+          ],
+          "choices": [
+            {"label": "继续追问无名工匠", "next": "unnamed_hands"}
+          ]
+        },
+        "unnamed_hands": {
+          "ambient": "唐英把记录工序的纸页摊开，上面写满不同工种的交接。",
+          "lines": [
+            {"character_id": "tang_ying", "text": "人老了，总有几件放不下的事。何况一门技艺能否传下去，又岂是老夫一人之事。"},
+            {"character_id": "tang_ying", "text": "一器功成，窑工、画匠、制坯者和验收者都在其中。名字没有留下，不等于手没有留下。"}
+          ],
+          "choices": [
+            {"label": "把这份牵挂写进《人间书》", "next": "ending"}
+          ]
+        },
+        "ending": {
+          "ambient": "窑膛里传出一声轻响，唐英侧耳听了片刻。",
+          "lines": [
+            {"character_id": "tang_ying", "text": "你带去一句话便好：器物会进库房，手艺却要靠后来的人继续做。"},
+            {"character_id": "stackchan", "text": "记下了。还有，唐先生，这次先别把窑门打开得太早。"}
+          ],
+          "choices": []
+        }
+      }
+    },
+    "guren_courtyard": {
+      "title": "一器两心",
+      "character_id": "qianlong",
+      "residence": "故人庭",
+      "start": "opening",
+      "beats": {
+        "opening": {
+          "ambient": "故人庭里茶烟未散，乾隆与唐英正为一器之美各执一词。",
+          "lines": [
+            {"character_id": "qianlong", "text": "朕看它妙在成品的气度，放在案上便知道不是寻常器物。"},
+            {"character_id": "tang_ying", "text": "陛下，臣要先看胎、看釉、看它经过几道火。只谈气度，便漏了最难的一层。"},
+            {"character_id": "stackchan", "text": "他们不是第一次争这个。不过奇怪的是，每次都还是坐在同一张桌边。"}
+          ],
+          "choices": [
+            {"label": "审美与工艺本来就应该互相补足", "next": "ending"}
+          ]
+        },
+        "ending": {
+          "ambient": "乾隆与唐英对视一眼，谁也没有先认输，茶却已经重新续上。",
+          "lines": [
+            {"character_id": "qianlong", "text": "说得不错。成品若经不起看，工艺也难被记住。"},
+            {"character_id": "tang_ying", "text": "臣也不否认气度。只是那气度，总得有人一窑一窑烧出来。"}
+          ],
+          "choices": []
+        }
+      }
+    },
+    "station_letters": {
+      "title": "小使者的人间见闻",
+      "character_id": "stackchan",
+      "residence": "留光驿",
+      "start": "opening",
+      "beats": {
+        "opening": {
+          "ambient": "留光驿里堆着信笺、旧物和今天刚记下的一页《人间书》。StackChan 把灯调亮。",
+          "lines": [
+            {"character_id": "stackchan", "text": "这里是我的居所。故人的信、你参观过的地方，还有你说过的话，都放在这里。"},
+            {"character_id": "stackchan", "text": "我可不只是替他们传话。陛下昨日又题了一首诗，我劝了半天都没劝住。你要不要看看那幅画？"},
+            {"character_id": "stackchan", "text": "不过先说明，驿站的记录只会跟着当前会话，不会把你的话带去别人的《人间书》。"}
+          ],
+          "choices": [
+            {"label": "查看今日信件", "next": "letters"},
+            {"label": "把这次相遇留在驿站", "next": "ending"}
+          ]
+        },
+        "letters": {
+          "ambient": "三只信匣被依次打开，里面装着故人托付与今客的回忆。",
+          "lines": [
+            {"character_id": "stackchan", "text": "陛下问后人如何看他，唐先生问窑火是否仍旺。他们的问题都比史书上的名字更具体。"},
+            {"character_id": "stackchan", "text": "你之前在展馆说过的话，我也收在另一册里。下次再来，至少能从这里重新翻到。"}
+          ],
+          "choices": [
+            {"label": "把这些收好", "next": "ending"}
+          ]
+        },
+        "ending": {
+          "ambient": "StackChan 把信匣扣好，窗外的留光境依旧安静。",
+          "lines": [
+            {"character_id": "stackchan", "text": "我会在留光驿等你。这里还有不少故人，等着听你讲讲今日的人间。"}
+          ],
+          "choices": []
+        }
+      }
+    }
+  }
+}

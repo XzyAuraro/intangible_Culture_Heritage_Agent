@@ -46,6 +46,19 @@ class AISettingsTests(unittest.TestCase):
         self.assertEqual(AISettings.from_env({}).provider, "dashscope")
         self.assertEqual(AISettings.from_env({}).api_key, "")
 
+    def test_generic_openai_compatible_endpoint_uses_its_own_model_and_key(self):
+        settings = AISettings.from_env({
+            "LLM_BASE_URL": "https://tokenhub.tencentmaas.com/v1",
+            "LLM_MODEL": "minimax-m4",
+            "LLM_API_KEY": "private-openai-key",
+            "CULTURE_AGENT_DASHSCOPE_API_KEY": "unrelated-legacy-key",
+        })
+        self.assertEqual(settings.provider, "openai")
+        self.assertEqual(settings.base_url, "https://tokenhub.tencentmaas.com/v1")
+        self.assertEqual(settings.model, "minimax-m4")
+        self.assertEqual(settings.api_key, "private-openai-key")
+        self.assertFalse(settings.thinking)
+
     def test_deepseek_only_accepts_its_official_https_endpoint(self):
         for endpoint in (
             "http://api.deepseek.com", "https://untrusted.example/v1",

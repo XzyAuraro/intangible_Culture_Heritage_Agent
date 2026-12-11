@@ -60,6 +60,7 @@ async function run() {
       await page.click('#enterBtn'); await page.waitForSelector('.map-pin');
       assert.equal(await page.locator('.map-pin').count(), 9);
       assert.equal(await page.locator('#worldDock').isVisible(), false);
+      await page.evaluate(() => worldIntro.skip());
       await page.locator('.map-pin').filter({ hasText: '陶瓷馆' }).click();
       await page.waitForSelector('#storyOverlay.visit-room.active');
       await page.waitForFunction(() => document.querySelector('#storyTitle').textContent === '陶瓷馆');

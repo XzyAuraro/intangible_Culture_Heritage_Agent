@@ -71,6 +71,7 @@ function wav() {
     await page.goto(`${base}/?session=voice-latency-${Date.now()}`, { waitUntil: 'networkidle' });
     await page.click('#enterBtn');
     await page.waitForSelector('.map-pin');
+    await page.evaluate(() => worldIntro.skip());
     await page.locator('.map-pin').filter({ hasText: '陶瓷馆' }).click();
     await page.waitForSelector('#storyOverlay.visit-room.active');
     await page.fill('#roomQuestion', '延迟测试');

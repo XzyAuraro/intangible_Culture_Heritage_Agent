@@ -24,7 +24,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
   if (!ready) throw new Error(`Local test server failed to start.\n${log}`);
-  for (const file of ['tests/local_preview_cache.cjs', 'tests/visit_arrival.cjs', 'tests/voice_latency.cjs', 'tests/room_context.cjs', 'tests/visit_room.cjs', 'tests/specialist_cast.cjs', 'tests/gallery_scenes.cjs', 'tests/story_stage.cjs']) {
+  for (const file of ['tests/world_intro.cjs', 'tests/game_world.cjs', 'tests/local_preview_cache.cjs', 'tests/visit_arrival.cjs', 'tests/voice_latency.cjs', 'tests/room_context.cjs', 'tests/visit_room.cjs', 'tests/specialist_cast.cjs', 'tests/gallery_scenes.cjs', 'tests/story_stage.cjs']) {
     const test = spawn(process.execPath, [file], {
       env: { ...process.env, TEST_BASE_URL: base }, stdio: 'inherit',
     });

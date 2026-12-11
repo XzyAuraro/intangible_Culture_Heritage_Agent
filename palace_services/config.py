@@ -20,10 +20,12 @@ class AISettings:
     def from_env(cls, env: Mapping[str, str] | None = None) -> "AISettings":
         values = os.environ if env is None else env
         provider = (values.get("LLM_PROVIDER") or (
-            "deepseek" if values.get("DEEPSEEK_API_KEY", "").strip() else "dashscope"
+            "deepseek" if values.get("DEEPSEEK_API_KEY", "").strip()
+            else "openai" if values.get("LLM_BASE_URL", "").strip()
+            else "dashscope"
         )).strip().lower()
-        if provider not in {"deepseek", "dashscope"}:
-            raise ValueError("LLM_PROVIDER must be deepseek or dashscope")
+        if provider not in {"deepseek", "dashscope", "openai"}:
+            raise ValueError("LLM_PROVIDER must be deepseek, dashscope or openai")
         if provider == "deepseek":
             base_url = values.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com"
             url = urlsplit(base_url)
@@ -35,6 +37,26 @@ class AISettings:
                 raise ValueError("DeepSeek requires its official HTTPS API endpoint")
             model = values.get("DEEPSEEK_MODEL") or "deepseek-flash"
             api_key = values.get("DEEPSEEK_API_KEY", "").strip()
+        elif provider == "openai":
+            base_url = (values.get("LLM_BASE_URL") or "").strip()
+            model = (values.get("LLM_MODEL") or "").strip()
+            if not base_url or not model:
+                raise ValueError(
+                    "OpenAI-compatible endpoints require LLM_BASE_URL and LLM_MODEL"
+                )
+            parsed = urlsplit(base_url)
+            if (
+                parsed.scheme != "https" or not parsed.hostname
+                or parsed.username or parsed.password
+                or parsed.query or parsed.fragment
+            ):
+                raise ValueError("LLM_BASE_URL must be a credential-free HTTPS endpoint")
+            api_key = (
+                values.get("LLM_API_KEY")
+                or values.get("CULTURE_AGENT_DASHSCOPE_API_KEY")
+                or values.get("DASHSCOPE_API_KEY")
+                or values.get("ALIYUN_API_KEY") or ""
+            ).strip()
         else:
             base_url = values.get("DASHSCOPE_BASE_URL") or "https://dashscope.aliyuncs.com/compatible-mode/v1"
             model = values.get("DASHSCOPE_MODEL") or "qwen-plus"

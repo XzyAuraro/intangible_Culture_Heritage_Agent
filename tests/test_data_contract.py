@@ -37,7 +37,7 @@ def test_canonical_institution_personas_and_artifact_bindings():
     assert bindings["qianqing_palace"] == "乾隆皇帝"
     assert bindings["yangxin_hall"] == "乾隆皇帝"
     assert bindings["yangshi_lei_drawings"] == "内务府总管"
-    assert bindings["tribute_treasure"] == "内务府总管"
+    assert bindings["tribute_treasure"] == "藏宝臣"
     assert bindings["red_lacquer_table"] == "内务府总管"
     assert bindings["western_clock"] == "造办处总管"
     assert bindings["court_clockmaking"] == "造办处总管"
@@ -109,3 +109,151 @@ def test_canonical_institution_personas_and_artifact_bindings():
         assert scene["status"] == "implemented", scene_id
         assert scene["story_graph"], scene_id
         assert scene["start_beat"] in scene["story_graph"], scene_id
+
+
+def test_world_intro_has_a_complete_three_scene_transition():
+    intro = json.loads(
+        (ROOT / "data" / "world_intro.json").read_text(encoding="utf-8")
+    )
+    assert intro["status"] == "implemented"
+    assert intro["title"] == "故人有约"
+    assert intro["world_name"] == "留光境"
+    assert intro["visitor_name"] == "今客"
+    transition = intro["transition"]
+    assert 1800 <= transition["duration_ms"] <= 4000
+    for key in ("palace_image", "realm_image", "passage_image"):
+        assert (ROOT / transition[key]).is_file(), key
+    assert len(intro["opening"]["lines"]) == 3
+    assert [rule["title"] for rule in intro["rules"]] == [
+        "故人长居",
+        "旧事不改",
+        "器物为信",
+    ]
+    assert {place["name"] for place in intro["places"]} == {
+        "御赏斋",
+        "窑火居",
+        "故人庭",
+        "留光驿",
+    }
+    assert intro["main_quest"]["title"] == "未寄出的人间书"
+
+
+def test_game_world_building_history_appearance_and_hotspots_are_complete():
+    palace = json.loads(
+        (ROOT / "data" / "palace_museum_demo.json").read_text(encoding="utf-8")
+    )
+    galleries = {gallery["id"]: gallery for gallery in palace["galleries"]}
+    artifacts = {
+        artifact["id"]: gallery["id"]
+        for gallery in galleries.values()
+        for artifact in gallery["artifacts"]
+    }
+    gameplay = json.loads(
+        (ROOT / "data" / "gallery_gameplay.json").read_text(encoding="utf-8")
+    )
+    assert gameplay["status"] == "implemented"
+    assert set(gameplay["galleries"]) == set(galleries)
+    for gallery_id, game in gameplay["galleries"].items():
+        assert game["chapter"]
+        assert game["mission"]
+        assert game["accent"].startswith("#")
+        assert len(game["hotspots"]) >= 2
+        for hotspot in game["hotspots"]:
+            assert artifacts[hotspot["artifact_id"]] == gallery_id
+            assert 0 <= hotspot["x"] <= 1
+            assert 0 <= hotspot["y"] <= 1
+            assert 0 < hotspot["width"] <= 1
+            assert 0 < hotspot["height"] <= 1
+            assert hotspot["depth"] >= 0
+
+    buildings = json.loads(
+        (ROOT / "data" / "building_history.json").read_text(encoding="utf-8")
+    )
+    assert set(buildings["galleries"]) == set(galleries)
+    for gallery_id, building in buildings["galleries"].items():
+        assert building["building_name"]
+        assert building["historical_uses"]
+        assert building["current_exhibition"]
+        assert building["source_ids"]
+        assert building["answer_boundary"]
+    assert len(buildings["galleries"]["original_display"]["subspaces"]) == 3
+
+    appearances = json.loads(
+        (ROOT / "data" / "character_appearance.json").read_text(encoding="utf-8")
+    )
+    assert appearances["status"] == "implemented"
+    required_roles = {
+        gallery["persona"]["name"]
+        for gallery in galleries.values()
+    }
+    assert required_roles <= {
+        profile_name
+        for profile_name in [
+            "乾隆皇帝",
+            "唐英",
+            "藏宝臣",
+            "陈设官",
+            "造办处钟表匠",
+            "造办处总管",
+            "样式雷匠师",
+            "《石渠宝笈》编修官",
+            "曲阳白石匠师",
+            "《西清古鉴》编修官",
+        ]
+    }
+    for character_id in (
+        "qianlong",
+        "tang_ying",
+        "treasure_keeper",
+        "display_officer",
+        "clockmaker",
+        "yangshi_lei_craftsman",
+        "calligrapher_editor",
+        "sculptor",
+        "bronze_editor",
+        "stackchan",
+        "visitor",
+    ):
+        appearance = appearances["characters"][character_id]
+        assert appearance["visible_features"]
+        assert appearance["costume_description"]
+        assert appearance["costume_design_reason"]
+        assert appearance["knowledge_boundaries"]
+
+
+def test_world_life_separates_residences_stories_station_and_memory():
+    life = json.loads(
+        (ROOT / "data" / "world_life.json").read_text(encoding="utf-8")
+    )
+    registry = json.loads(
+        (ROOT / "data" / "character_registry.json").read_text(encoding="utf-8")
+    )
+    palace = json.loads(
+        (ROOT / "data" / "palace_museum_demo.json").read_text(encoding="utf-8")
+    )
+    assert life["status"] == "implemented"
+    assert {item["name"] for item in life["residences"]} == {
+        "御赏斋",
+        "窑火居",
+        "故人庭",
+        "留光驿",
+    }
+    assert set(life["gallery_status"]) == {
+        gallery["id"] for gallery in palace["galleries"]
+    }
+    for statuses in life["gallery_status"].values():
+        for item in statuses:
+            assert item["character_id"] in registry["characters"]
+            assert item["status"]
+    assert {"qianlong_mind", "tang_ying_fire", "guren_courtyard", "station_letters"} <= set(
+        life["stories"]
+    )
+    for story in life["stories"].values():
+        assert story["title"]
+        assert story["residence"]
+        assert story["start"] in story["beats"]
+        for beat in story["beats"].values():
+            assert beat["ambient"]
+            assert beat["lines"]
+    assert len(life["letters"]) >= 3
+    assert any("陛下昨天又在一幅画上题诗" in item for item in life["stackchan_thoughts"])

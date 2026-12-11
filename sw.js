@@ -1,15 +1,23 @@
-const CACHE_NAME = "palace-v63-all-gallery-audit";
+const CACHE_NAME = "palace-v65-game-world";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./",
   "./index.html",
   "./web/styles.css?v=20261206-character-integration-v30",
-  "./web/app.js?v=20261207-facts-memory-v2",
+  "./web/app.js?v=20261211-game-world-v1",
   "./web/visit-arrival.js?v=20261207-fact-coverage-v2",
-  "./web/visit-room.js?v=20261207-fact-coverage-v2",
+  "./web/visit-room.js?v=20261211-game-world-v1",
   "./web/visit-room.css?v=20261207-fact-coverage-v2",
-  "./web/story-stage.js?v=20261207-voice-fast-v1",
+  "./web/story-stage.js?v=20261211-playback-ready-v1",
   "./web/story-stage.css?v=20261207-matte-v43",
+  "./web/world-intro.js?v=20261211-world-v1",
+  "./web/world-intro.css?v=20261211-world-v1",
+  "./web/game-world.css?v=20261211-game-world-v1",
+  "./web/world-life.js?v=20261211-world-life-v1",
+  "./web/world-life.css?v=20261211-world-life-v1",
+  "./assets/intro/palace-night.webp",
+  "./assets/intro/liuguang-realm.webp",
+  "./assets/intro/between-worlds.webp",
   "./assets/palace-story-room-v1.webp",
   "./assets/scenes/architecture-room-v1.webp",
   "./assets/scenes/clocks-room-v1.webp",

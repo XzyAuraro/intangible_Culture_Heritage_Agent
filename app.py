@@ -42,6 +42,7 @@ from palace_services.memory import (
     resolve_unresolved_threads,
     retrieve_character_memory,
     unresolved_threads_for,
+    visit_memory_brief,
 )
 
 
@@ -59,6 +60,11 @@ PALACE_PATH = DATA_DIR / "palace_museum_demo.json"
 PERSONA_CORPUS_PATH = DATA_DIR / "palace_persona_corpus.json"
 CHARACTER_REGISTRY_PATH = DATA_DIR / "character_registry.json"
 WORLD_STORY_TEMPLATES_PATH = DATA_DIR / "world_story_templates.json"
+WORLD_INTRO_PATH = DATA_DIR / "world_intro.json"
+BUILDING_HISTORY_PATH = DATA_DIR / "building_history.json"
+GALLERY_GAMEPLAY_PATH = DATA_DIR / "gallery_gameplay.json"
+CHARACTER_APPEARANCE_PATH = DATA_DIR / "character_appearance.json"
+WORLD_LIFE_PATH = DATA_DIR / "world_life.json"
 SOURCE_MANIFEST_PATH = DATA_DIR / "source_manifest.json"
 FACT_CARDS_PATH = DATA_DIR / "palace_fact_cards.json"
 STATE_DB_PATH = DATA_DIR / "palace_state.db"
@@ -800,9 +806,18 @@ def load_persona_corpus() -> dict[str, Any]:
 
 def load_character_registry() -> dict[str, Any]:
     try:
-        return json.loads(CHARACTER_REGISTRY_PATH.read_text(encoding="utf-8"))
+        registry = json.loads(CHARACTER_REGISTRY_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {"version": 0, "characters": {}, "alias_to_id": {}}
+    try:
+        appearance = json.loads(CHARACTER_APPEARANCE_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        appearance = {"characters": {}}
+    for character_id, profile in (appearance.get("characters") or {}).items():
+        if character_id in registry.get("characters", {}):
+            registry["characters"][character_id]["appearance"] = profile
+    registry["appearance_version"] = appearance.get("version")
+    return registry
 
 
 def resolve_character_id(persona: dict[str, Any] | None) -> str | None:
@@ -843,6 +858,7 @@ def enrich_character(persona: dict[str, Any] | None) -> dict[str, Any]:
         "portrait_views",
         "design_sheet",
         "portrait_key",
+        "appearance",
         "can_speak",
         "primary_scenes",
     ):
@@ -874,6 +890,56 @@ def load_world_story_templates() -> dict[str, Any]:
         return {"version": 0, "scenes": {}, "cross_scene_rules": []}
 
 
+def load_world_intro() -> dict[str, Any]:
+    try:
+        return json.loads(WORLD_INTRO_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {
+            "version": 0,
+            "status": "fallback",
+            "title": "故人有约",
+            "world_name": "留光境",
+            "visitor_name": "今客",
+            "tagline": "物有千年，故人未远。",
+        }
+
+
+def load_json_data(path: Path, fallback: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return fallback
+
+
+def load_building_history() -> dict[str, Any]:
+    return load_json_data(
+        BUILDING_HISTORY_PATH,
+        {"version": 0, "status": "fallback", "galleries": {}},
+    )
+
+
+def load_gallery_gameplay() -> dict[str, Any]:
+    return load_json_data(
+        GALLERY_GAMEPLAY_PATH,
+        {"version": 0, "status": "fallback", "defaults": {}, "galleries": {}},
+    )
+
+
+def load_world_life() -> dict[str, Any]:
+    return load_json_data(
+        WORLD_LIFE_PATH,
+        {
+            "version": 0,
+            "status": "fallback",
+            "residences": [],
+            "gallery_status": {},
+            "stackchan_thoughts": [],
+            "letters": [],
+            "stories": {},
+        },
+    )
+
+
 def merge_persona(base: dict[str, Any], update: dict[str, Any] | None) -> dict[str, Any]:
     if not update:
         return base
@@ -894,6 +960,10 @@ def load_palace() -> dict[str, Any]:
     palace["fact_cards"] = load_palace_fact_cards()
     palace["world_local_actors"] = WORLD_LOCAL_ACTORS
     palace["world_story_templates"] = load_world_story_templates()
+    palace["world_intro"] = load_world_intro()
+    palace["building_history"] = load_building_history()
+    palace["gallery_gameplay"] = load_gallery_gameplay()
+    palace["world_life"] = load_world_life()
     palace["source_manifest"] = {
         "version": source_manifest.get("version"),
         "accessed_at": source_manifest.get("accessed_at"),
@@ -1580,6 +1650,7 @@ def join_values(values: Any, separator: str = "；") -> str:
 
 
 def persona_brief(persona: dict[str, Any]) -> str:
+    appearance = persona.get("appearance") or {}
     fields = [
         ("角色ID", persona.get("character_id")),
         ("身份", persona.get("role")),
@@ -1596,6 +1667,12 @@ def persona_brief(persona: dict[str, Any]) -> str:
         ("资料范围", join_values(persona.get("knowledge_scope"), "、")),
         ("主动行为", join_values(persona.get("initiative"), "、")),
         ("纠错规则", persona.get("correction_policy")),
+        ("当前立绘版本", appearance.get("portrait_version")),
+        ("画面可见特征", join_values(appearance.get("visible_features"), "、")),
+        ("服饰说明", appearance.get("costume_description")),
+        ("服饰设计意图", appearance.get("costume_design_reason")),
+        ("服饰史料边界", join_values(appearance.get("historical_costume_notes"))),
+        ("外观回答边界", join_values(appearance.get("knowledge_boundaries"))),
     ]
     return "；".join(f"{label}：{value}" for label, value in fields if value)
 
@@ -1647,7 +1724,12 @@ def retrieve_palace(question: str, gallery_id: str | None = None, artifact_id: s
 
 def _catalog_signature() -> tuple[tuple[str, int, int], ...]:
     signature: list[tuple[str, int, int]] = []
-    for path in (PALACE_PATH, PERSONA_CORPUS_PATH, SOURCE_MANIFEST_PATH):
+    for path in (
+        PALACE_PATH,
+        PERSONA_CORPUS_PATH,
+        SOURCE_MANIFEST_PATH,
+        BUILDING_HISTORY_PATH,
+    ):
         try:
             stat = path.stat()
             signature.append((str(path), stat.st_mtime_ns, stat.st_size))
@@ -1681,6 +1763,7 @@ def _build_palace_documents_uncached() -> list[dict[str, Any]]:
             ),
         }
     ]
+    building_history = palace.get("building_history", {}).get("galleries", {})
     for gallery in palace["galleries"]:
         gallery_text = " ".join(
             [
@@ -1701,6 +1784,44 @@ def _build_palace_documents_uncached() -> list[dict[str, Any]]:
                 "text": gallery_text,
             }
         )
+        building = building_history.get(gallery["id"])
+        if building:
+            uses = "；".join(
+                f"{item.get('period', '')}：{item.get('description', '')}"
+                for item in building.get("historical_uses", [])
+            )
+            changes = "；".join(building.get("historical_changes", []))
+            subspaces = "；".join(
+                f"{item.get('name')}：{item.get('use')}"
+                for item in building.get("subspaces", [])
+            )
+            documents.append(
+                {
+                    "id": f"building:{gallery['id']}",
+                    "type": "building",
+                    "gallery_id": gallery["id"],
+                    "artifact_id": None,
+                    "gallery": gallery["name"],
+                    "title": building.get("building_name") or gallery["name"],
+                    "source": f"{gallery['source']}；项目建筑用途综合说明（馆级核验）",
+                    "source_metadata": {
+                        "verification_status": building.get("verification_status"),
+                        "url": "https://www.dpm.org.cn/",
+                    },
+                    "text": " ".join(
+                        value
+                        for value in (
+                            f"{building.get('building_name', gallery['zone'])}属于{building.get('space_type', '宫廷建筑空间')}。",
+                            uses,
+                            changes,
+                            f"现行展陈：{building.get('current_exhibition', gallery['summary'])}。",
+                            subspaces,
+                            f"回答边界：{building.get('answer_boundary', '')}。",
+                        )
+                        if value
+                    ),
+                }
+            )
         for artifact in gallery["artifacts"]:
             documents.append(
                 {
@@ -2331,6 +2452,8 @@ def select_world_chat_speaker(question: str, gallery: dict[str, Any], artifact: 
     if explicit_id:
         return explicit_id
     local_actor_id = WORLD_LOCAL_ACTORS.get(gallery["id"], "display_officer")
+    if any(word in question for word in ("衣服", "服饰", "帽子", "帽冠", "穿着", "穿这件", "造型", "外观", "立绘", "长什么样")):
+        return local_actor_id
     if classify_world_intent(question) == "location":
         return "stackchan"
     if any(word in question for word in ("你喜欢", "你的审美", "收藏趣味", "你觉得", "御题")):
@@ -2352,7 +2475,11 @@ def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, An
         raise HTTPException(status_code=422, detail="该角色不能作为回答者。")
     if not character_allowed_in_scene(requested, characters, gallery["id"]):
         raise HTTPException(status_code=422, detail="该角色不属于当前展馆，请选择本馆讲解者。")
-    personal = any(word in payload.text for word in ("喜欢", "审美", "趣味", "你觉得", "感受", "题诗", "点评", "怎么看", "你是谁", "介绍自己", "介绍你"))
+    personal = any(word in payload.text for word in (
+        "喜欢", "审美", "趣味", "你觉得", "感受", "题诗", "点评", "怎么看",
+        "你是谁", "介绍自己", "介绍你", "衣服", "服饰", "帽子", "穿着", "造型",
+        "外观", "立绘", "长什么样",
+    ))
     technical = any(word in payload.text for word in ("讲解", "介绍", "烧", "釉", "工艺", "制作", "结构", "来源", "材质", "为什么", "重要", "年代", "用途", "制度", "尺寸", "是什么", "工序", "怎么做"))
     if requested == "qianlong" and technical and not personal and payload.reply_style != "perspective":
         specialist = select_world_chat_speaker("请讲解器物", gallery, artifact if payload.artifact_id else None)
@@ -2503,6 +2630,38 @@ def build_world_chat_messages(
         artifact_id=payload.artifact_id,
         question=payload.text,
     )
+    palace_for_memory = load_palace()
+    building_names = palace_for_memory.get("building_history", {}).get("galleries", {})
+    gallery_names = {
+        item["id"]: " ".join(
+            value
+            for value in (
+                item.get("name", item["id"]),
+                building_names.get(item["id"], {}).get("building_name", ""),
+            )
+            if value
+        )
+        for item in palace_for_memory.get("galleries", [])
+    }
+    cross_hall_memory = visit_memory_brief(
+        world_state,
+        payload.text,
+        current_gallery_id=gallery["id"],
+        gallery_names=gallery_names,
+    )
+    appearance = persona.get("appearance") or {}
+    appearance_text = "；".join(
+        value
+        for value in (
+            f"当前立绘：{appearance.get('portrait_version')}" if appearance.get("portrait_version") else "",
+            f"画面可见：{join_values(appearance.get('visible_features'), '、')}" if appearance.get("visible_features") else "",
+            f"服饰：{appearance.get('costume_description')}" if appearance.get("costume_description") else "",
+            f"设计意图：{appearance.get('costume_design_reason')}" if appearance.get("costume_design_reason") else "",
+            f"古代服饰注意：{join_values(appearance.get('historical_costume_notes'))}" if appearance.get("historical_costume_notes") else "",
+            f"回答边界：{join_values(appearance.get('knowledge_boundaries'))}" if appearance.get("knowledge_boundaries") else "",
+        )
+        if value
+    ) or "当前没有独立外观档案。"
     unresolved = unresolved_threads_for(
         world_state,
         speaker_id,
@@ -2525,6 +2684,7 @@ def build_world_chat_messages(
 【基本立场】{persona.get('stance', '')}
 【性格与说话方式】{persona.get('voice', '')}
 【知识范围】{join_values(persona.get('knowledge_scope'))}
+【当前人物外观与服饰】{appearance_text}
 【角色纠错方式】{persona.get('correction_policy', '')}
 
 【当前展馆】{gallery['name']}，{gallery['zone']}
@@ -2535,6 +2695,7 @@ def build_world_chat_messages(
 {evidence}
 
 【你能引用的角色记忆】{scoped_memory}
+【跨馆真实参观记录】{cross_hall_memory}
 【你可以接续的未解决问题】{unresolved_text}
 【游客明确偏好】{preference_text}
 【当前关系】第{max(1, relationship_score)}次交流，{describe_relationship(relationship_score)}
@@ -2546,6 +2707,8 @@ def build_world_chat_messages(
 4. 参考最近对话，避免重复上一轮句式和内容。用户重复提问时，换角度或直接指出追问点。
 5. 口语、自然、简洁，通常 1 至 3 句，尽量不超过 160 个汉字。
 6. 只输出人物台词，不要加姓名前缀，不要写括号动作、旁白或系统说明。"""
+    system += "\n被问到“你为什么穿这件衣服、你的帽子是什么、你长什么样”时，只依据【当前人物外观与服饰】回答。先说明画面中确实可见的部分，再区分项目美术设计意图与可考的服饰制度；没有史料支持时不要说成某一品级或某朝制度复原。当前是临时SVG形象时必须坦白说明。"
+    system += "\n【跨馆真实参观记录】只证明今客此前实际问过或听过什么。可以依据记录接续话题，但不能把游客旧问题、旧答案或剧情自动当成经核验的历史事实；记录不足时直接说明记不得，不得假装共同经历过。"
     system += "\n你没有相机画面。展品可能只是一个类别或资料示意图，不得擅自细化为眼前某个汝窑盘、定窑碗等单件，也不要虚构未给出的颜色、纹饰、尺寸和具体制作参数。比较时用‘例如、某类’明确区分举例与当前选品；不要把一个朝代的审美概括成统一风格。"
     system += "\n观察线索不等于观察结论：资料说‘可看款识’，不代表已确认款文、字体或制作方法；说‘表面纹饰’，不代表当前器物必有绳纹或拍印。未提供确切字样、工序先后、档案条文或烧温时，不能自行补足。没有单件图像识别结果，不用‘我看见、您瞧这处就是’冒充观察实物；从资料已经确认的材料、用途、分工关系中挑一个重点讲。"
     if speaker_id == "qianlong":

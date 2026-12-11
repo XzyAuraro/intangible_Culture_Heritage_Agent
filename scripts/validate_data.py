@@ -17,6 +17,9 @@ CHARACTER_REGISTRY_PATH = ROOT / "data" / "character_registry.json"
 WORLD_STORY_TEMPLATES_PATH = ROOT / "data" / "world_story_templates.json"
 SOURCE_MANIFEST_PATH = ROOT / "data" / "source_manifest.json"
 FACT_CARDS_PATH = ROOT / "data" / "palace_fact_cards.json"
+BUILDING_HISTORY_PATH = ROOT / "data" / "building_history.json"
+GALLERY_GAMEPLAY_PATH = ROOT / "data" / "gallery_gameplay.json"
+CHARACTER_APPEARANCE_PATH = ROOT / "data" / "character_appearance.json"
 CORPUS_MANIFEST_PATH = ROOT / "data" / "corpus_manifest.json"
 MANIFEST_PATH = ROOT / "manifest.json"
 INDEX_PATH = ROOT / "index.html"
@@ -99,6 +102,9 @@ def validate() -> list[str]:
     story_templates = _read_json(WORLD_STORY_TEMPLATES_PATH)
     source_manifest = _read_json(SOURCE_MANIFEST_PATH)
     fact_cards = _read_json(FACT_CARDS_PATH)
+    building_history = _read_json(BUILDING_HISTORY_PATH)
+    gallery_gameplay = _read_json(GALLERY_GAMEPLAY_PATH)
+    character_appearance = _read_json(CHARACTER_APPEARANCE_PATH)
     corpus_manifest = _read_json(CORPUS_MANIFEST_PATH)
     manifest = _read_json(MANIFEST_PATH)
 
@@ -200,6 +206,55 @@ def validate() -> list[str]:
         errors.append("palace_museum_demo.json: route_order values must be unique")
     if sorted(numeric_route_orders) != list(range(1, len(numeric_route_orders) + 1)):
         errors.append("palace_museum_demo.json: main route orders must be consecutive from 1")
+
+    gameplay_galleries = gallery_gameplay.get("galleries") or {}
+    building_galleries = building_history.get("galleries") or {}
+    if set(gameplay_galleries) != set(gallery_ids):
+        errors.append("gallery_gameplay.json: gallery ids must match palace galleries")
+    if set(building_galleries) != set(gallery_ids):
+        errors.append("building_history.json: gallery ids must match palace galleries")
+    for gallery_id, game in gameplay_galleries.items():
+        if not isinstance(game, dict):
+            errors.append(f"gallery_gameplay.{gallery_id}: must be an object")
+            continue
+        errors.extend(
+            _require_fields(
+                game,
+                ("chapter", "mission", "reward", "accent", "hotspots"),
+                f"gallery_gameplay.{gallery_id}",
+            )
+        )
+        for hotspot in game.get("hotspots") or []:
+            artifact_id = hotspot.get("artifact_id") if isinstance(hotspot, dict) else None
+            if artifact_id not in artifact_ids:
+                errors.append(
+                    f"gallery_gameplay.{gallery_id}: unknown hotspot artifact {artifact_id}"
+                )
+    for gallery_id, building in building_galleries.items():
+        if not isinstance(building, dict):
+            errors.append(f"building_history.{gallery_id}: must be an object")
+            continue
+        errors.extend(
+            _require_fields(
+                building,
+                (
+                    "building_name",
+                    "space_type",
+                    "historical_uses",
+                    "current_exhibition",
+                    "source_ids",
+                    "answer_boundary",
+                ),
+                f"building_history.{gallery_id}",
+            )
+        )
+
+    appearances = character_appearance.get("characters") or {}
+    for character_id, character in (character_registry.get("characters") or {}).items():
+        if character.get("can_speak") and character_id not in appearances:
+            errors.append(
+                f"character_appearance.json: missing speaking character {character_id}"
+            )
 
     persona_galleries = persona.get("gallery_personas")
     persona_artifacts = persona.get("artifact_updates")

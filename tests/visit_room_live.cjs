@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
     await page.goto(`${base}/?session=room-live-${Date.now()}`, { waitUntil: 'networkidle' });
     await page.click('#enterBtn'); await page.waitForSelector('.map-pin');
+    await page.evaluate(() => worldIntro.skip());
     await page.locator('.map-pin').filter({ hasText: '陶瓷馆' }).click();
     await page.click('#roomBrowseBtn');
     await page.locator('.room-exhibit[data-artifact-id="qing_imperial_porcelain"]').click();

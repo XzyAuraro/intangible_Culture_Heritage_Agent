@@ -108,6 +108,11 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     world: () => worldState,
     refreshWorld: () => loadWorldState(),
     gallery: (id) => galleries.find((gallery) => gallery.id === id),
+    gameplay: (id) => ({
+      ...(palace?.gallery_gameplay?.defaults || {}),
+      ...(palace?.gallery_gameplay?.galleries?.[id] || {}),
+    }),
+    building: (id) => palace?.building_history?.galleries?.[id] || {},
     recordArrival: (id, previous) => updateWorldState({ gallery_id: id, artifact_id: null }, {
       type: `room_arrival:${id}`, text: previous ? `从${previous}转入${id}` : `进入${id}`, character_id: "stackchan",
     }),
@@ -115,7 +120,29 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     giftReceived: (id) => Boolean(galleryGifts[id]),
     card: (id, artifactId) => showNftPopup(id, artifactId),
     story: () => { openStory(); },
+    openMemory: () => openMemoryBook(),
+    openStation: () => openLiuguangStation(),
   });
+  const worldIntro = new window.PalaceWorldIntro({
+    onEnter({ returning = false } = {}) {
+      if (returning) setOverlayActive($("resumeDialogOverlay"), true);
+      else showScreen("mapScreen");
+    },
+    onExit() {
+      showScreen("gateScreen");
+    },
+  });
+  window.worldIntro = worldIntro;
+  const worldLife = new window.PalaceWorldLife({
+    character: storyCharacter,
+    apiBase: API_BASE,
+    galleryName: (id) => galleries.find((gallery) => gallery.id === id)?.name || id,
+    onClose: () => {
+      const target = document.querySelector(".screen.active button, #storyOverlay.visit-room.active button");
+      target?.focus?.({ preventScroll: true });
+    },
+  });
+  window.worldLife = worldLife;
 
   function stopAllPlayback(reason = "interrupted") {
     const hadActivePlayback = Boolean(activeRequestController) || storyActive
@@ -187,6 +214,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   }
 
   function showScreen(id) {
+    if (window.worldIntro?.isOpen() && id !== "gateScreen") window.worldIntro.dismiss();
     if (visitRoom.active) {
       visitRoom.active = false;
       document.body.classList.remove("room-open");
@@ -311,10 +339,45 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
       worldState = await response.json();
       lastWorldLocationId = worldState.gallery_id || null;
       lastWorldArtifactId = worldState.artifact_id || null;
+      worldLife.worldState = worldState;
     } catch (err) {
       worldState = null;
     }
     return worldState;
+  }
+
+  async function openMemoryBook() {
+    await loadWorldState();
+    worldLife.openMemory(worldState || {});
+  }
+
+  function openLiuguangStation() {
+    worldLife.openStation({ worldState });
+  }
+
+  function showStackchanThought(text) {
+    const line = $("stackchanThoughtText");
+    if (line && text) line.textContent = text;
+  }
+
+  function nextStackchanThought() {
+    const thoughts = palace?.world_life?.stackchan_thoughts || [];
+    if (!thoughts.length) return;
+    worldLife.stackchanThoughtIndex = ((worldLife.stackchanThoughtIndex || 0) + 1) % thoughts.length;
+    showStackchanThought(thoughts[worldLife.stackchanThoughtIndex]);
+  }
+
+  function setupStackchanConsciousness() {
+    $("stackchanThoughtNext").onclick = nextStackchanThought;
+    $("stackchanCompanionBtn").onclick = () => openLiuguangStation();
+    const thoughts = palace?.world_life?.stackchan_thoughts || [];
+    if (thoughts.length) showStackchanThought(thoughts[0]);
+    window.clearInterval(worldLife.thoughtTimer);
+    worldLife.thoughtTimer = window.setInterval(() => {
+      if (activeScreenId() === "mapScreen" && !worldLife.root.classList.contains("active")) {
+        nextStackchanThought();
+      }
+    }, 18000);
   }
 
   async function updateWorldState(patch = {}, event = null) {
@@ -1079,6 +1142,10 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     palace = await res.json();
     galleries = palace.galleries;
     charactersById = palace.character_registry?.characters || {};
+    worldIntro.configure(palace.world_intro || {});
+    worldIntro.setDataReady();
+    worldLife.configure(palace.world_life || {});
+    setupStackchanConsciousness();
     artifactOrder = galleries.flatMap((gallery) => gallery.artifacts.map((artifact) => artifact.id));
     $("mapTitle").innerText = palace.museum.title;
     $("mapOpening").innerText = palace.museum.opening;
@@ -1144,9 +1211,16 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     const heat = document.createElement("span");
     heat.className = "pin-heat";
     heat.id = `heat-${gallery.id}`;
-    const dot = document.createElement("span");
-    dot.className = "pin-dot";
-    dot.id = `pindot-${gallery.id}`;
+    const building = document.createElement("span");
+    building.className = "map-building3d";
+    building.style.setProperty("--building-scale", String(gallery.route_order === "支" ? .82 : 1));
+    const roof = document.createElement("span");
+    roof.className = "building-roof";
+    const body = document.createElement("span");
+    body.className = "building-body";
+    const lantern = document.createElement("span");
+    lantern.className = "building-lantern";
+    building.append(body, roof, lantern);
     const label = document.createElement("span");
     label.className = "pin-label";
     label.append(document.createTextNode(gallery.name || ""));
@@ -1157,11 +1231,47 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     order.className = "pin-order";
     order.classList.toggle("branch", gallery.route_order === "支");
     order.textContent = gallery.route_order ?? "";
-    pin.append(heat, dot, order, label);
+    pin.append(heat, building, order, label);
+    pin.addEventListener("pointerenter", () => showMapPlaceStatus(gallery));
+    pin.addEventListener("focus", () => showMapPlaceStatus(gallery));
+    pin.addEventListener("pointerleave", () => hideMapPlaceStatus());
+    pin.addEventListener("blur", () => hideMapPlaceStatus());
     pin.onclick = () => openGallery(gallery.id);
     layer.appendChild(pin);
   });
   updateHeatLevels();
+}
+
+function showMapPlaceStatus(gallery) {
+  const card = $("mapPlaceStatus");
+  if (!card || !gallery) return;
+  $("mapPlaceType").textContent = "展馆 · 故人当前动态";
+  $("mapPlaceName").textContent = gallery.name;
+  $("mapPlaceSummary").textContent = gallery.summary || gallery.zone || "";
+  const mount = $("mapPlaceCharacters");
+  const statuses = palace?.world_life?.gallery_status?.[gallery.id] || [];
+  mount.replaceChildren(...statuses.slice(0, 2).map((entry) => {
+    const person = storyCharacter(entry.character_id);
+    const item = document.createElement("div");
+    item.className = "map-status-character";
+    const image = document.createElement("img");
+    image.src = person.portrait || "";
+    image.alt = person.name || "";
+    const copy = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = person.name || entry.character_id;
+    const status = document.createElement("span");
+    status.textContent = entry.status || "正在此处。";
+    copy.append(name, status);
+    item.append(image, copy);
+    return item;
+  }));
+  card.hidden = false;
+}
+
+function hideMapPlaceStatus() {
+  const card = $("mapPlaceStatus");
+  if (card) card.hidden = true;
 }
 
 function computeHeatLevel(gallery) {
@@ -2295,6 +2405,12 @@ function hasSavedProgress() {
   return hasEntries("palaceAgentVisited") || hasEntries("palaceAgentRelationship");
 }
 
+function updateGateEntryState() {
+  const button = $("enterBtn");
+  if (!button) return;
+  button.textContent = hasSavedProgress() ? "继续上次参观" : "今客，赴约";
+}
+
 function clearAllProgress() {
   localStorage.removeItem("palaceAgentVisited");
   localStorage.removeItem("palaceAgentRelationship");
@@ -2304,6 +2420,7 @@ function clearAllProgress() {
   visitRoom.arrivals.reset();
   localStorage.removeItem(galleryGiftKey);
   resetWorldState();
+  updateGateEntryState();
 }
 
 function showNftPopup(galleryId, artifactId = null) {
@@ -3346,9 +3463,22 @@ function renderRelatedArtifacts() {
     event.preventDefault();
     openDeviceMode();
   };
+  $("worldLifeBtn").onclick = (event) => {
+    event.preventDefault();
+    worldLife.openHub({ worldState });
+  };
+  $("memoryBookBtn").onclick = (event) => {
+    event.preventDefault();
+    openMemoryBook();
+  };
+  $("liuguangStationBtn").onclick = (event) => {
+    event.preventDefault();
+    openLiuguangStation();
+  };
   $("backGateBtn").onclick = (event) => {
     event.preventDefault();
-    showScreen("gateScreen");
+    stopAllPlayback("interrupted");
+    worldIntro.showEnding();
   };
   $("deviceBackMapBtn").onclick = (event) => {
     event.preventDefault();
@@ -3527,6 +3657,7 @@ function renderRelatedArtifacts() {
 
   loadRelationshipState();
   loadVisitedState();
+  updateGateEntryState();
   setupAudioPlaybackControls();
   setupVoice();
   loadPublicConfig();
@@ -3547,6 +3678,7 @@ function renderRelatedArtifacts() {
     }
     startStackchanSync();
   }).catch(() => {
+    worldIntro.setDataReady({ error: true });
     $("mapOpening").innerText = "暂时无法连接后端。请刷新页面，或等待 Render 服务完成唤醒后再试。";
     showPwaStatus("后端暂时无法连接；已缓存的展馆内容仍可浏览。");
   });
@@ -3754,7 +3886,14 @@ $("enterBtn").addEventListener("click", (event) => {
     setOverlayActive($("resumeDialogOverlay"), true);
   } else {
     showScreen("mapScreen");
+    worldIntro.open({ returning: false });
   }
+});
+
+$("gateIntroReplayBtn").addEventListener("click", (event) => {
+  event.preventDefault();
+  showScreen("mapScreen");
+  worldIntro.open({ returning: false });
 });
 
 $("resumeYesBtn").addEventListener("click", () => {
@@ -3768,6 +3907,7 @@ $("resumeNoBtn").addEventListener("click", () => {
   updatePinVisitedState();
   setOverlayActive($("resumeDialogOverlay"), false);
   showScreen("mapScreen");
+  worldIntro.open({ returning: false });
 });
 
 function activeDialog() {

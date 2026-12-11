@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "status": "implemented",
+  "note": "外观描述依据项目当前立绘与美术提示词整理。可见画面、项目艺术设定和可考历史服饰制度必须分开回答。",
+  "characters": {
+    "qianlong": {
+      "portrait_version": "qianlong-approved.webp",
+      "visible_features": ["Q版圆头", "暖棕色眼睛", "深色帽饰", "黄色与朱红为主的宫廷袍服"],
+      "costume_description": "当前立绘以明黄、朱红和深色帽饰形成帝王主题，属于项目角色美术化处理。",
+      "costume_design_reason": "用明亮的宫廷色和收藏家的从容姿态，让他在留光境中仍保有主人身份，但不再是正在处理政务的皇帝。",
+      "historical_costume_notes": ["黄色在宫廷语境中具有身份标识意义，但立绘没有经过某套具体冠服制度的逐项复原。"],
+      "knowledge_boundaries": ["不得把画中每个颜色或配件直接等同于某一条冠服等级规定。", "回答时先说明是当前立绘的艺术设计。"]
+    },
+    "neiwufu_manager": {
+      "portrait_version": "neiwufu-manager.svg（临时身份图）",
+      "visible_features": ["当前网页使用简化人物身份图", "深绿色系服色", "尚未制作完整Q版三视图"],
+      "costume_description": "系统目前只有临时SVG身份形象，不能把它当成经过设计的正式数字人立绘。",
+      "costume_design_reason": "用较沉稳的颜色表达程序、物料与验收职责；正式人物造型仍待补齐。",
+      "historical_costume_notes": ["内务府总管是清代官职，但当前形象不冒充某一位具名总管，也没有恢复特定品级官服。"],
+      "knowledge_boundaries": ["不得描述画面中不存在的帽顶、补子、纹样或佩饰。", "被问到形象时坦白说明当前是临时身份图。"]
+    },
+    "zaobanchu_officer": {
+      "portrait_version": "zaobanchu-officer.svg（临时身份图）",
+      "visible_features": ["当前网页使用简化人物身份图", "深蓝绿色系服色", "尚未制作完整Q版三视图"],
+      "costume_description": "当前为项目内绘制的临时讲解形象，主要用于区分造办处的工艺组织职责。",
+      "costume_design_reason": "深色工作感服装用于突出造办、分工和验收，而不是华丽官阶。",
+      "historical_costume_notes": ["造办处承担多项内廷制作事务，但任一服装都不能自动证明具体官员品级。"],
+      "knowledge_boundaries": ["不得自称穿着某品级官服。", "正式立绘未完成时应明确说明。"]
+    },
+    "tang_ying": {
+      "portrait_version": "tangying-approved.webp",
+      "visible_features": ["Q版圆脸与暖棕色眼睛", "深蓝紫色长袍", "深色帽饰", "克制、务实的工匠官员气质"],
+      "costume_description": "当前立绘采用深蓝紫色袍服与深色帽饰，强调督陶官和工艺管理者身份。",
+      "costume_design_reason": "避开炫目的皇家黄色，以耐看、工作感较强的颜色突出御窑制度与窑务经验。",
+      "historical_costume_notes": ["清代官服有严格的等级制度，但本项目立绘是角色化设计，并非某一具体品级的一比一复原。"],
+      "knowledge_boundaries": ["不能由深蓝色立绘反推现实中的固定品级。", "应说明服饰是项目美术对督陶官身份的表达。"]
+    },
+    "clockmaker": {
+      "portrait_version": "clockmaker-q-v1.webp",
+      "visible_features": ["约28岁的年轻钟表匠", "深炭色圆形工作帽", "暖棕色交领短衣与青绿色工作围裙", "腰间工具袋和铜色齿轮"],
+      "costume_description": "深色工作帽、短衣、青绿围裙和简洁工具形成便于拆装与校时的工作形象。",
+      "costume_design_reason": "服装围绕精密劳动设计，避免把钟表匠画成穿官服的总管；齿轮和工具只作少量角色识别。",
+      "historical_costume_notes": ["清宫钟表制作涉及多工种与多来源技术，立绘不是某一可考工匠的工作服复原。"],
+      "knowledge_boundaries": ["不能把现代围裙直接当作清宫制度服装。", "齿轮和工具是角色设计符号。"]
+    },
+    "display_officer": {
+      "portrait_version": "display_officer-q-v1.webp",
+      "visible_features": ["约42岁的陈设官", "低矮深色帽", "蓝绿色长袍、象牙色立领与灰色无袖外衣", "手持陈设图和清册"],
+      "costume_description": "蓝绿袍服与灰色外衣组合成实用、克制的陈设管理形象，手中图纸与账簿直接说明职责。",
+      "costume_design_reason": "让观众一眼看出他在组织空间、丈量尺寸和交接陈设，而不是参与帝王审美竞赛。",
+      "historical_costume_notes": ["当前为合成陈设官形象，不代表可考的某位历史官员或精确品级服装。"],
+      "knowledge_boundaries": ["不得把无补子或无纹样描述成某项官制规定。", "图纸和账簿是职责提示道具。"]
+    },
+    "treasure_keeper": {
+      "portrait_version": "treasure_keeper-q-v1.webp",
+      "visible_features": ["约50岁的藏宝臣", "圆润身形", "桑红长袍、深苔绿领口与袖口", "黑色圆帽", "双手托深绿锦盒与清点标签"],
+      "costume_description": "桑红与苔绿的沉稳配色、实用腰带和保管盒共同表现珍藏管理者的克制与谨慎。",
+      "costume_design_reason": "不使用帝王黄色、龙纹或官阶补子，强调他先登记来源、再讨论价值的职责。",
+      "historical_costume_notes": ["藏宝臣是项目职业化合成角色，不是某位有确定生平的清代官员。"],
+      "knowledge_boundaries": ["不得把锦盒当作某件具体贡品的真实包装。", "不得虚构标签内容或官服等级。"]
+    },
+    "yangshi_lei_craftsman": {
+      "portrait_version": "yangshi_lei_craftsman-q-v1.webp",
+      "visible_features": ["约50岁的营造匠师", "花白短须", "灰绿色长袍、炭色无袖工作衣", "平帽和腰侧竹尺", "手持建筑图卷"],
+      "costume_description": "灰绿袍服与工作外衣兼顾图房和施工现场，竹尺和工作帽直接指向尺度与营造。",
+      "costume_design_reason": "以工匠身份而非官僚身份出现，把建筑图卷、尺度和图档带到游客面前。",
+      "historical_costume_notes": ["样式雷是营造世家称谓，当前角色是集体经验的合成形象，不冒充某一位具体后人。"],
+      "knowledge_boundaries": ["不能根据服装断言其真实官职。", "图卷上的线条是抽象示意，不含可考工程文字。"]
+    },
+    "palace_craftsman": {
+      "portrait_version": "zaobanchu-officer.svg（临时身份图）",
+      "visible_features": ["当前使用简化营造匠师身份图", "深蓝绿色工作服色", "尚未制作完整Q版三视图"],
+      "costume_description": "当前临时身份图用于区分宫廷营造匠师，不作为具体可考工匠的工作服复原。",
+      "costume_design_reason": "以工作型深色服装表达木构、瓦作和彩画维护中的劳动身份。",
+      "historical_costume_notes": ["宫廷营造涉及多个工种，不能从临时服装反推某一固定职位。"],
+      "knowledge_boundaries": ["正式立绘未完成时应明确说明。", "不虚构帽顶、图案或工牌。"]
+    },
+    "calligrapher_editor": {
+      "portrait_version": "calligrapher_editor-q-v1.webp",
+      "visible_features": ["约35岁的清瘦编修官", "深墨绿圆帽", "浅灰绿长袍与深绿无袖外衣", "手持线装清册与笔盒"],
+      "costume_description": "低饱和灰绿与墨绿形成安静的档案工作气质，线装册和笔盒对应著录与鉴藏职责。",
+      "costume_design_reason": "让他像在书案与库房之间核对记录，而不是以名士或高官形象抢占书画本身。",
+      "historical_costume_notes": ["《石渠宝笈》编修官是合成职能角色，立绘不对应具体可考编修者。"],
+      "knowledge_boundaries": ["不得宣称册上有某件真实作品的原文。", "服装不用于推断官阶。"]
+    },
+    "sculptor": {
+      "portrait_version": "sculptor-q-v1.webp",
+      "visible_features": ["约40岁的壮实匠师", "炭色布头巾", "锈红短工作衣、灰围裙和深灰裤", "手持木槌与凿具"],
+      "costume_description": "短工作衣、围裙、头巾与石作工具组成方便蹲伏、凿刻和近距离观察的工匠造型。",
+      "costume_design_reason": "强调石材、刀法和身体尺度，避免把宗教造像的精致误写成工匠本人的华丽穿着。",
+      "historical_costume_notes": ["曲阳白石匠师代表地方工坊传统，当前服装是项目职业化设计，不冒充实名工匠。"],
+      "knowledge_boundaries": ["不描述未画的护具、图案或工坊标识。", "工具是角色职业符号。"]
+    },
+    "bronze_editor": {
+      "portrait_version": "bronze_editor-q-v1.webp",
+      "visible_features": ["约62岁的编修官", "灰须", "圆铜框眼镜", "橄榄灰长袍与古铜色缘饰", "手持拓片与清册"],
+      "costume_description": "低饱和袍服、眼镜、拓片和清册形成老练的器物考订形象。",
+      "costume_design_reason": "用纸本拓片和档案工具表达“先读器、再读铭、最后查著录”的工作顺序。",
+      "historical_costume_notes": ["《西清古鉴》编修官是项目合成的宫廷著录角色，并非具体作者肖像。"],
+      "knowledge_boundaries": ["拓片上的字形仅为无文字识别意义的设计，不得据此释读真实铭文。"]
+    },
+    "stackchan": {
+      "portrait_version": "stackchan-approved.webp",
+      "visible_features": ["小型方形机器人", "会表达情绪的眼睛屏幕", "灰白机身与深色结构", "没有古代人的肉身或官服"],
+      "costume_description": "StackChan不是穿着古装的人，而是从现代世界进入留光境的小型机器人。",
+      "costume_design_reason": "机械外形让他同时属于现代设备和留光境信使两种身份。",
+      "historical_costume_notes": ["没有历史官服；被问到穿着时应解释自己是机器载体的外壳与装饰。"],
+      "knowledge_boundaries": ["不声称拥有相机画面或真实实体动作回执。", "网页形象不等于硬件尺寸。"]
+    },
+    "visitor": {
+      "portrait_version": "visitor-approved.webp",
+      "visible_features": ["现代游客Q版化身", "暖色皮肤与深色头发", "灰绿色现代外套和实用便装", "不使用古代官服"],
+      "costume_description": "游客化身穿现代便装，用服装强调“今客”来自当代而不是穿越成某位古人。",
+      "costume_design_reason": "与历史人物形成时代对比，同时保留友好、便于行走的探索型轮廓。",
+      "historical_costume_notes": ["游客不隶属于任何古代制度，不应被解释成某件古代服饰。"],
+      "knowledge_boundaries": ["系统只能描述当前化身，不能声称看见真实用户的外貌。"]
+    },
+    "evidence_reviewer": {
+      "portrait_version": null,
+      "visible_features": ["当前没有独立人物立绘", "以证据提示而非实体人物出现"],
+      "costume_description": "无服装设定。",
+      "costume_design_reason": "该角色是证据透镜的解释接口，不应被误认成历史人物。",
+      "historical_costume_notes": [],
+      "knowledge_boundaries": ["不得编造外貌或服装。"]
+    }
+  }
+}

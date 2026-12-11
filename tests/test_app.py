@@ -21,6 +21,8 @@ from palace_services.memory import (
     character_memory_brief,
     detect_user_signals,
     retrieve_character_memory,
+    retrieve_visit_memory,
+    visit_memory_brief,
 )
 
 
@@ -82,6 +84,31 @@ class PalaceAppTests(unittest.TestCase):
         self.assertEqual(
             palace.json()["world_local_actors"]["original_display"],
             "display_officer",
+        )
+        self.assertEqual(palace.json()["world_intro"]["world_name"], "留光境")
+        self.assertEqual(
+            palace.json()["world_intro"]["transition"]["realm_image"],
+            "assets/intro/liuguang-realm.webp",
+        )
+        self.assertEqual(
+            palace.json()["character_registry"]["characters"]["treasure_keeper"]["appearance"]["portrait_version"],
+            "treasure_keeper-q-v1.webp",
+        )
+        self.assertEqual(
+            palace.json()["gallery_gameplay"]["galleries"]["calligraphy"]["chapter"],
+            "纸上留痕",
+        )
+        self.assertEqual(
+            palace.json()["building_history"]["galleries"]["clocks"]["building_name"],
+            "奉先殿",
+        )
+        self.assertEqual(
+            palace.json()["world_life"]["stories"]["qianlong_mind"]["title"],
+            "百年之后，谁解朕意",
+        )
+        self.assertEqual(
+            palace.json()["world_life"]["residences"][-1]["name"],
+            "留光驿",
         )
 
     def test_local_deepseek_config_does_not_override_server_environment(self):
@@ -904,6 +931,132 @@ class PalaceAppTests(unittest.TestCase):
             1,
         )
 
+    def test_cross_gallery_visit_memory_finds_prior_question_and_answer(self):
+        state = application.default_world_state("cross-gallery-memory")
+        apply_memory_events(state, [
+            {
+                "id": "calligraphy-question",
+                "at": 1_800_000_000_000,
+                "type": "visitor_question",
+                "text": "文华殿以前举行经筵时怎样使用？",
+                "artifact_id": "calligraphy_masterworks",
+                "gallery_id": "calligraphy",
+                "topic": "本轮提问",
+                "status": "recorded",
+                "importance": 4,
+                "known_by": ["calligrapher_editor", "stackchan"],
+            },
+            {
+                "id": "calligraphy-answer",
+                "at": 1_800_000_001_000,
+                "type": "answer_given",
+                "text": "先区分文华殿的经筵讲学用途与今天的书画展陈。",
+                "artifact_id": "calligraphy_masterworks",
+                "gallery_id": "calligraphy",
+                "topic": "已实际说出的回答",
+                "status": "delivered",
+                "importance": 3,
+                "known_by": ["calligrapher_editor", "stackchan"],
+            },
+            {
+                "id": "clock-noise",
+                "at": 1_800_000_002_000,
+                "type": "visitor_question",
+                "text": "钟表的齿轮怎样装配？",
+                "artifact_id": "automaton_clock",
+                "gallery_id": "clocks",
+                "topic": "本轮提问",
+                "status": "recorded",
+                "importance": 2,
+                "known_by": ["clockmaker", "stackchan"],
+            },
+        ])
+        entries = retrieve_visit_memory(
+            state,
+            "刚才在文华殿提到的经筵问题，再解释一下",
+            current_gallery_id="original_display",
+            gallery_names={
+                "calligraphy": "书画馆",
+                "clocks": "钟表馆",
+                "original_display": "原状陈列",
+            },
+        )
+        self.assertEqual(entries[0]["gallery_id"], "calligraphy")
+        self.assertTrue(any(item["type"] == "answer_given" for item in entries))
+        brief = visit_memory_brief(
+            state,
+            "刚才在文华殿提到的经筵问题，再解释一下",
+            current_gallery_id="original_display",
+            gallery_names={"calligraphy": "书画馆 文华殿"},
+        )
+        self.assertIn("[书画馆]", brief)
+        self.assertIn("经筵", brief)
+        self.assertNotIn("钟表", brief)
+
+    def test_world_prompt_contains_cross_gallery_memory_and_current_costume(self):
+        gallery = application.find_gallery("original_display")
+        artifact = application.find_artifact(gallery, "taihe_hall")
+        state = application.default_world_state("prompt-cross-hall")
+        apply_memory_events(state, [
+            {
+                "id": "prompt-calligraphy-question",
+                "at": int(time.time() * 1000) - 2000,
+                "type": "visitor_question",
+                "text": "文华殿的经筵和今天的书画展陈有什么区别？",
+                "artifact_id": "landscape_painting_tradition",
+                "gallery_id": "calligraphy",
+                "topic": "本轮提问",
+                "status": "recorded",
+                "importance": 4,
+                "known_by": ["calligrapher_editor", "stackchan"],
+            },
+            {
+                "id": "prompt-calligraphy-answer",
+                "at": int(time.time() * 1000) - 1000,
+                "type": "answer_given",
+                "text": "经筵是宫廷讲学活动，今日书画馆是展览空间。",
+                "artifact_id": "landscape_painting_tradition",
+                "gallery_id": "calligraphy",
+                "topic": "已实际说出的回答",
+                "status": "delivered",
+                "importance": 3,
+                "known_by": ["calligrapher_editor", "stackchan"],
+            },
+        ])
+        payload = application.WorldChatStreamRequest(
+            session_id="prompt-cross-hall",
+            gallery_id="original_display",
+            artifact_id="taihe_hall",
+            text="刚才在文华殿说的经筵问题，我现在还想再问一次。",
+            target_character_id="display_officer",
+            history=[],
+        )
+        messages = application.build_world_chat_messages(
+            payload, gallery, artifact, state, "display_officer"
+        )
+        self.assertIn("文华殿的经筵", messages[0]["content"])
+        self.assertIn("经筵是宫廷讲学活动", messages[0]["content"])
+
+        treasure_gallery = application.find_gallery("treasures")
+        treasure_artifact = application.find_artifact(treasure_gallery, "tribute_treasure")
+        appearance_payload = application.WorldChatStreamRequest(
+            session_id="prompt-costume",
+            gallery_id="treasures",
+            artifact_id="tribute_treasure",
+            text="你为什么穿这件衣服？这身衣服是什么颜色？",
+            target_character_id="treasure_keeper",
+            history=[],
+        )
+        appearance_messages = application.build_world_chat_messages(
+            appearance_payload,
+            treasure_gallery,
+            treasure_artifact,
+            application.default_world_state("prompt-costume"),
+            "treasure_keeper",
+        )
+        self.assertIn("桑红", appearance_messages[0]["content"])
+        self.assertIn("先说明画面中确实可见的部分", appearance_messages[0]["content"])
+
     def test_agent_runtime_proposes_bounded_actions_before_generation(self):
         proposals = build_turn_candidates(
             question="宋瓷的釉色和烧制条件有什么关系？",
@@ -1300,7 +1453,9 @@ class PalaceAppTests(unittest.TestCase):
     def test_palace_documents_have_required_fields(self):
         documents = application.build_palace_documents()
         palace = application.load_palace()
-        expected_count = 1 + len(palace["galleries"]) + sum(
+        expected_count = 1 + len(palace["galleries"]) + len(
+            palace["building_history"]["galleries"]
+        ) + sum(
             len(gallery["artifacts"]) for gallery in palace["galleries"]
         )
         self.assertEqual(len(documents), expected_count)
@@ -1327,7 +1482,7 @@ class PalaceAppTests(unittest.TestCase):
         treasure_partner = application.scene_partner_persona(
             treasure_gallery, treasure_artifact, treasure_primary
         )
-        self.assertEqual(treasure_primary["name"], "内务府总管")
+        self.assertEqual(treasure_primary["name"], "藏宝臣")
         self.assertEqual(treasure_partner["name"], "乾隆皇帝")
 
     def test_scene_panel_adds_a_distinct_third_institution_voice(self):

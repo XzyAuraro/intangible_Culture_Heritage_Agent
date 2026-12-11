@@ -1,0 +1,211 @@
+{
+  "version": 1,
+  "status": "implemented",
+  "verification_status": "gallery-level",
+  "note": "建筑用途采用项目综合说明，用于角色讲解与检索；具体年代、建筑范围和现行开放状态仍以故宫博物院当期资料为准。",
+  "galleries": {
+    "architecture": {
+      "building_name": "东南城墙、东南角楼、东华门及相关区域",
+      "space_type": "宫城边界与门禁空间",
+      "historical_uses": [
+        {
+          "period": "明清",
+          "description": "城墙、角楼和宫门共同承担边界限定、门禁管理与宫城防御，不只是独立观赏的建筑单体。"
+        }
+      ],
+      "historical_changes": [
+        "宫城建筑经历多次修缮与局部改易，构件与彩画状态反映后续保护，而非每处都保持始建原貌。"
+      ],
+      "related_people": [
+        "负责营造、修缮与验收的宫廷匠作和管理人员"
+      ],
+      "current_exhibition": "古建馆以城墙、角楼、门区和建筑构件展示木构、瓦作、彩画与保护知识。",
+      "source_ids": [
+        "dpm-architecture"
+      ],
+      "answer_boundary": "这一馆对应多个空间节点，不能把城墙、角楼和东华门说成同一座建筑。"
+    },
+    "clocks": {
+      "building_name": "奉先殿",
+      "space_type": "内廷祭祀建筑",
+      "historical_uses": [
+        {
+          "period": "明清宫廷",
+          "description": "奉先殿属于宫廷祭祀空间，用于奉祀皇家祖先，建筑秩序服务于礼仪活动。"
+        }
+      ],
+      "historical_changes": [
+        "今天的钟表馆利用奉先殿区域陈列钟表，但祭祀功能与现行展览功能必须分开说明。"
+      ],
+      "related_people": [
+        "皇帝与参与宫廷祭祀礼仪的人员"
+      ],
+      "current_exhibition": "钟表馆陈列清宫旧藏机械钟表，强调计时、机械联动、装饰与宫廷赏玩。",
+      "source_ids": [
+        "dpm-clocks"
+      ],
+      "answer_boundary": "不能因为现在陈列钟表，就把奉先殿的历史功能解释为钟表库房。"
+    },
+    "treasures": {
+      "building_name": "宁寿宫区",
+      "space_type": "内廷宫殿与园林组成的宫区",
+      "historical_uses": [
+        {
+          "period": "清代乾隆时期及以后",
+          "description": "宁寿宫区与乾隆准备退居后的生活、礼佛、观戏和园林活动相关，是一组连续的宫廷空间，而非单一房间。"
+        }
+      ],
+      "historical_changes": [
+        "宫区在不同时期承担过居住、礼仪、宗教与观演等功能，各殿座和院落不能笼统视为同一用途。"
+      ],
+      "related_people": [
+        "乾隆及宫廷侍从、匠作与管理人员"
+      ],
+      "current_exhibition": "珍宝馆在宁寿宫区展示清宫珍宝、金银器、玉石器和地方朝贡珍品。",
+      "source_ids": [
+        "dpm-treasures"
+      ],
+      "answer_boundary": "回答时要区分宁寿宫区整体、具体殿座和当前珍宝馆陈列范围。"
+    },
+    "ceramics": {
+      "building_name": "武英殿",
+      "space_type": "外朝西侧宫殿",
+      "historical_uses": [
+        {
+          "period": "明清",
+          "description": "武英殿在不同时期参与宫廷政务、修书和出版等活动，清代武英殿修书处与宫廷书籍刊刻整理关系密切。"
+        }
+      ],
+      "historical_changes": [
+        "武英殿的具体职责随时代和宫廷制度变化，不能只根据今天的陶瓷馆名称倒推古代用途。"
+      ],
+      "related_people": [
+        "参与政务、修书、刊刻与宫廷文化活动的官员和工匠"
+      ],
+      "current_exhibition": "陶瓷馆在武英殿区域按时代展示院藏陶瓷，连接材料、烧造、器形与宫廷收藏。",
+      "source_ids": [
+        "dpm-ceramics"
+      ],
+      "answer_boundary": "涉及修书与刊刻时，应与陶瓷陈列分开，不虚构某一部书在武英殿编辑的具体场景。"
+    },
+    "calligraphy": {
+      "building_name": "文华殿",
+      "space_type": "外朝东侧宫殿",
+      "historical_uses": [
+        {
+          "period": "明清",
+          "description": "文华殿与经筵、讲学等宫廷文化活动相关，也曾在不同时期承担皇子教育与政务活动。"
+        }
+      ],
+      "historical_changes": [
+        "文华殿的功能随朝代和具体时期变化，今天的书画馆陈列并不等同于它在古代的唯一用途。"
+      ],
+      "related_people": [
+        "皇帝、讲官、皇子与参与宫廷文化活动的人员"
+      ],
+      "current_exhibition": "书画馆在文华殿区域分批展示历代书画，从笔墨、纸绢、装裱和题跋著录切入。",
+      "source_ids": [
+        "dpm-calligraphy"
+      ],
+      "answer_boundary": "不能把现代书画馆的分类直接套成文华殿的古代用途。"
+    },
+    "sculpture": {
+      "building_name": "慈宁宫",
+      "space_type": "内廷西部宫殿",
+      "historical_uses": [
+        {
+          "period": "明清",
+          "description": "慈宁宫与太后、太妃等宫廷女性的居住和礼制生活相关，具体使用者及功能随时期变化。"
+        }
+      ],
+      "historical_changes": [
+        "建筑曾经历修缮和改陈，现代雕塑馆的展示布局不能直接视为历史上的原始陈设。"
+      ],
+      "related_people": [
+        "皇太后、太妃及其他宫廷居住与侍奉人员"
+      ],
+      "current_exhibition": "雕塑馆在慈宁宫展示陶俑、画像砖石和白石佛教造像等雕塑收藏。",
+      "source_ids": [
+        "dpm-sculpture"
+      ],
+      "answer_boundary": "不虚构某位太后在某一间展室中的私人生活，也不把全部院落归给同一人物。"
+    },
+    "bronzes": {
+      "building_name": "承乾宫",
+      "space_type": "内廷东侧宫殿",
+      "historical_uses": [
+        {
+          "period": "明清",
+          "description": "承乾宫属于内廷后妃居所体系，具体居住者和使用安排随时期变化。"
+        }
+      ],
+      "historical_changes": [
+        "承乾宫现在的青铜器陈列是当代展陈安排，不代表古代这里储藏或制作青铜器。"
+      ],
+      "related_people": [
+        "后妃、宫人及承担内廷服务的宫廷人员"
+      ],
+      "current_exhibition": "青铜器馆在承乾宫展示古代青铜器，并连接器形、纹饰、铭文与清宫古器著录。",
+      "source_ids": [
+        "dpm-bronzes"
+      ],
+      "answer_boundary": "必须明确区分宫殿的明清居住用途与今天的青铜器展览用途。"
+    },
+    "furniture": {
+      "building_name": "南大库",
+      "space_type": "内廷库储空间",
+      "historical_uses": [
+        {
+          "period": "明清宫廷",
+          "description": "南大库属于宫廷库储体系，承担物品收存和管理功能；具体入库类别与制度随时期变化。"
+        }
+      ],
+      "historical_changes": [
+        "今天的家具馆将家具带入公共展示空间，观众不应把库房旧貌与当前展陈布置混为一谈。"
+      ],
+      "related_people": [
+        "负责库储、登记、搬运和陈设的宫廷人员"
+      ],
+      "current_exhibition": "家具馆从宫廷绘画、家具实物和空间关系还原理政、燕居与赏玩场景。",
+      "source_ids": [
+        "dpm-furniture"
+      ],
+      "answer_boundary": "不虚构某一具体库房账册中存放了当前展出的某件家具。"
+    },
+    "original_display": {
+      "building_name": "中轴与内廷原状陈列建筑群",
+      "space_type": "多座宫殿组成的参观区域",
+      "historical_uses": [
+        {
+          "period": "明清",
+          "description": "太和殿主要关联大朝典礼等国家礼仪；乾清宫、养心殿等内廷建筑则在不同时期关联皇帝起居、理政和日常使用。"
+        }
+      ],
+      "historical_changes": [
+        "乾清宫与养心殿的居住、理政重心在清代有变化，原状陈列中各殿必须分别回答。"
+      ],
+      "related_people": [
+        "皇帝、朝廷官员、内廷侍从与礼仪参与者"
+      ],
+      "current_exhibition": "原状陈列依据档案与历史空间关系复原陈设，让建筑、家具和器物共同呈现宫廷活动。",
+      "source_ids": [
+        "dpm-original-display"
+      ],
+      "answer_boundary": "这不是一座单一宫殿，不能用一个用途模板概括太和殿、乾清宫和养心殿。",
+      "subspaces": [
+        {
+          "name": "太和殿",
+          "use": "重大国家典礼与大朝礼仪空间"
+        },
+        {
+          "name": "乾清宫",
+          "use": "明清内廷重要宫殿，曾关联皇帝起居、政务和宫内活动"
+        },
+        {
+          "name": "养心殿",
+          "use": "清代皇帝日常起居、理政与鉴藏的重要空间，使用重心因时期而变"
+        }
+      ]
+    }
+  }
+}

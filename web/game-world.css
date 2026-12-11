@@ -1,0 +1,627 @@
+/* CSS 3D exploration layer: the source scene remains intact while depth, light and interaction are added. */
+.map-screen {
+  background:
+    radial-gradient(circle at 50% 16%, rgba(94, 115, 157, .28), transparent 32%),
+    linear-gradient(180deg, #0b1321, #18202b 58%, #261b18);
+  perspective: 1700px;
+  perspective-origin: 50% 45%;
+}
+
+.map-world {
+  --map-rx: 0deg;
+  --map-ry: 0deg;
+  --map-shift-x: 0px;
+  --map-shift-y: 0px;
+  position: absolute;
+  inset: -5%;
+  z-index: 1;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  transform: none;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.map-world::before,
+.map-world::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.map-world::before {
+  z-index: 4;
+  background:
+    linear-gradient(90deg, rgba(9, 14, 23, .64), transparent 20%, transparent 80%, rgba(9, 14, 23, .64)),
+    linear-gradient(0deg, rgba(7, 11, 18, .76), transparent 22%, transparent 78%, rgba(7, 11, 18, .62));
+  box-shadow: inset 0 0 110px rgba(3, 7, 13, .72);
+}
+
+.map-world::after {
+  z-index: 5;
+  opacity: .18;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(241, 226, 192, .12) 4px),
+    radial-gradient(circle at 75% 20%, rgba(180, 207, 255, .3), transparent 20%);
+  mix-blend-mode: screen;
+}
+
+.map-bg {
+  z-index: 0;
+  inset: 0;
+  transform: translateZ(-48px) scale(1.22);
+  background:
+    linear-gradient(180deg, rgba(9, 16, 27, .08), rgba(30, 19, 16, .24)),
+    url("/assets/palace-map-generated.webp") center / contain no-repeat;
+  filter: saturate(1.07) contrast(1.08) brightness(.92);
+  pointer-events: none;
+}
+
+.map-depth-glow {
+  position: absolute;
+  inset: 8% 9% 12%;
+  z-index: 1;
+  transform: translateZ(38px);
+  border-radius: 48% 48% 20% 20%;
+  background:
+    radial-gradient(ellipse at 50% 25%, rgba(246, 206, 122, .22), transparent 42%),
+    radial-gradient(ellipse at 50% 70%, rgba(112, 147, 187, .18), transparent 55%);
+  box-shadow: 0 32px 80px rgba(1, 5, 10, .52);
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+.map-cloud {
+  position: absolute;
+  z-index: 2;
+  width: 48%;
+  height: 18%;
+  border-radius: 50%;
+  opacity: .22;
+  background: radial-gradient(ellipse, rgba(211, 225, 245, .55), transparent 68%);
+  filter: blur(22px);
+  transform: translateZ(58px);
+  animation: mapCloudDrift 20s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.map-cloud-a {
+  left: -12%;
+  top: 13%;
+}
+
+.map-cloud-b {
+  right: -14%;
+  bottom: 17%;
+  animation-delay: -8s;
+  animation-direction: alternate-reverse;
+}
+
+#routeLayer,
+#pinLayer {
+  transform: translateZ(62px);
+  transform-style: preserve-3d;
+}
+
+.map-pin {
+  transform: translate(-50%, -50%) translateZ(42px);
+  transform-style: preserve-3d;
+  filter: drop-shadow(0 16px 12px rgba(0, 0, 0, .26));
+  transition: transform 180ms ease, filter 180ms ease;
+}
+
+.map-pin:hover,
+.map-pin:focus-visible {
+  transform: translate(-50%, -54%) translateZ(72px) scale(1.08);
+  filter: drop-shadow(0 22px 18px rgba(0, 0, 0, .4));
+}
+
+.pin-dot {
+  box-shadow:
+    0 0 0 8px rgba(142, 47, 40, .2),
+    0 14px 22px rgba(0, 0, 0, .34),
+    inset 0 3px 7px rgba(255, 246, 224, .48);
+}
+
+.pin-label {
+  border-color: rgba(227, 194, 126, .45);
+  background: linear-gradient(180deg, rgba(255, 249, 230, .96), rgba(237, 219, 181, .92));
+}
+
+#storyOverlay .story-scene {
+  perspective: 1500px;
+  perspective-origin: calc(50% + var(--room-look-x, 0px)) 54%;
+  isolation: isolate;
+  --room-pan-x: 0px;
+  --room-pan-y: 0px;
+  --room-look-x: 0px;
+  --room-accent: #9b6c39;
+}
+
+#storyOverlay .room-backdrop {
+  transform:
+    translate3d(var(--room-pan-x), var(--room-pan-y), -24px)
+    scale(1.045);
+  transform-origin: 50% 62%;
+  transition: transform 260ms ease-out, filter 400ms ease;
+  filter: saturate(1.03) contrast(1.025) brightness(.96);
+  will-change: transform;
+}
+
+#storyOverlay .story-scene::before {
+  content: "";
+  position: absolute;
+  inset: 48% 4% 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(0deg, color-mix(in srgb, var(--scene-floor, #97a699) 72%, #17231f) 0%, transparent 78%),
+    repeating-linear-gradient(90deg, transparent 0 12%, rgba(255, 248, 222, .035) 12.2% 12.45%);
+  mask-image: linear-gradient(0deg, #000 12%, rgba(0,0,0,.5) 54%, transparent 95%);
+  opacity: .76;
+}
+
+#storyOverlay .story-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 34%, transparent 22%, rgba(4, 10, 8, .2) 78%),
+    linear-gradient(105deg, transparent 34%, rgba(244, 223, 170, .055) 49%, transparent 62%);
+  mix-blend-mode: multiply;
+}
+
+.room-depth-motes {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.room-depth-motes span {
+  position: absolute;
+  left: var(--mote-x);
+  top: var(--mote-y);
+  width: var(--mote-size);
+  height: var(--mote-size);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--room-accent, #c9ad71) 72%, white);
+  opacity: 0;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--room-accent, #c9ad71) 72%, transparent);
+  animation: roomMoteFloat var(--mote-duration) var(--mote-delay) ease-in-out infinite;
+}
+
+.room-hotspots {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+
+#storyOverlay .room-collection,
+#storyOverlay .room-object {
+  z-index: 5;
+}
+
+#storyOverlay[data-room-mode="explore"] .room-collection,
+#storyOverlay[data-room-mode="explore"] .room-object {
+  display: none;
+}
+
+.room-hotspot {
+  --hotspot-depth: 20px;
+  position: absolute;
+  left: calc(var(--hotspot-x) * 100%);
+  top: calc(var(--hotspot-y) * 100%);
+  width: calc(var(--hotspot-w) * 100%);
+  height: calc(var(--hotspot-h) * 100%);
+  min-width: 42px;
+  min-height: 32px;
+  padding: 0;
+  color: #f8ecd1;
+  background:
+    radial-gradient(circle at 50% 44%, rgba(248, 215, 143, .25), transparent 30%),
+    rgba(16, 34, 29, .14);
+  border: 1px solid rgba(249, 220, 151, .34);
+  border-radius: 18px;
+  pointer-events: auto;
+  transform: translateZ(var(--hotspot-depth));
+  transform-style: preserve-3d;
+  box-shadow: 0 18px 24px rgba(13, 27, 22, .12);
+  transition: transform 180ms ease, background 180ms ease, border-color 180ms ease, opacity 180ms ease;
+}
+
+.room-hotspot::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1px dashed rgba(248, 218, 147, .35);
+  border-radius: 13px;
+}
+
+.room-hotspot::after {
+  content: attr(data-index);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #52311f;
+  background: #f4dda6;
+  border: 1px solid #fff7e1;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+  transform: translate(-50%, -50%) translateZ(20px);
+  box-shadow: 0 6px 14px rgba(20, 32, 27, .25);
+}
+
+.room-hotspot span {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  min-width: max-content;
+  padding: 4px 8px;
+  color: #fff7df;
+  background: rgba(21, 43, 36, .88);
+  border: 1px solid rgba(244, 221, 166, .4);
+  border-radius: 999px;
+  font-size: 10px;
+  transform: translateX(-50%) translateZ(25px);
+  backdrop-filter: blur(7px);
+}
+
+.room-hotspot:hover,
+.room-hotspot:focus-visible {
+  --hotspot-depth: 58px;
+  background: radial-gradient(circle at 50% 44%, rgba(248, 215, 143, .48), transparent 38%);
+  border-color: rgba(255, 226, 157, .8);
+  outline: none;
+}
+
+.room-hotspot[aria-pressed="true"] {
+  opacity: .52;
+}
+
+#storyOverlay[data-room-mode="talk"] .room-hotspot {
+  opacity: .35;
+}
+
+.room-game-hud {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  z-index: 7;
+  width: min(340px, calc(100% - 36px));
+  padding: 12px 14px;
+  color: #f8eed8;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--room-accent) 36%, #172e27), rgba(14, 34, 28, .91));
+  border: 1px solid color-mix(in srgb, var(--room-accent) 52%, #e7d5a5);
+  border-radius: 2px 17px 2px 17px;
+  box-shadow: 0 16px 34px rgba(11, 29, 23, .26);
+  backdrop-filter: blur(12px);
+  transform: translateZ(56px);
+}
+
+.room-game-hud > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.room-game-hud > div:first-child span {
+  color: #e6c681;
+  font-size: 10px;
+  letter-spacing: .12em;
+}
+
+.room-game-hud > div:first-child strong {
+  font-size: 17px;
+}
+
+.room-game-hud p {
+  margin: 6px 0 9px;
+  color: #e0e8df;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.room-clue-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+
+.room-clue-progress i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid rgba(246, 224, 170, .62);
+  border-radius: 50%;
+  background: rgba(255, 248, 225, .12);
+}
+
+.room-clue-progress i.found {
+  background: #f2cf82;
+  box-shadow: 0 0 10px rgba(242, 207, 130, .62);
+}
+
+.room-clue-progress span {
+  margin-left: auto;
+  color: #cddace;
+  font-size: 10px;
+}
+
+.room-game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.room-game-actions .story-tool {
+  min-height: 29px;
+  padding: 4px 8px;
+  color: #fbcdaa;
+  border: 1px solid rgba(248, 230, 184, .22);
+  background: rgba(255, 255, 255, .08);
+  font-size: 10px;
+}
+
+.room-game-actions .story-tool[aria-pressed="true"] {
+  color: #3c2b19;
+  background: #f2d69a;
+}
+
+.room-auto-direction {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  color: #d7e2d7;
+  border: 1px solid rgba(231, 214, 170, .2);
+  border-radius: 999px;
+  font-size: 10px;
+}
+
+.room-move-status {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  z-index: 4;
+  max-width: 280px;
+  padding: 6px 10px;
+  color: #f8efdb;
+  background: rgba(18, 40, 33, .82);
+  border: 1px solid rgba(244, 221, 164, .32);
+  border-radius: 999px;
+  font-size: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.room-move-status.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+#storyOverlay .story-actors.is-walkable {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  pointer-events: none;
+}
+
+#storyOverlay .story-actors {
+  pointer-events: none;
+}
+
+#storyOverlay .story-actors.is-walkable .story-actor {
+  position: absolute;
+  left: var(--actor-x, 50%);
+  top: var(--actor-y, 82%);
+  width: clamp(120px, 18vw, 230px);
+  max-width: 28%;
+  opacity: 1;
+  transform: translate(-50%, -100%);
+  transition: left 780ms cubic-bezier(.2, .75, .2, 1), top 780ms cubic-bezier(.2, .75, .2, 1), filter 240ms ease;
+  pointer-events: none;
+}
+
+#storyOverlay .story-actors.is-walkable .story-actor img {
+  height: clamp(130px, 29vh, 290px);
+  max-width: 100%;
+}
+
+#storyOverlay .story-actors.is-walkable .story-actor.is-walking img {
+  animation: roomWalkBob 340ms ease-in-out infinite alternate;
+}
+
+#storyOverlay .story-actors.is-walkable .story-actor[data-side="right"] .story-speech {
+  left: 50%;
+  right: auto;
+  transform: translateX(-18%);
+}
+
+#storyOverlay .story-actors.is-walkable .story-actor[data-side="left"] .story-speech {
+  right: 50%;
+  left: auto;
+  transform: translateX(18%);
+}
+
+@keyframes mapWorldFloat {
+  0% { translate: 0 -4px; }
+  100% { translate: 0 6px; }
+}
+
+@keyframes mapCloudDrift {
+  from { translate: -4% 0; opacity: .16; }
+  to { translate: 7% -4%; opacity: .28; }
+}
+
+@keyframes roomMoteFloat {
+  0%, 100% { opacity: 0; translate: 0 12px; scale: .55; }
+  35% { opacity: .72; }
+  75% { opacity: .18; }
+  90% { opacity: 0; translate: var(--mote-drift) -58px; scale: 1.1; }
+}
+
+@keyframes roomWalkBob {
+  from { transform: translateY(0) rotate(-.6deg); }
+  to { transform: translateY(-5px) rotate(.6deg); }
+}
+
+@media (max-width: 760px) {
+  .map-world {
+    inset: -11% -17%;
+    transform: none;
+  }
+
+  .map-bg {
+    background-size: cover;
+  }
+
+  .room-game-hud {
+    top: 8px;
+    right: 8px;
+    width: min(255px, calc(100% - 16px));
+    padding: 8px 10px;
+  }
+
+  #storyOverlay .story-ambient {
+    display: none;
+  }
+
+  .room-game-hud > div:first-child strong {
+    font-size: 14px;
+  }
+
+  .room-game-hud p {
+    margin: 4px 0 7px;
+    font-size: 10px;
+  }
+
+  .room-game-actions .story-tool {
+    font-size: 9px;
+  }
+
+  #storyOverlay .story-actors.is-walkable .story-actor {
+    width: clamp(95px, 29vw, 150px);
+    max-width: 38%;
+  }
+
+  #storyOverlay .story-actors.is-walkable .story-actor img {
+    height: clamp(105px, 22vh, 180px);
+  }
+
+  #storyOverlay .story-actors.is-walkable .story-speech {
+    width: min(230px, 62vw);
+    max-height: 24vh;
+  }
+
+  #storyOverlay .story-actors.is-walkable .story-actor[data-side="left"] .story-speech {
+    left: 0;
+    right: auto;
+    transform: none;
+  }
+
+  #storyOverlay .story-actors.is-walkable .story-actor[data-side="right"] .story-speech {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+
+  .room-hotspot span {
+    display: none;
+  }
+
+  .room-move-status {
+    bottom: 70px;
+  }
+}
+
+@media (max-width: 1200px) {
+  #storyOverlay .story-actors.is-walkable .story-actor[data-side="left"] .story-speech {
+    left: 0;
+    right: auto;
+    transform: none;
+  }
+
+  #storyOverlay .story-actors.is-walkable .story-actor[data-side="right"] .story-speech {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+}
+
+@media (max-height: 540px) {
+  .room-game-hud {
+    width: 230px;
+    padding: 6px 9px;
+  }
+
+  .room-game-hud p,
+  .room-clue-progress {
+    display: none;
+  }
+
+  .room-game-actions .story-tool {
+    min-height: 24px;
+    padding: 2px 6px;
+  }
+
+  #storyOverlay .story-actors.is-walkable .story-actor[data-side="left"] .story-speech {
+    left: 0;
+    right: auto;
+    transform: none;
+  }
+
+  #storyOverlay .story-actors.is-walkable .story-actor[data-side="right"] .story-speech {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+}
+
+@media (max-width: 340px) {
+  #storyOverlay.visit-room .story-speech {
+    bottom: calc(100% + 8px);
+    padding: 4px 8px;
+    max-height: 38px;
+  }
+
+  #storyOverlay.visit-room .story-speech p {
+    max-height: 26px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  #storyOverlay.visit-room .story-speech strong {
+    margin-bottom: 1px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-world,
+  .map-cloud,
+  .room-depth-motes span,
+  #storyOverlay .story-actors.is-walkable .story-actor.is-walking img {
+    animation: none !important;
+  }
+
+  .map-world,
+  #storyOverlay .room-backdrop,
+  #storyOverlay .story-actors.is-walkable .story-actor {
+    transition-duration: 1ms !important;
+  }
+}

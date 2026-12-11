@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "status": "implemented",
+  "title": "故人有约",
+  "world_name": "留光境",
+  "visitor_name": "今客",
+  "tagline": "物有千年，故人未远。",
+  "lead": "在时间之外，有一方名为「留光境」的天地。帝王卸下冠冕，工匠守着未熄的窑火，昔日的故人于此重逢。他们唯一不曾见过的，是自己身后的世界。",
+  "transition": {
+    "palace_image": "assets/intro/palace-night.webp",
+    "realm_image": "assets/intro/liuguang-realm.webp",
+    "passage_image": "assets/intro/between-worlds.webp",
+    "duration_ms": 2800,
+    "label": "两界之间 · 循光而行",
+    "loading_text": "让一封未寄出的信，替你叩开留光境的门。"
+  },
+  "opening": {
+    "title": "今客，久候了。",
+    "speaker": "StackChan",
+    "speaker_role": "留光境 · 两界信使",
+    "lines": [
+      "嘘——你来得正好！",
+      "唐先生的窑火还亮着，陛下今日也没有出门。看来，我们今天能见到不少熟人。",
+      "我是 StackChan，负责在人间和留光境之间传递消息。走吧，我带你去见见他们。"
+    ]
+  },
+  "rules": [
+    {
+      "title": "故人长居",
+      "text": "他们有自己的居所与正在做的事，并不是等着游客按下按钮的讲解程序。"
+    },
+    {
+      "title": "旧事不改",
+      "text": "故人保留生前的记忆，但不能回到过去改写真实历史；留光境中的新相遇属于艺术演绎。"
+    },
+    {
+      "title": "器物为信",
+      "text": "流传至今的文物连接两个世界。每件器物的年代与工艺仍以可核验资料为依据。"
+    }
+  ],
+  "places": [
+    {
+      "name": "御赏斋",
+      "status": "乾隆正在品鉴一幅书画",
+      "tone": "amber"
+    },
+    {
+      "name": "窑火居",
+      "status": "唐英正在试一种新的釉色",
+      "tone": "kiln"
+    },
+    {
+      "name": "故人庭",
+      "status": "数位故人正在饮茶闲谈",
+      "tone": "jade"
+    },
+    {
+      "name": "留光驿",
+      "status": "StackChan 正在整理未寄出的来信",
+      "tone": "night"
+    }
+  ],
+  "main_quest": {
+    "title": "未寄出的人间书",
+    "summary": "故人想知道后世如何生活，也想知道今天的人如何看待他们所留下的一切。游客每一次观察、提问与选择，都可能成为《人间书》中新的一页。"
+  },
+  "ending": {
+    "title": "今日故事，先记到这里",
+    "lines": [
+      "唐先生说，若你下次还来，他想给你看看最近新烧的瓷器。",
+      "陛下也说了，下次要请你去御赏斋，帮他品评几幅画。",
+      "我会在留光驿等你。这里还有不少故人，等着听你讲讲今日的人间。"
+    ]
+  },
+  "art_notes": {
+    "palace_image": "用户提供：故宫夜景氛围图",
+    "realm_image": "用户提供：留光境背景图",
+    "passage_image": "用户提供：两界过渡前景图",
+    "verification_status": "project-art"
+  }
+}

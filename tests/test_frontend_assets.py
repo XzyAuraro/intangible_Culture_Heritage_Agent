@@ -75,6 +75,63 @@ def test_story_player_and_background_are_bundled():
     assert (ROOT / "assets/palace-story-room-v1.webp").is_file()
 
 
+def test_world_intro_player_and_three_layered_backdrops_are_bundled():
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    worker = (ROOT / "sw.js").read_text(encoding="utf-8")
+    intro_source = (ROOT / "web/world-intro.js").read_text(encoding="utf-8")
+    for asset in ("web/world-intro.js", "web/world-intro.css"):
+        assert asset in html
+        assert asset in worker
+        assert (ROOT / asset).is_file()
+    for asset in (
+        "assets/intro/palace-night.webp",
+        "assets/intro/liuguang-realm.webp",
+        "assets/intro/between-worlds.webp",
+    ):
+        assert asset in html
+        assert asset in worker
+        assert (ROOT / asset).is_file()
+    assert 'this.setPhase("transition")' in intro_source
+    assert "this.waitForData(7000)" in intro_source
+    assert "wi-palace" in (ROOT / "web/world-intro.css").read_text(encoding="utf-8")
+    assert "wi-realm" in (ROOT / "web/world-intro.css").read_text(encoding="utf-8")
+    assert "wi-passage" in (ROOT / "web/world-intro.css").read_text(encoding="utf-8")
+
+
+def test_css_3d_game_layer_and_map_depth_are_bundled():
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    worker = (ROOT / "sw.js").read_text(encoding="utf-8")
+    css = (ROOT / "web/game-world.css").read_text(encoding="utf-8")
+    assert "/web/game-world.css" in html
+    assert "web/game-world.css" in worker
+    assert 'class="map-world"' in html
+    assert 'id="roomHotspots"' in html
+    assert 'id="roomGameHud"' in html
+    assert "transform: none" in css
+    life_css = (ROOT / "web" / "world-life.css").read_text(encoding="utf-8")
+    assert ".map-building3d" in life_css
+    assert "translateZ(var(--hotspot-depth))" in css
+    assert ".story-actors.is-walkable" in css
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "map-building3d" in app
+    assert "setupMapDepth" not in app
+    visit = (ROOT / "web" / "visit-room.js").read_text(encoding="utf-8")
+    assert "enableAutoStaging" in visit
+    assert "renderHotspots" in visit
+    stage = (ROOT / "web" / "story-stage.js").read_text(encoding="utf-8")
+    assert "waitUntilPlayable" in stage
+    assert "playbackToken" in stage
+    assert 'id="worldLifeOverlay"' in html
+    assert 'id="stackchanCompanion"' in html
+    assert "/web/world-life.js" in html and "web/world-life.js" in worker
+    assert "/web/world-life.css" in html and "web/world-life.css" in worker
+    life_source = (ROOT / "web" / "world-life.js").read_text(encoding="utf-8")
+    assert "openHub" in life_source
+    assert "startStory" in life_source
+    assert "renderMemory" in life_source
+    assert "enableAutoStaging" in stage
+
+
 def test_story_player_uses_speech_endpoint_and_has_cancellation():
     source = (ROOT / "web/story-stage.js").read_text(encoding="utf-8")
     assert "/api/world/tts" in source

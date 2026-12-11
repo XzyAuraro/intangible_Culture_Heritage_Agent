@@ -2,12 +2,14 @@
 window.PalaceVisitRoom = class PalaceVisitRoom {
   constructor(hooks) {
     this.hooks = hooks;
+    this.$ = (id) => document.getElementById(id);
     this.stage = hooks.stage;
     this.active = false;
     this.serial = 0;
+    this.scene = this.$('storyScene');
     this.arrivals = new window.PalaceArrivals({ sessionId: hooks.sessionId, gallery: hooks.gallery });
-    this.$ = (id) => document.getElementById(id);
     this.$('roomBrowseBtn').onclick = () => this.browse();
+    this.$('roomExploreBtn').onclick = () => this.explore();
     this.$('roomTalkBtn').onclick = () => this.talk();
     this.$('roomInfoBtn').onclick = () => this.inspect();
     this.$('roomExplainBtn').onclick = () => this.explain();
@@ -35,15 +37,184 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       { target: this.hooks.localActor(this.gallery.id), ensemble: false },
     );
     this.$('roomUnresolvedBtn').onclick = () => this.resumeUnresolved();
+    this.$('roomBuildingHistoryBtn').onclick = () => this.askBuildingHistory();
+    this.$('roomHistoryBtn').onclick = () => this.askBuildingHistory();
+    this.$('roomMemoryBookBtn').onclick = () => this.hooks.openMemory?.();
+    this.$('roomStationBtn').onclick = () => this.hooks.openStation?.();
+    this.cluesByGallery = this.loadGameProgress();
+    this.setupSceneDepth();
     this.setupMicrophone();
   }
 
   menuClose() { document.querySelector('.room-menu').open = false; }
 
+  gameProgressKey() {
+    return `palaceAgentGameProgress:${this.hooks.sessionId}`;
+  }
+
+  loadGameProgress() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.gameProgressKey()) || "{}");
+      return saved && typeof saved === "object" ? saved : {};
+    } catch {
+      return {};
+    }
+  }
+
+  saveGameProgress() {
+    try {
+      localStorage.setItem(this.gameProgressKey(), JSON.stringify(this.cluesByGallery));
+    } catch {
+      // Exploration remains usable when storage is unavailable.
+    }
+  }
+
+  currentGame() {
+    return this.hooks.gameplay?.(this.gallery?.id) || {};
+  }
+
+  setupGame() {
+    const game = this.currentGame();
+    const galleryOrder = this.gallery.route_order === "支"
+      ? "东侧支线"
+      : `主线第 ${this.gallery.route_order || "?"} 馆`;
+    this.$("roomChapterNumber").textContent = `${galleryOrder} · 留光境`;
+    this.$("roomChapterTitle").textContent = game.chapter || this.gallery.name;
+    this.$("roomMission").textContent = game.mission || `探索${this.gallery.name}，找到可以继续追问的文物线索。`;
+    this.scene.style.setProperty("--room-accent", game.accent || "#9b6c39");
+    const progress = this.cluesByGallery[this.gallery.id] ||= { artifacts: [], asked: false };
+    progress.artifacts = Array.isArray(progress.artifacts) ? progress.artifacts : [];
+    this.renderClueProgress();
+    this.renderHotspots(game.hotspots || []);
+    this.setupMotes();
+    this.stage.enableAutoStaging();
+  }
+
+  renderClueProgress() {
+    const game = this.currentGame();
+    const total = game.hotspots?.length || this.gallery.artifacts.length;
+    const foundIds = new Set(this.cluesByGallery[this.gallery.id]?.artifacts || []);
+    const mount = this.$("roomClueProgress");
+    const dots = Array.from({ length: total }, (_, index) => {
+      const dot = document.createElement("i");
+      dot.classList.toggle("found", index < foundIds.size);
+      return dot;
+    });
+    const label = document.createElement("span");
+    const asked = this.cluesByGallery[this.gallery.id]?.asked;
+    label.textContent = `${foundIds.size}/${total} 线索${asked ? " · 已交谈" : ""}`;
+    mount.replaceChildren(...dots, label);
+  }
+
+  renderHotspots(hotspots) {
+    const mount = this.$("roomHotspots");
+    const found = new Set(this.cluesByGallery[this.gallery.id]?.artifacts || []);
+    mount.replaceChildren(...hotspots.map((hotspot, index) => {
+      const artifact = this.gallery.artifacts.find((item) => item.id === hotspot.artifact_id);
+      if (!artifact) return null;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "room-hotspot";
+      button.dataset.artifactId = artifact.id;
+      button.dataset.index = String(index + 1);
+      button.style.setProperty("--hotspot-x", hotspot.x);
+      button.style.setProperty("--hotspot-y", hotspot.y);
+      button.style.setProperty("--hotspot-w", hotspot.width);
+      button.style.setProperty("--hotspot-h", hotspot.height);
+      button.style.setProperty("--hotspot-depth", `${hotspot.depth || 20}px`);
+      button.setAttribute("aria-label", `查看${hotspot.label || artifact.title}`);
+      button.setAttribute("aria-pressed", String(found.has(artifact.id)));
+      const label = document.createElement("span");
+      label.textContent = hotspot.label || artifact.title;
+      button.append(label);
+      button.onclick = () => {
+        this.select(artifact.id);
+        window.requestAnimationFrame(() => this.inspect());
+      };
+      return button;
+    }).filter(Boolean));
+  }
+
+  markArtifactFound(artifactId) {
+    if (!this.gallery || !artifactId) return;
+    const progress = this.cluesByGallery[this.gallery.id] ||= { artifacts: [], asked: false };
+    if (!progress.artifacts.includes(artifactId)) progress.artifacts.push(artifactId);
+    this.saveGameProgress();
+    this.renderClueProgress();
+    this.$("roomHotspots").querySelectorAll(".room-hotspot").forEach((button) => {
+      button.setAttribute("aria-pressed", String(progress.artifacts.includes(button.dataset.artifactId)));
+    });
+    const total = this.currentGame().hotspots?.length || this.gallery.artifacts.length;
+    if (progress.artifacts.length === total) {
+      this.$("roomMission").textContent = `线索已经找齐：${this.currentGame().mission || "选择一个问题继续追问本馆人物。"}`;
+    }
+  }
+
+  markConversation() {
+    if (!this.gallery) return;
+    const progress = this.cluesByGallery[this.gallery.id] ||= { artifacts: [], asked: false };
+    progress.asked = true;
+    this.saveGameProgress();
+    this.renderClueProgress();
+  }
+
+  askBuildingHistory() {
+    if (!this.active) return;
+    const building = this.hooks.building?.(this.gallery.id) || {};
+    const name = building.building_name || this.gallery.zone || this.gallery.name;
+    const question = `请结合展馆资料，说明${name}在古代的主要用途、后来发生了什么变化，以及它和今天这个展览空间有什么区别。`;
+    return this.ask(question, {
+      target: this.hooks.localActor(this.gallery.id),
+      ensemble: false,
+    });
+  }
+
+  setupSceneDepth() {
+    if (!this.scene) return;
+    let frame = 0;
+    let point = { x: 0, y: 0 };
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const render = () => {
+      frame = 0;
+      if (reduced) return;
+      const rect = this.scene.getBoundingClientRect();
+      const nx = point.x / Math.max(1, rect.width) - .5;
+      const ny = point.y / Math.max(1, rect.height) - .5;
+      this.scene.style.setProperty("--room-pan-x", `${(-nx * 11).toFixed(2)}px`);
+      this.scene.style.setProperty("--room-pan-y", `${(-ny * 7).toFixed(2)}px`);
+      this.scene.style.setProperty("--room-look-x", `${(nx * 34).toFixed(2)}px`);
+    };
+    this.scene.addEventListener("pointermove", (event) => {
+      point = { x: event.clientX - this.scene.getBoundingClientRect().left, y: event.clientY - this.scene.getBoundingClientRect().top };
+      if (!frame) frame = window.requestAnimationFrame(render);
+    }, { passive: true });
+    this.scene.addEventListener("pointerleave", () => {
+      this.scene.style.setProperty("--room-pan-x", "0px");
+      this.scene.style.setProperty("--room-pan-y", "0px");
+      this.scene.style.setProperty("--room-look-x", "0px");
+    });
+  }
+
+  setupMotes() {
+    const mount = this.$("roomDepthMotes");
+    if (!mount || mount.childElementCount) return;
+    mount.replaceChildren(...Array.from({ length: 22 }, (_, index) => {
+      const mote = document.createElement("span");
+      mote.style.setProperty("--mote-x", `${(index * 29 + 13) % 96}%`);
+      mote.style.setProperty("--mote-y", `${(index * 17 + 21) % 73 + 13}%`);
+      mote.style.setProperty("--mote-size", `${1 + index % 3}px`);
+      mote.style.setProperty("--mote-duration", `${5.5 + index % 6}s`);
+      mote.style.setProperty("--mote-delay", `${-index * .37}s`);
+      mote.style.setProperty("--mote-drift", `${index % 2 ? 16 : -18}px`);
+      return mote;
+    }));
+  }
+
   enter(gallery) {
     this.arrival = this.arrivals.arrive(gallery, this.hooks.world());
     this.cancel(); this.gallery = gallery; this.artifact = null; this.contexts = [];
     this.stage.clear();
+    this.stage.disableWalkMode();
     this.active = true; this.chapter = false;
     this.hooks.open();
     this.historyStart = this.hooks.history().length;
@@ -57,7 +228,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('roomTarget').replaceChildren(...[
       ['', '按问题安排'], ['qianlong', '乾隆'], [this.hooks.localActor(gallery.id), this.hooks.character(this.hooks.localActor(gallery.id)).name], ['stackchan', 'StackChan'],
     ].map(([value, text]) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; }));
-    this.heading(); this.collection(); this.object(); this.mode('browse');
+    this.heading(); this.collection(); this.object(); this.setupGame(); this.mode('browse');
     this.$('storyChoices').replaceChildren();
     this.hooks.publish(null);
     this.hooks.recordArrival(gallery.id, this.arrival.previous?.id || null);
@@ -130,6 +301,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('storyOverlay').dataset.roomFocus = this.artifact ? 'artifact' : 'gallery';
     this.$('storyOverlay').dataset.chapter = String(this.chapter);
     this.$('roomBrowseBtn').setAttribute('aria-pressed', String(value === 'browse'));
+    this.$('roomExploreBtn').setAttribute('aria-pressed', String(value === 'explore'));
     this.$('roomTalkBtn').setAttribute('aria-pressed', String(value === 'talk'));
     this.menuClose();
   }
@@ -139,6 +311,13 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('storyChoices').replaceChildren();
     this.mode('browse');
     this.stage.status(this.artifact ? this.artifact.title : '馆藏总览');
+  }
+
+  explore() {
+    this.cancel(); this.stage.stop(); this.chapter = false;
+    this.$('storyChoices').replaceChildren();
+    this.mode('explore');
+    this.stage.status('点击场景热点看文物，或点击地面移动人物');
   }
 
   talk() {
@@ -192,6 +371,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       this.historyStart = this.hooks.history().length;
     }
     this.artifact = artifact; this.contexts = [];
+    this.markArtifactFound(artifact.id);
     this.heading(); this.collection(); this.object();
     this.$('storyOverlay').dataset.roomFocus = 'artifact';
     this.hooks.publish(artifact);
@@ -352,6 +532,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       });
       if (token !== this.serial || !this.active) return;
       this.contexts = result.contexts || [];
+      this.markConversation();
       const lines = result.turns?.length ? result.turns.map((turn) => ({
         character_id: turn.speaker_id, to: turn.to || 'visitor', text: turn.text, action: turn.action,
       })) : [

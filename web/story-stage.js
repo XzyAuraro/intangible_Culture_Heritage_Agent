@@ -12,6 +12,11 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.lines = [];
     this.index = -1;
     this.timer = null;
+    this.walkMode = false;
+    this.autoStage = false;
+    this.walkActors = new Set();
+    this.actorPositions = new Map();
+    this.walkTimers = new Map();
     document.getElementById('storyNextBtn').onclick = () => this.next();
     document.getElementById('storyReplayBtn').onclick = () => this.replay();
     document.getElementById('storyPlayBtn').onclick = () => this.togglePause();
@@ -29,11 +34,15 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.lineToken += 1;
     this.controller?.abort();
     clearTimeout(this.timer);
+    this.walkTimers.forEach((timer) => clearTimeout(timer));
+    this.walkTimers.clear();
     this.audio.onended = this.audio.onerror = this.audio.onplay = this.audio.onpause = null;
+    this.audio.oncanplay = null;
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
-    this.root.querySelectorAll('.story-actor').forEach((actor) => actor.classList.remove('voicing'));
+    delete this.audio.dataset.playbackToken;
+    this.root.querySelectorAll('.story-actor').forEach((actor) => actor.classList.remove('voicing', 'is-walking'));
   }
 
   clear() {
@@ -105,7 +114,12 @@ window.PalaceStoryStage = class PalaceStoryStage {
   }
 
   render(line) {
-    const ids = this.pair(line);
+    const ids = [...this.pair(line)];
+    if (this.walkMode) {
+      this.walkActors.forEach((id) => {
+        if (!ids.includes(id)) ids.push(id);
+      });
+    }
     this.root.dataset.speaker = line.character_id;
     // Keep existing nodes for actors who stay on stage, so entry isn't replayed every line.
     const existing = new Map([...this.root.children].map((node) => [node.dataset.characterId, node]));
@@ -113,29 +127,11 @@ window.PalaceStoryStage = class PalaceStoryStage {
     ids.forEach((id, index) => {
       const person = this.character(id);
       const speaking = id === line.character_id;
-      let actor = existing.get(id);
-      if (!actor) {
-        actor = document.createElement('div');
-        actor.className = 'story-actor actor-enter';
-        actor.dataset.characterId = id;
-        const bubble = document.createElement('div');
-        bubble.className = 'story-speech';
-        const name = document.createElement('strong');
-        name.textContent = person.name;
-        const text = document.createElement('p');
-        bubble.append(name, text);
-        const image = document.createElement('img');
-        image.src = person.portrait || '';
-        image.alt = person.name;
-        image.onerror = () => { image.hidden = true; actor.classList.add('portrait-missing'); };
-        const label = document.createElement('span');
-        label.className = 'story-actor-name';
-        label.textContent = person.name;
-        actor.append(bubble, image, label);
-        this.root.append(actor);
-      }
+      let actor = existing.get(id) || this.ensureActor(id);
       actor.style.order = index;
-      actor.dataset.side = index === 0 ? 'left' : 'right';
+      const position = this.autoStage ? this.autoPositionFor(id, line) : this.actorPositions.get(id);
+      if (this.autoStage) this.applyActorPosition(actor, position, { animate: true });
+      actor.dataset.side = position ? (position.x < 50 ? 'left' : 'right') : index === 0 ? 'left' : 'right';
       actor.dataset.characterState = speaking ? 'speaking' : 'listening';
       actor.dataset.motion = speaking ? line.action || (id === 'tang_ying' && /臣在|遵旨/.test(line.text)
         ? 'bow' : line.text.includes('？') ? 'curious' : id === 'stackchan' ? 'wave' : 'explain') : 'listen';
@@ -144,6 +140,115 @@ window.PalaceStoryStage = class PalaceStoryStage {
       actor.querySelector('.story-speech').hidden = !speaking;
       actor.querySelector('.story-speech p').textContent = speaking ? line.text : '';
     });
+  }
+
+  ensureActor(characterId) {
+    let actor = [...this.root.children].find((node) => node.dataset.characterId === characterId);
+    if (actor) return actor;
+    const person = this.character(characterId);
+    actor = document.createElement('div');
+    actor.className = 'story-actor actor-enter';
+    actor.dataset.characterId = characterId;
+    const bubble = document.createElement('div');
+    bubble.className = 'story-speech';
+    const name = document.createElement('strong');
+    name.textContent = person.name;
+    const text = document.createElement('p');
+    bubble.append(name, text);
+    const image = document.createElement('img');
+    image.src = person.portrait || '';
+    image.alt = person.name;
+    image.onerror = () => { image.hidden = true; actor.classList.add('portrait-missing'); };
+    const label = document.createElement('span');
+    label.className = 'story-actor-name';
+    label.textContent = person.name;
+    actor.append(bubble, image, label);
+    this.root.append(actor);
+    const position = this.actorPositions.get(characterId);
+    if (position) this.applyActorPosition(actor, position);
+    return actor;
+  }
+
+  enableWalkMode({ visitorId = "visitor", guideId = null, playerStart, guideStart } = {}) {
+    if (!guideId) return;
+    this.walkMode = true;
+    this.walkActors = new Set([visitorId, guideId]);
+    this.root.classList.add("is-walkable");
+    this.applyActorPosition(this.ensureActor(visitorId), {
+      x: Number(playerStart?.x ?? .28) * 100,
+      y: Number(playerStart?.y ?? .82) * 100,
+    });
+    this.applyActorPosition(this.ensureActor(guideId), {
+      x: Number(guideStart?.x ?? .68) * 100,
+      y: Number(guideStart?.y ?? .8) * 100,
+    });
+  }
+
+  enableAutoStaging() {
+    this.walkMode = true;
+    this.autoStage = true;
+    this.walkActors.clear();
+    this.actorPositions.clear();
+    this.root.classList.add("is-walkable");
+  }
+
+  autoPositionFor(characterId, line) {
+    const speaker = line.character_id;
+    const speakerRight = speaker !== "visitor" && speaker !== "stackchan";
+    const compact = window.innerWidth <= 760;
+    if (characterId === speaker) {
+      return {
+        x: speaker === "visitor" ? 28 : speaker === "stackchan" ? 22 : 72,
+        y: compact ? 94 : speaker === "stackchan" ? 53 : 54,
+      };
+    }
+    return {
+      x: speakerRight ? 28 : 72,
+      y: compact ? 95 : characterId === "stackchan" ? 54 : 55,
+    };
+  }
+
+  disableWalkMode() {
+    this.walkMode = false;
+    this.autoStage = false;
+    this.walkActors.clear();
+    this.actorPositions.clear();
+    this.root.classList.remove("is-walkable");
+    this.walkTimers.forEach((timer) => clearTimeout(timer));
+    this.walkTimers.clear();
+  }
+
+  applyActorPosition(actor, { x, y }, { animate = false } = {}) {
+    if (!actor) return;
+    const safeX = Math.min(88, Math.max(12, Number(x) || 50));
+    const safeY = Math.min(92, Math.max(56, Number(y) || 82));
+    const previous = this.actorPositions.get(actor.dataset.characterId);
+    if (animate && previous && (Math.abs(previous.x - safeX) > 1 || Math.abs(previous.y - safeY) > 1)) {
+      actor.classList.add("is-walking");
+      clearTimeout(this.walkTimers.get(actor.dataset.characterId));
+      this.walkTimers.set(actor.dataset.characterId, setTimeout(() => {
+        actor.classList.remove("is-walking");
+        this.walkTimers.delete(actor.dataset.characterId);
+      }, 820));
+    }
+    actor.style.setProperty("--actor-x", `${safeX}%`);
+    actor.style.setProperty("--actor-y", `${safeY}%`);
+    actor.dataset.side = safeX < 50 ? "left" : "right";
+    this.actorPositions.set(actor.dataset.characterId, { x: safeX, y: safeY });
+  }
+
+  moveActor(characterId, x, y) {
+    if (!this.walkMode) return false;
+    const actor = this.ensureActor(characterId);
+    if (!actor) return false;
+    clearTimeout(this.walkTimers.get(characterId));
+    actor.classList.add("is-walking");
+    this.applyActorPosition(actor, { x, y });
+    this.walkTimers.set(characterId, setTimeout(() => {
+      actor.classList.remove("is-walking");
+      this.walkTimers.delete(characterId);
+    }, 820));
+    return true;
   }
 
   status(text) {
@@ -158,6 +263,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     const token = ++this.lineToken;
     clearTimeout(this.timer);
     this.audio.onended = this.audio.onerror = this.audio.onplay = this.audio.onpause = null;
+    this.audio.oncanplay = null;
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
@@ -183,6 +289,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
       return;
     }
     this.audio.src = new URL(url, this.apiBase).href;
+    this.audio.dataset.playbackToken = `${epoch}:${token}`;
     this.audio.onplay = () => {
       if (!current()) return;
       this.root.querySelector('.speaking')?.classList.add('voicing');
@@ -205,7 +312,41 @@ window.PalaceStoryStage = class PalaceStoryStage {
       } else this.complete();
     };
     if (this.paused) this.status('已暂停');
-    else this.playAudio(current);
+    else {
+      const ready = await this.waitUntilPlayable(current);
+      if (!current()) return;
+      if (!ready) {
+        this.status('语音准备超时，可阅读气泡或点击重听');
+        this.onPlayback('failed', line);
+        return;
+      }
+      try {
+        this.audio.currentTime = 0;
+      } catch {
+        // Some browsers reject a seek before metadata; playback still starts from zero.
+      }
+      this.playAudio(current);
+    }
+  }
+
+  async waitUntilPlayable(current = () => true) {
+    if (this.audio.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return current();
+    return new Promise((resolve) => {
+      let finished = false;
+      const finish = (ready) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        this.audio.removeEventListener("canplay", onReady);
+        this.audio.removeEventListener("error", onError);
+        resolve(Boolean(ready) && current());
+      };
+      const onReady = () => finish(true);
+      const onError = () => finish(false);
+      const timer = setTimeout(() => finish(false), 5000);
+      this.audio.addEventListener("canplay", onReady, { once: true });
+      this.audio.addEventListener("error", onError, { once: true });
+    });
   }
 
   async playAudio(current = () => true) {
