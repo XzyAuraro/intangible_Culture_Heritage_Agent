@@ -1126,6 +1126,7 @@ async def generate_living_utterance(
             "只依据提供的当前状态、最近事件和外观资料说一句自然的话。"
             "不要按固定剧情、关卡或菜单推进，不要邀请用户选择路线，不要解释自己在扮演。"
             "不要编造未记录的事件、文物参数、私人经历或摄像头画面。"
+            "像真实的人在当前场景中随口说话，不要写旁白，不要使用“你若愿意”“看这件事会往哪里去”一类文学化邀请。"
             "若是乾隆可用朕自称；其他人保持各自身份。只输出一句中文台词，不加角色名。"
         )
         if actor_id == "stackchan":
@@ -1164,8 +1165,15 @@ async def generate_living_utterance(
             if text and text[-1] not in "。！？!?":
                 text += "。"
             text = text[:160]
+            stilted = re.search(
+                r"(你若愿意|看这件事会往哪里去|留一会儿，看|让故事继续|接下来的剧情)",
+                text,
+            )
             violation = temporal_action_violation(config, actor_id, text)
-            if violation:
+            if stilted:
+                text = ""
+                source = "style_guard"
+            elif violation:
                 text = ""
                 source = "period_guard"
             else:

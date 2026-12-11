@@ -129,6 +129,25 @@ class LivingWorldEngineTests(unittest.TestCase):
                     activity,
                 )
 
+    def test_fallback_does_not_use_novelistic_narration(self):
+        living = initialize_living_world("natural-speech", self.config, self.characters, START_MS)
+        appearance = {
+            actor_id: actor.get("appearance") or {}
+            for actor_id, actor in self.characters.items()
+        }
+        text = fallback_living_utterance(
+            living,
+            self.characters,
+            appearance,
+            actor_id="qianlong",
+            location_id="yushang_zhai",
+            user_text="",
+            trigger="observation_room",
+        )
+        self.assertNotIn("你若愿意", text)
+        self.assertNotIn("看这件事会往哪里去", text)
+        self.assertIn("朕", text)
+
 
 class LivingWorldApiTests(unittest.TestCase):
     def setUp(self):
@@ -237,6 +256,38 @@ class LivingWorldApiTests(unittest.TestCase):
         self.assertEqual(utterance["source"], "period_guard")
         self.assertNotIn("手机", utterance["text"])
         self.assertNotIn("自拍", utterance["text"])
+
+    def test_novelistic_style_guard_replaces_unnatural_line(self):
+        with patch.object(application.ai_service, "api_key", "test-key"):
+            first = self.client.get("/api/world/living?session_id=style-guard").json()
+            location = first["actors"]["qianlong"]["location_id"]
+
+            async def fake_complete(*_args, **_kwargs):
+                return SimpleNamespace(
+                    choices=[
+                        SimpleNamespace(
+                            message=SimpleNamespace(
+                                content="你若愿意，可以留一会儿，看这件事会往哪里去。"
+                            )
+                        )
+                    ]
+                )
+
+            with patch.object(application.ai_service, "complete", new=fake_complete):
+                response = self.client.post(
+                    "/api/world/living/action",
+                    json={
+                        "session_id": "style-guard",
+                        "action": "observe",
+                        "location_id": location,
+                        "character_id": "qianlong",
+                    },
+                )
+        self.assertEqual(response.status_code, 200, response.text)
+        utterance = response.json()["utterance"]
+        self.assertEqual(utterance["source"], "style_guard")
+        self.assertNotIn("你若愿意", utterance["text"])
+        self.assertNotIn("往哪里去", utterance["text"])
 
     def test_stackchan_can_relay_an_arbitrary_question(self):
         with patch.object(application.ai_service, "api_key", "test-key"):

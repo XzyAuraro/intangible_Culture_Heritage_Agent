@@ -252,7 +252,7 @@ def _letter_for_actor(
     activity = str(actor.get("activity_label") or "暂坐")
     intent = str(profile.get("private_intent") or "想请来客一起看看眼前事物。")
     event_note = f"驿站新记下：{source_event['label']}。" if source_event else ""
-    text = f"{event_note}我此刻在{location}，{activity}。{intent}你若来时，不必按什么顺序，到门外喊我一声便好。"
+    text = f"{event_note}我此刻在{location}，{activity}。{intent}你若有空，来{location}坐坐。"
     letter = {
         "id": uuid.uuid4().hex,
         "from_id": actor_id,
@@ -541,6 +541,31 @@ def _recent_events_for(
     return events[:limit]
 
 
+def _first_person_event_note(
+    event: dict[str, Any] | None,
+    actor_id: str,
+    characters: dict[str, Any],
+) -> str:
+    if not event:
+        return ""
+    event_type = event.get("type")
+    actor = event.get("actor_id")
+    if actor == actor_id:
+        return {
+            "move": "我刚才换了个地方",
+            "activity": "我方才才把手头这一段收住",
+            "encounter": "我方才刚和人碰过面",
+            "world_awake": "我方才刚把手边的事理好",
+            "visitor_action": "我方才听见你来了",
+        }.get(event_type, "我方才正忙着这里的事")
+    other_name = _actor_name(str(actor), characters)
+    if event_type == "encounter" and actor_id == event.get("target_id"):
+        return f"我方才刚和{other_name}碰过面"
+    if event_type in {"move", "activity", "encounter"}:
+        return f"方才{other_name}在附近有动静"
+    return "方才这里有人来过"
+
+
 def living_prompt_context(
     living: dict[str, Any],
     config: dict[str, Any],
@@ -605,7 +630,11 @@ def fallback_living_utterance(
         return "留光境里暂时没有人应声。"
     activity = str(actor.get("activity_label") or "做着手边的事")
     recent = _recent_events_for(living, actor_id, location_id, 3)
-    latest = recent[0]["label"] if recent and recent[0].get("type") != "visitor_action" else ""
+    latest_event = next(
+        (event for event in recent if event.get("type") != "visitor_action"),
+        None,
+    )
+    latest = _first_person_event_note(latest_event, actor_id, characters)
     ask = str(user_text or "").strip()
     asks_costume = bool(re.search(r"(衣服|服饰|帽子|袍|为什么穿|这身)", ask))
     asks_now = bool(re.search(r"(做什么|干什么|忙什么|在忙|此刻|现在)", ask))
@@ -618,16 +647,24 @@ def fallback_living_utterance(
         if detail:
             return f"这是我在留光境里的项目形象：{detail}"
     if asks_recent and latest:
-        return f"方才有一件事：{latest}。我可没有在场外替自己添别的经历。"
+        return f"{latest}。眼下我正{activity}。"
     if asks_now:
         return f"我正{activity}。你来得不算打断，只是我得先把这一步做完。"
+    if ask and trigger in {"free_question", "relay_answer"}:
+        return f"你这句话我听见了。我眼下正{activity}，你想知道的可以接着问。"
     if actor_id == "stackchan":
         if latest:
-            return f"我刚记下：{latest}。你要是路过那边，大概还能看见他们没散。"
-        return f"我正在{activity}。今天没有谁按固定台词走，大家各自忙到哪一步，我就记到哪一步。"
+            return f"{latest}。我顺手记了一笔，现在正{activity}。"
+        return f"我正在{activity}。今天暂时没出什么岔子。"
     if latest:
-        return f"{activity}。方才这里还有一件事：{latest}。你问起时，它刚好还在眼前。"
-    return f"{activity}。你若愿意，可以留一会儿，看这件事会往哪里去。"
+        if actor_id == "qianlong":
+            return f"{latest}。朕眼下正{activity}。来客若有事，直说便是。"
+        return f"{latest}。我眼下正{activity}。"
+    if actor_id == "qianlong":
+        return f"朕正{activity}。来客若有事，直说便是。"
+    if actor_id == "tang_ying":
+        return f"我正{activity}。等这手弄完，再慢慢说。"
+    return f"我正{activity}。你有话直说便是。"
 
 
 def living_snapshot(
