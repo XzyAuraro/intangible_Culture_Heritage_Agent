@@ -206,6 +206,7 @@ def apply_memory_events(state: dict[str, Any], events: list[dict[str, Any]]) -> 
                 str(item)[:80]
                 for item in event.get("source_ids") or []
             ][:12],
+            "question_text": str(event.get("question_text") or "")[:600],
         }
         stored.append(record)
         for character_id in record["known_by"]:

@@ -479,7 +479,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       body: JSON.stringify({ session_id: this.hooks.sessionId, gallery_id: this.gallery.id,
         artifact_id: this.artifact?.id || null, text, target_character_id: target || null, history,
         reply_style: options.perspective ? 'perspective' : 'answer', record_question: options.record !== false,
-        ensemble: options.ensemble !== false, observation_id: this.observationId || null }),
+        ensemble: options.ensemble !== false, observation_id: this.observationId || null,
+        story_prompt_id: options.storyPromptId || null }),
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
@@ -555,6 +556,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
         this.stage.render({ character_id: partial.speaker_id, to: 'visitor', text: partial.text });
       }, {
         ensemble: options.ensemble ?? true,
+        storyPromptId: options.storyPromptId,
         onActorLine: appendActorLine,
       });
       if (token !== this.serial || !this.active) return;
@@ -571,6 +573,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       stageReady = true;
       pendingActorLines.splice(0).forEach((line) => this.stage.append(line));
       this.renderSceneActions(result.scene_actions || []);
+      if (result.letter_draft) this.hooks.storyReply?.(result.letter_draft);
       this.hooks.refreshWorld?.().catch(() => {});
       const verification = {
         verified: '事实核验：已与单件事实卡核对',
@@ -595,6 +598,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       this.stage.render({ character_id: 'stackchan', to: 'visitor', text: error.status === 409
         ? '这次人物接入没有完成。你的问题保留着，可以重新点名。'
         : '这次回答没有完成。你的问题保留着，可以再试一次。' });
+      if (options.storyPromptId) this.hooks.retryStoryReply?.(options.storyPromptId, question);
     } finally {
       if (token === this.serial) { this.busy = false; this.$('roomSendBtn').textContent = '提问 →'; }
     }

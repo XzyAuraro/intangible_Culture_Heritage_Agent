@@ -3,6 +3,8 @@
 import re
 from typing import Any
 
+from palace_services.visit_context import query_intent
+
 
 def spoken_dialogue(turns: list[dict[str, Any]]) -> str:
     groups = []
@@ -31,6 +33,11 @@ def resolve_context(
     question: str, galleries: list[dict[str, Any]], web_state: dict[str, Any],
     gallery_id: str | None = None, artifact_id: str | None = None,
 ) -> tuple[str, str | None, str]:
+    if query_intent(question) in {"recall", "compare"}:
+        if web_state.get("active") and web_state.get("gallery_id"):
+            return web_state["gallery_id"], web_state.get("artifact_id"), "visit_recall"
+        if gallery_id:
+            return gallery_id, artifact_id or None, "visit_recall"
     # An explicitly named object wins over a gallery mentioned for comparison.
     for gallery in galleries:
         for artifact in gallery["artifacts"]:

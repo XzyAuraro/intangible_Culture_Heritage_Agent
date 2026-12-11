@@ -82,16 +82,21 @@ fs.mkdirSync(output, { recursive: true });
       assert(automatic.qianlong?.x > 60);
       assert(automatic.guide?.x < 40);
       assert.notDeepEqual(initialPositions.stackchan, automatic.qianlong);
+      await page.waitForTimeout(900);
       const bubbleOverlap = await page.evaluate(() => {
         const bubble = document.querySelector('.story-speech:not([hidden])')?.getBoundingClientRect();
-        if (!bubble) return false;
-        return [...document.querySelectorAll('#storyActors .story-actor img')].some((image) => {
+        if (!bubble) return { overlap: false };
+        const images = [...document.querySelectorAll('#storyActors .story-actor img')].map((image) => {
           const rect = image.getBoundingClientRect();
-          return bubble.left < rect.right && bubble.right > rect.left
-            && bubble.top < rect.bottom && bubble.bottom > rect.top;
+          return {
+            rect: rect.toJSON(),
+            overlap: bubble.left < rect.right && bubble.right > rect.left
+              && bubble.top < rect.bottom && bubble.bottom > rect.top,
+          };
         });
+        return { overlap: images.some((item) => item.overlap), bubble: bubble.toJSON(), images };
       });
-      assert.equal(bubbleOverlap, false, 'dialogue bubble must not cover either actor portrait');
+      assert.equal(bubbleOverlap.overlap, false, JSON.stringify(bubbleOverlap));
 
       await page.click('#roomExploreBtn');
       const first = page.locator('.room-hotspot').first();

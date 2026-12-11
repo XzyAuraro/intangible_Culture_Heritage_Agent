@@ -431,6 +431,8 @@
   top: var(--actor-y, 82%);
   width: clamp(120px, 18vw, 230px);
   max-width: 28%;
+  height: auto;
+  grid-template-rows: 0 var(--fitted-portrait-height, var(--portrait-height)) auto;
   opacity: 1;
   transform: translate(-50%, -100%);
   transition: left 780ms cubic-bezier(.2, .75, .2, 1), top 780ms cubic-bezier(.2, .75, .2, 1), filter 240ms ease;
@@ -450,6 +452,10 @@
   left: 50%;
   right: auto;
   transform: translateX(-18%);
+}
+
+#storyOverlay .story-actors.is-walkable .story-speech {
+  margin-bottom: 20px;
 }
 
 #storyOverlay .story-actors.is-walkable .story-actor[data-side="left"] .story-speech {

@@ -29,6 +29,8 @@ from palace_services.agent_runtime import actor_runtime_defaults, build_turn_can
 from palace_services.ai import AIClient
 from palace_services.config import AISettings
 from palace_services.delivery import acknowledge_delivery, queue_delivery
+from palace_services.visit_context import query_intent, visit_recall
+from palace_services.letters import draft_letter, decide_letter
 from palace_services.stackchan import named_role, spoken_dialogue, resolve_context as resolve_stackchan_context
 from palace_services.vision import (
     CameraConsent, CameraRequest, ReportedObservation, MAX_IMAGE_BYTES,
@@ -74,7 +76,7 @@ CHARACTER_APPEARANCE_PATH = DATA_DIR / "character_appearance.json"
 WORLD_LIFE_PATH = DATA_DIR / "world_life.json"
 SOURCE_MANIFEST_PATH = DATA_DIR / "source_manifest.json"
 FACT_CARDS_PATH = DATA_DIR / "palace_fact_cards.json"
-STATE_DB_PATH = DATA_DIR / "palace_state.db"
+STATE_DB_PATH = Path(os.getenv("PALACE_STATE_DB_PATH") or DATA_DIR / "palace_state.db")
 
 AUDIO_DIR.mkdir(exist_ok=True)
 DATA_DIR.mkdir(exist_ok=True)
@@ -2219,6 +2221,14 @@ class WorldChatStreamRequest(BaseModel):
     record_question: bool = True
     ensemble: bool = False
     observation_id: str | None = Field(default=None, max_length=80)
+    story_prompt_id: str | None = Field(default=None, max_length=80)
+
+
+class LetterDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=1, max_length=80)
+    draft_id: str = Field(min_length=1, max_length=80)
+    action: Literal["confirm", "discard"]
 
 
 def request_client_id(request: Request) -> str:
@@ -2869,6 +2879,14 @@ def build_world_chat_messages(
         system += "\n当前是整馆交流，游客尚未选定文物，不要把默认展品当成游客眼前唯一的对象。馆藏概览：" + "；".join(
             f"{item['title']}：{item['description']}" for item in gallery["artifacts"]
         )
+    chapter_context = load_world_story_templates().get("scenes", {}).get(gallery["id"], {}).get("context", {})
+    if chapter_context:
+        system += "\n【建筑与人物背景资料】" + "；".join(
+            f"{item['text']}（{item['source']}：{item['url']}）" for item in chapter_context.get("history", [])
+        )
+        system += "\n【原创叙事设定，不作史实】" + chapter_context.get("fiction", "")
+        system += "\n【本章人物立场】" + chapter_context.get("roles", {}).get(speaker_id, "")
+        system += "\n【形象边界】" + chapter_context.get("appearance_boundary", "")
     if payload.reply_style == "perspective":
         system += "\n这次只补充你自己的观察立场，不重复专题人物已解释的工艺。乾隆只从宫廷使用与审美作简短点评。"
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
@@ -2912,6 +2930,18 @@ async def world_chat_stream_endpoint(payload: WorldChatStreamRequest):
     return await generate_world_chat(payload)
 
 
+@app.post("/api/world/letter")
+async def letter_decision(payload: LetterDecision):
+    with _state_lock:
+        state = read_world_state(payload.session_id)
+        try:
+            result = decide_letter(state, payload.draft_id, payload.action == "confirm")
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        publish_persisted_state("world_state", "updated_at", state, payload.session_id)
+        return {"page": result, "book": state["human_book"]}
+
+
 async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_channel: str = "web", camera_request_pending: bool = False):
     requested_location = payload.gallery_id or "original_display"
     try:
@@ -2921,7 +2951,21 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
     artifact = find_artifact(gallery, payload.artifact_id)
     observation = authorized_observation(payload.session_id, payload.observation_id, gallery["id"], payload.artifact_id) if payload.observation_id else None
     state = read_world_state(payload.session_id)
+    story_prompt = None
+    if payload.story_prompt_id:
+        chapter = load_world_story_templates()["scenes"]["ceramics"]
+        story_prompt = chapter.get("prompts", {}).get(payload.story_prompt_id)
+        if (not story_prompt or gallery["id"] != "ceramics"
+                or payload.artifact_id != "qing_imperial_porcelain"
+                or state.get("story_progress", {}).get("ceramics-chapter") != story_prompt["beat"]
+                or not payload.text.strip()):
+            raise HTTPException(status_code=409, detail="story_prompt_not_current")
+        payload = payload.model_copy(update={"target_character_id": story_prompt["speaker_id"], "ensemble": False})
     speaker_id, delegation = world_chat_assignment(payload, gallery, artifact)
+    recalling = not story_prompt and query_intent(payload.text) in {"recall", "compare"}
+    if recalling and not payload.target_character_id:
+        speaker_id, delegation = "stackchan", None
+    recalled = visit_recall(state, speaker_id, payload.text, load_palace()["galleries"]) if recalling else None
     persona = world_turn_persona(speaker_id)
     local_actor_id = WORLD_LOCAL_ACTORS.get(gallery["id"], "display_officer")
     solo_requested = any(
@@ -3044,6 +3088,10 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
         camera_request_pending,
         delivery_channel == "stackchan",
     )
+    if story_prompt:
+        messages.insert(1, {"role": "system", "content": (
+            f"本章你向今客提出的问题：{story_prompt['question']}\n{story_prompt['instruction']}"
+        )})
     if delivery_channel == "stackchan":
         messages.append({"role": "system", "content": (
             "本轮你通过StackChan这个现实身体直接与游客交谈。当前发言者就是你所扮演的角色，"
@@ -3067,6 +3115,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
 
     async def generate():
         full_text = ""
+        letter_draft = None
         source = "llm"
         verification = "provisional"
         ai_status: dict[str, Any] = initial_ai_status()
@@ -3082,7 +3131,11 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             },
         )
         try:
-            if camera_request_pending:
+            if recalled:
+                source = "visit_memory"
+                full_text = recalled["text"]
+                yield sse_event("token", {"text": full_text, "replace": True})
+            elif camera_request_pending:
                 source = "clarification"
                 full_text = "来客，可允朕借小匣看一张眼前实物的照片？只用于本次观察。" if speaker_id == "qianlong" else "可以先看一张眼前实物的照片吗？需你同意，只用于本次观察。"
                 yield sse_event("token", {"text": full_text, "replace": True})
@@ -3139,11 +3192,13 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             yield sse_event("token", {"text": full_text})
         if observation and source == "fallback":
             full_text = visual_fallback(observation, embodied=delivery_channel == "stackchan")
+        elif story_prompt and source == "fallback":
+            full_text = "小友的日常，我听到了。这是你的亲身经验，是否留作回信，仍由你自己决定。"
         full_text = clean_world_dialogue(full_text, speaker_id)
         if not full_text:
             source = "fallback"
             full_text = "此事还得核对资料，来客不妨先说想看哪处细节。" if speaker_id == "qianlong" else artifact["description"] if payload.artifact_id else gallery["summary"]
-        grounded = ground_world_reply(full_text, artifact, payload.text, speaker_id) if payload.artifact_id else full_text
+        grounded = ground_world_reply(full_text, artifact, payload.text, speaker_id) if payload.artifact_id and not recalled else full_text
         if grounded != full_text:
             full_text = grounded
             source = "grounded"
@@ -3153,6 +3208,9 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             payload.text,
             speaker_id,
         )
+        if recalled:
+            fact_result = {"changed": False, "text": full_text, "status": "visit_record",
+                           "evidence_level": "conversation", "source_ids": recalled["ids"]}
         if fact_result["changed"]:
             full_text = fact_result["text"]
             source = "grounded"
@@ -3161,7 +3219,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             if guarded != full_text:
                 full_text, source = guarded, "grounded"
         verification = fact_result["status"]
-        full_text = limit_world_reply(full_text, speaker_id)
+        full_text = full_text if recalled else limit_world_reply(full_text, speaker_id)
         resolved_thread_ids = (
             open_understanding_threads(
                 effective_state,
@@ -3192,8 +3250,8 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
                 known_by=[speaker_id, "stackchan", *(["qianlong"] if delegation else [])],
                 channel=delivery_channel,
             )
-            update_world_state({
-                "scene_id": f"{gallery['id']}-world",
+            saved_state = update_world_state({
+                "scene_id": state.get("scene_id") if recalled else f"{gallery['id']}-world",
                 "gallery_id": gallery["id"],
                 "artifact_id": payload.artifact_id,
                 "current_speaker": None,
@@ -3220,6 +3278,9 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
                     "character_id": speaker_id,
                 },
             }, payload.session_id)
+            if story_prompt:
+                letter_draft = draft_letter(saved_state, payload.text.strip(), payload.story_prompt_id, request_turn_id)
+                publish_persisted_state("world_state", "updated_at", saved_state, payload.session_id)
         yield sse_event(
             "done",
             {
@@ -3229,10 +3290,12 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
                 "source": source,
                 "verification": verification,
                 "ai_status": ai_status,
+                "letter_draft": letter_draft,
                 "observation_source": observation.get("source") if observation else None,
                 "image_seen": observation.get("image_seen") if observation else False,
                 "delegation": delegation,
-                "contexts": retrieve_palace_contexts(payload.text, gallery, artifact),
+                "contexts": ([{"title": "本次参观对话", "evidence": recalled["text"], "memory_ids": recalled["ids"]}]
+                             if recalled else retrieve_palace_contexts(payload.text, gallery, artifact)),
                 "turns": turns,
                 "resolved_thread_count": 0,
                 "director_actions": scene_decisions,
@@ -3541,7 +3604,11 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
     target_id = (resolve_character_id({"name": requested_role}) or requested_role) if requested_role else None
     target_id = target_id or named_role(payload.text, load_character_registry().get("alias_to_id", {}))
     role_selection = "explicit" if target_id else "scene_default"
-    if (not target_id and previous.get("context_id") == web.get("context_id")
+    if resolution == "visit_recall" and not target_id:
+        target_id = "stackchan"
+        role_selection = "visit_recall"
+    if (not target_id and previous.get("role_selection") != "visit_recall"
+            and previous.get("context_id") == web.get("context_id")
             and previous.get("gallery_id") == gallery_id and previous.get("artifact_id") == artifact_id
             and stackchan_context_current(previous, read_world_state(session), web)):
         target_id = previous.get("active_role_id") or previous.get("character_id")

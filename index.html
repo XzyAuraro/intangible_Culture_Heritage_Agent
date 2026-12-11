@@ -16,9 +16,11 @@
   <link rel="stylesheet" href="/web/world-intro.css?v=20261211-world-v1">
   <link rel="stylesheet" href="/web/game-world.css?v=20261211-game-world-v1">
   <link rel="stylesheet" href="/web/world-life.css?v=20261211-world-life-v1">
+  <link rel="stylesheet" href="/web/liuguang.css?v=20261211-demo-v1">
 </head>
 <body data-screen="gateScreen">
 <section id="gateScreen" class="screen gate active">
+  <img class="liuguang-backdrop" src="/assets/liuguang-entry.jpg" alt="云山与宫阙间，灯火照亮故人相聚之处">
   <div class="gate-vignette" aria-hidden="true"></div>
   <div class="gate-panel">
     <div class="eyebrow">Palace Beyond Time · 故人有约</div>
@@ -33,7 +35,23 @@
     <div class="gate-actions">
       <button type="button" class="primary-btn" id="enterBtn">今客，赴约</button>
       <button type="button" class="ghost-btn gate-replay-btn" id="gateIntroReplayBtn">重温两界来路</button>
+      <button type="button" class="ghost-btn" id="storyEntryBtn" disabled>进入陶瓷首章</button>
       <button type="button" class="text-btn" id="deviceModeBtn">讲解器模拟</button>
+    </div>
+    <p id="entryStatus" role="status">正在连接留光境…</p>
+  </div>
+</section>
+
+<section id="liuguangScreen" class="screen liuguang-scene" aria-label="故人有约序章">
+  <img id="liuguangBackdrop" class="liuguang-backdrop" src="/assets/liuguang-entry.jpg" alt="留光境序章画面">
+  <div class="liuguang-dialogue">
+    <div class="liuguang-heading"><strong id="liuguangSpeaker">StackChan</strong><span id="liuguangProgress"></span></div>
+    <p id="liuguangLine" aria-live="polite"></p>
+    <div class="liuguang-actions">
+      <button type="button" id="liuguangBack" class="text-btn">← 返回</button>
+      <button type="button" id="liuguangBrowse" class="text-btn">直接参观故宫</button>
+      <button type="button" id="liuguangSkip" class="text-btn">跳过序章</button>
+      <button type="button" id="liuguangNext" class="primary-btn">继续 →</button>
     </div>
   </div>
   <div class="gate-signature">
@@ -147,6 +165,7 @@
       <button type="button" class="ghost-btn" id="liuguangStationBtn">留光驿</button>
       <button type="button" class="ghost-btn" id="itineraryBtn">路线奏折</button>
       <details class="map-menu"><summary class="ghost-btn">更多</summary><div class="map-menu-items">
+        <button type="button" class="ghost-btn" id="humanBookBtn">人间书</button>
         <button type="button" class="ghost-btn" id="arNavBtn">AR 导览</button>
         <div id="mapFontSlot"></div>
         <button type="button" class="text-btn" id="backGateBtn">退出</button>
@@ -625,6 +644,7 @@
           <button type="button" class="story-tool" id="roomCouncilBtn">听不同看法</button>
           <button type="button" class="story-tool" id="roomCameraBtn" title="实物观察"><img src="/assets/icons/camera.svg" alt="" width="18" height="18">实物观察</button>
           <button type="button" class="story-tool" id="roomStoryBtn">继续参观故事</button>
+          <button type="button" class="story-tool" id="roomHumanBookBtn">人间书</button>
           <button type="button" class="story-tool" id="roomCardBtn">本馆参观赠礼</button>
           <button type="button" class="story-tool" id="storyFullscreenBtn">浏览器全屏</button>
           <div class="room-directives" id="roomDirectives" role="group" aria-label="互动方式">
@@ -763,5 +783,10 @@
   <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>
   <script src="/web/visit-room.js?v=20261211-integrated-v1" defer></script>
   <script src="/web/app.js?v=20261211-integrated-v1" defer></script>
+<div class="human-book" id="humanBookOverlay" role="dialog" aria-modal="true" aria-labelledby="humanBookTitle" aria-hidden="true">
+  <article><header><h2 id="humanBookTitle">人间书</h2><button type="button" id="humanBookClose" aria-label="关闭人间书" title="关闭">×</button></header>
+    <div id="humanBookPages"></div>
+  </article>
+</div>
 </body>
 </html>

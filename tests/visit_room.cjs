@@ -112,7 +112,9 @@ async function run() {
         const r = document.querySelector('.story-shell').getBoundingClientRect();
         const b = document.querySelector('.story-speech:not([hidden])').getBoundingClientRect();
         return { full: r.width === innerWidth && r.height === innerHeight, overflow: document.documentElement.scrollWidth - innerWidth,
-          bubbleInside: b.left >= 0 && b.right <= innerWidth && b.top >= 0, footer: document.querySelector('.story-choice-panel').getBoundingClientRect().top, bottom: b.bottom };
+          bubbleInside: b.left >= 0 && b.right <= innerWidth && b.top >= 0, footer: document.querySelector('.story-choice-panel').getBoundingClientRect().top, bottom: b.bottom,
+          actors: [...document.querySelectorAll('#storyActors .story-actor')].map((a) => a.getBoundingClientRect().toJSON()),
+          scene: document.querySelector('#storyScene').getBoundingClientRect().toJSON() };
       });
       assert(layout.full && layout.overflow <= 1 && layout.bubbleInside && layout.bottom <= layout.footer, `${label}: ${JSON.stringify(layout)}`);
       for (const id of ['roomQuestion', 'roomSendBtn', 'roomBrowseBtn', 'roomInfoBtn']) {

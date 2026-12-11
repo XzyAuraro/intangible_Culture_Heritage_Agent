@@ -70,7 +70,8 @@ def acknowledge_delivery(state: dict[str, Any], line_id: str, status: str, *, ch
             known_by=record["known_by"], verification=record["verification"],
             evidence_level=record["evidence_level"], source_ids=record["source_ids"],
         )
-        apply_memory_events(state, [item for item in events if item["type"] == "answer_given"])
+        apply_memory_events(state, [{**item, "question_text": record["question"]}
+                                    for item in events if item["type"] == "answer_given"])
         record["memory_ids"] = [item["id"] for item in events if item["type"] == "answer_given"]
     record["status"] = status
     record["acknowledged_at"] = int(time.time() * 1000)

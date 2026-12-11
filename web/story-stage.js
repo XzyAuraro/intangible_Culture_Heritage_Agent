@@ -47,7 +47,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
-    delete this.audio.dataset.playbackToken;
+    if (this.audio.dataset) delete this.audio.dataset.playbackToken;
     this.root.querySelectorAll('.story-actor').forEach((actor) => actor.classList.remove('voicing', 'is-walking'));
   }
 
@@ -136,7 +136,10 @@ window.PalaceStoryStage = class PalaceStoryStage {
       let actor = existing.get(id) || this.ensureActor(id);
       actor.style.order = index;
       const position = this.autoStage ? this.autoPositionFor(id, line) : this.actorPositions.get(id);
-      if (this.autoStage) this.applyActorPosition(actor, position, { animate: true });
+      if (this.autoStage) {
+        this.applyActorPosition(actor, position, { animate: true });
+        requestAnimationFrame(() => this.clampActorToStage(actor));
+      }
       actor.dataset.side = position ? (position.x < 50 ? 'left' : 'right') : index === 0 ? 'left' : 'right';
       actor.dataset.characterState = speaking ? 'speaking' : 'listening';
       actor.dataset.motion = speaking ? line.action || (id === 'tang_ying' && /臣在|遵旨/.test(line.text)
@@ -192,7 +195,9 @@ window.PalaceStoryStage = class PalaceStoryStage {
     }
     this.showSpeechPage(Math.min(this.speechPageIndex || 0, this.speechPages.length - 1));
     const available = this.root.clientHeight - fixed - bubble.getBoundingClientRect().height;
-    this.root.style.setProperty('--fitted-portrait-height', `${Math.max(0, Math.min(portrait, available))}px`);
+    const autoLimit = this.autoStage ? this.root.clientHeight * .46 : available;
+    this.root.style.setProperty('--fitted-portrait-height', `${Math.max(0, Math.min(portrait, available, autoLimit))}px`);
+    if (this.autoStage) requestAnimationFrame(() => this.clampActorToStage(actor));
   }
 
   showSpeechPage(index) {
@@ -242,6 +247,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     image.src = person.portrait || '';
     image.alt = person.name;
     image.onerror = () => { image.hidden = true; actor.classList.add('portrait-missing'); };
+    image.onload = () => { if (this.autoStage) requestAnimationFrame(() => this.clampActorToStage(actor)); };
     const label = document.createElement('span');
     label.className = 'story-actor-name';
     label.textContent = person.name;
@@ -320,6 +326,22 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.actorPositions.set(actor.dataset.characterId, { x: safeX, y: safeY });
   }
 
+  clampActorToStage(actor) {
+    if (!actor?.isConnected || !this.autoStage) return;
+    const rootRect = this.root.getBoundingClientRect();
+    const actorRect = actor.getBoundingClientRect();
+    const footerRect = document.querySelector('.story-choice-panel')?.getBoundingClientRect();
+    const limit = Math.min(rootRect.bottom, footerRect?.top || rootRect.bottom) - 8;
+    const overflow = actorRect.bottom - limit;
+    if (overflow <= 0 || !rootRect.height) return;
+    const current = this.actorPositions.get(actor.dataset.characterId);
+    if (!current) return;
+    this.applyActorPosition(actor, {
+      x: current.x,
+      y: Math.max(40, current.y - overflow / rootRect.height * 100),
+    });
+  }
+
   moveActor(characterId, x, y) {
     if (!this.walkMode) return false;
     const actor = this.ensureActor(characterId);
@@ -373,14 +395,16 @@ window.PalaceStoryStage = class PalaceStoryStage {
       return;
     }
     this.audio.src = new URL(url, this.apiBase).href;
-    this.audio.dataset.playbackToken = `${epoch}:${token}`;
+    if (this.audio.dataset) this.audio.dataset.playbackToken = `${epoch}:${token}`;
     this.audio.onplay = () => {
       if (!current()) return;
       this.root.querySelector('.speaking')?.classList.add('voicing');
       this.status(`${name} · 正在说话`);
       this.onPlayback('playing', line);
     };
-    this.audio.onpause = () => this.root.querySelector('.speaking')?.classList.remove('voicing');
+    this.audio.onpause = () => {
+      if (current()) this.root.querySelector('.speaking')?.classList.remove('voicing');
+    };
     this.audio.onerror = () => {
       if (!current()) return;
       this.status('本句语音加载失败，可重听或继续');
@@ -414,7 +438,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
   }
 
   async waitUntilPlayable(current = () => true) {
-    if (this.audio.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return current();
+    if (this.audio.readyState >= 2) return current();
     return new Promise((resolve) => {
       let finished = false;
       const finish = (ready) => {
@@ -433,7 +457,10 @@ window.PalaceStoryStage = class PalaceStoryStage {
     });
   }
 
-  async playAudio(current = () => true) {
+  async playAudio(current) {
+    const epoch = this.epoch;
+    const token = this.lineToken;
+    current ||= () => epoch === this.epoch && token === this.lineToken;
     try {
       await this.audio.play();
     } catch {
