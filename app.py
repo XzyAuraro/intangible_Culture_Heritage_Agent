@@ -53,6 +53,7 @@ from palace_services.living_world import (
     living_snapshot,
     normalize_self_reference,
     record_living_action,
+    self_reference_term,
     temporal_action_violation,
 )
 from palace_services.memory import (
@@ -1014,6 +1015,58 @@ def living_character_data() -> tuple[dict[str, Any], dict[str, Any]]:
     return characters, appearance
 
 
+def living_reference_context(
+    actor_id: str,
+    location_id: str | None,
+    question: str,
+) -> dict[str, Any]:
+    config = load_living_world_config()
+    character = load_character_registry().get("characters", {}).get(actor_id) or {}
+    primary = [scene for scene in character.get("primary_scenes") or [] if scene != "*"]
+    keyword_galleries = (
+        (r"(题跋|印章|书画|笔墨|纸绢|装裱)", "calligraphy"),
+        (r"(瓷|窑|釉|烧造|胎)", "ceramics"),
+        (r"(钟|机械|齿轮|报时)", "clocks"),
+        (r"(家具|桌|椅|陈设|室内布置)", "furniture"),
+        (r"(青铜|铭文|鼎|礼器)", "bronzes"),
+        (r"(雕塑|佛像|石像|衣纹)", "sculpture"),
+        (r"(建筑|角楼|屋架|榫卯)", "architecture"),
+        (r"(宫中|宫廷|生活|起居|日常|礼制|殿)", "original_display"),
+        (r"(珍宝|玉石|金银|贡品)", "treasures"),
+    )
+    gallery_id = None
+    location_kind = (
+        (config.get("locations", {}).get(location_id) or {}).get("type")
+        if location_id
+        else None
+    )
+    if location_kind == "gallery":
+        gallery_id = location_id
+    if not gallery_id:
+        gallery_id = next(
+            (candidate for pattern, candidate in keyword_galleries if re.search(pattern, question)),
+            primary[0] if primary else "original_display",
+        )
+    gallery = find_gallery(gallery_id)
+    artifact = gallery["artifacts"][0]
+    if gallery["id"] == "original_display" and re.search(r"(起居|生活|日常|养心殿)", question):
+        artifact = find_artifact(gallery, "yangxin_hall")
+    contexts = retrieve_palace_contexts(question, gallery, artifact, limit=2)
+    building = load_building_history().get("galleries", {}).get(gallery["id"], {})
+    return {
+        "gallery_id": gallery["id"],
+        "gallery": gallery["name"],
+        "artifact_id": artifact["id"],
+        "artifact": artifact["title"],
+        "artifact_summary": artifact["description"],
+        "building": {
+            key: building.get(key)
+            for key in ("building_name", "historical_uses", "historical_changes", "current_exhibition", "subspaces")
+        },
+        "evidence": [item.get("evidence") for item in contexts if item.get("evidence")],
+    }
+
+
 def repair_legacy_living_lines(
     state: dict[str, Any],
     config: dict[str, Any],
@@ -1024,7 +1077,10 @@ def repair_legacy_living_lines(
     living = state.get("living_world")
     if not isinstance(living, dict):
         return False
-    pattern = re.compile(r"你若愿意|看这件事会往哪里去|留一会儿，看")
+    pattern = re.compile(
+        r"你若愿意|看这件事会往哪里去|留一会儿，看|"
+        r"你这句话.{0,24}听见了.{0,80}你想知道的可以接着问"
+    )
     changed = False
 
     def repair(items: list[dict[str, Any]], *, actor_key: str) -> None:
@@ -1165,6 +1221,26 @@ async def generate_living_utterance(
         trigger=trigger,
         relay_to_id=relay_to_id,
     )
+    reference = living_reference_context(actor_id, location_id, user_text)
+    prompt_context = {
+        "角色": context.get("角色"),
+        "身份": context.get("身份"),
+        "目标": context.get("目标"),
+        "说话方式": context.get("说话方式"),
+        "自称规则": context.get("自称规则"),
+        "朝代约束": (context.get("朝代与行为边界") or {}).get("behavior_scope"),
+        "外观": context.get("外观") if re.search(r"(衣服|服饰|帽子|袍|这身|外观)", user_text) else None,
+        "外观边界": context.get("外观边界") if re.search(r"(衣服|服饰|帽子|袍|这身|外观)", user_text) else None,
+        "当前时刻": context.get("当前时刻"),
+        "当前位置": context.get("当前位置"),
+        "正在做": context.get("正在做"),
+        "心情": context.get("心情"),
+        "最近事件": (context.get("最近事件") or [])[:4],
+        "最近对话": (context.get("最近对话") or [])[-6:],
+        "来客刚说": context.get("来客刚说"),
+        "需要转达给": context.get("需要转达给"),
+        "相关馆藏资料": reference,
+    }
     fallback = fallback_living_utterance(
         living,
         characters,
@@ -1210,7 +1286,7 @@ async def generate_living_utterance(
             )
         messages = [
             {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+            {"role": "user", "content": json.dumps(prompt_context, ensure_ascii=False)},
         ]
         try:
             completion = await asyncio.wait_for(
@@ -1220,7 +1296,7 @@ async def generate_living_utterance(
                     thinking=False,
                     max_tokens=120,
                 ),
-                timeout=max(2.0, float(os.getenv("LIVING_WORLD_AI_TIMEOUT_SECONDS", "7"))),
+                timeout=max(5.0, float(os.getenv("LIVING_WORLD_AI_TIMEOUT_SECONDS", "20"))),
             )
             text = str(completion.choices[0].message.content or "").strip()
             text = re.sub(rf"^\s*{re.escape(role)}\s*[：:]\s*", "", text)
@@ -1244,6 +1320,26 @@ async def generate_living_utterance(
                 source = "ai"
         except Exception:
             text = ""
+    needs_state_answer = bool(re.search(
+        r"(衣服|服饰|帽子|袍|为什么穿|这身|做什么|干什么|忙什么|在忙|此刻|现在|刚才|刚刚|发生|遇见|去了哪)",
+        user_text,
+    ))
+    if (
+        not text
+        and user_text
+        and not needs_state_answer
+        and trigger in {"free_question", "relay_answer"}
+    ):
+        grounded = grounded_living_fallback(
+            state,
+            config,
+            actor_id=actor_id,
+            location_id=location_id,
+            question=user_text,
+        )
+        if grounded:
+            text = grounded
+            source = "local_rag"
     if not text:
         text = fallback
     return {
@@ -1254,6 +1350,44 @@ async def generate_living_utterance(
         "source": source,
         "context": context,
     }
+
+
+def grounded_living_fallback(
+    state: dict[str, Any],
+    config: dict[str, Any],
+    *,
+    actor_id: str,
+    location_id: str | None,
+    question: str,
+) -> str:
+    """Use the same palace catalog when the conversation model is unavailable."""
+    try:
+        reference = living_reference_context(actor_id, location_id, question)
+    except Exception:
+        return ""
+    term = self_reference_term(config, actor_id)
+    building = reference.get("building") or {}
+    subspaces = building.get("subspaces") or []
+    if reference.get("gallery_id") == "original_display" and subspaces and re.search(
+        r"(宫中|宫廷|生活|起居|日常|礼制)",
+        question,
+    ):
+        spaces = "；".join(
+            f"{item.get('name')}关联{item.get('use')}"
+            for item in subspaces
+            if item.get("name") and item.get("use")
+        )
+        return (
+            f"{term}的宫中生活不能只看一个场面。{spaces}。"
+            f"今天原状陈列用建筑、家具和器物复原这些活动，和当年的实际使用要分开看。"
+        )
+    evidence = next((str(item) for item in reference.get("evidence") or [] if item), "")
+    if evidence:
+        return f"按{reference.get('gallery')}的现有资料：{evidence}"
+    summary = reference.get("artifact_summary") or ""
+    if summary:
+        return f"关于{reference.get('artifact')}，现有资料能确认的是：{summary}"
+    return ""
 
 
 def merge_persona(base: dict[str, Any], update: dict[str, Any] | None) -> dict[str, Any]:

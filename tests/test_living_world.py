@@ -322,6 +322,32 @@ class LivingWorldApiTests(unittest.TestCase):
         self.assertNotIn("你若愿意", utterance["text"])
         self.assertNotIn("往哪里去", utterance["text"])
 
+    def test_timeout_uses_grounded_palace_answer_instead_of_activity_loop(self):
+        with patch.object(application.ai_service, "api_key", "test-key"):
+            first = self.client.get("/api/world/living?session_id=grounded-fallback").json()
+            location = first["actors"]["qianlong"]["location_id"]
+
+            async def timed_out(*_args, **_kwargs):
+                raise TimeoutError("fixture timeout")
+
+            with patch.object(application.ai_service, "complete", new=timed_out):
+                response = self.client.post(
+                    "/api/world/living/action",
+                    json={
+                        "session_id": "grounded-fallback",
+                        "action": "ask",
+                        "location_id": location,
+                        "character_id": "qianlong",
+                        "text": "你能给我介绍一下宫中的生活吗？",
+                        "trigger": "free_dialogue",
+                    },
+                )
+        self.assertEqual(response.status_code, 200, response.text)
+        utterance = response.json()["utterance"]
+        self.assertEqual(utterance["source"], "local_rag")
+        self.assertNotIn("你这句话", utterance["text"])
+        self.assertTrue(any(token in utterance["text"] for token in ("宫", "殿", "起居", "陈设")))
+
     def test_stackchan_can_relay_an_arbitrary_question(self):
         with patch.object(application.ai_service, "api_key", "test-key"):
             first = self.client.get("/api/world/living?session_id=relay-freeform").json()
@@ -381,7 +407,14 @@ class LivingWorldApiTests(unittest.TestCase):
                 "to": "visitor",
                 "location_id": "guren_ting",
                 "text": stale,
-            }
+            },
+            {
+                "id": "legacy-repeat",
+                "speaker_id": "qianlong",
+                "to": "visitor",
+                "location_id": "yushang_zhai",
+                "text": "你这句话朕听见了。朕眼下正看题跋，你想知道的可以接着问。",
+            },
         ]
         living["utterances"] = [
             {
@@ -389,7 +422,13 @@ class LivingWorldApiTests(unittest.TestCase):
                 "actor_id": "yangshi_lei_craftsman",
                 "text": stale,
                 "source": "simulation",
-            }
+            },
+            {
+                "id": "legacy-repeat",
+                "actor_id": "qianlong",
+                "text": "你这句话朕听见了。朕眼下正看题跋，你想知道的可以接着问。",
+                "source": "simulation",
+            },
         ]
         state = application.default_world_state(session)
         state["active"] = True
@@ -402,10 +441,12 @@ class LivingWorldApiTests(unittest.TestCase):
         serialized = json.dumps(payload, ensure_ascii=False)
         self.assertNotIn("你若愿意", serialized)
         self.assertNotIn("看这件事会往哪里去", serialized)
+        self.assertNotIn("你想知道的可以接着问", serialized)
         self.assertTrue(payload["conversation"][0]["text"])
         stored = json.dumps(application.read_world_state(session), ensure_ascii=False)
         self.assertNotIn("你若愿意", stored)
         self.assertNotIn("看这件事会往哪里去", stored)
+        self.assertNotIn("你想知道的可以接着问", stored)
 
 
 if __name__ == "__main__":

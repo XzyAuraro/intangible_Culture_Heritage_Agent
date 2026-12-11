@@ -706,7 +706,7 @@ def fallback_living_utterance(
     if asks_now:
         return f"{self_term}正{activity}。你来得不算打断，只是{self_term}得先把这一步做完。"
     if ask and trigger in {"free_question", "relay_answer"}:
-        return f"你这句话{self_term}听见了。{self_term}眼下正{activity}，你想知道的可以接着问。"
+        return f"这个问题{self_term}得先核对记录，不能只凭眼前动作随口编。"
     if actor_id == "stackchan":
         if latest:
             return f"{latest}。我顺手记了一笔，现在正{activity}。"
