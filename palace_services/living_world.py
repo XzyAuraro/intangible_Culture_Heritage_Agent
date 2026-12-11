@@ -38,6 +38,48 @@ def period_rule(config: dict[str, Any], actor_id: str) -> dict[str, Any]:
     return {"period": period, **rule}
 
 
+def self_reference_term(
+    config: dict[str, Any],
+    actor_id: str,
+    addressee_id: str | None = "visitor",
+) -> str:
+    profile = (config.get("actors") or {}).get(actor_id) or {}
+    rule = profile.get("self_reference") or {}
+    if addressee_id == "qianlong":
+        value = rule.get("to_qianlong")
+    elif addressee_id == "visitor":
+        value = rule.get("to_visitor")
+    else:
+        value = None
+    return str(value or rule.get("default") or "我")
+
+
+def normalize_self_reference(
+    config: dict[str, Any],
+    actor_id: str,
+    text: str,
+    addressee_id: str | None = "visitor",
+) -> str:
+    """Rewrite explicit first-person habits to the speaker's period role."""
+    term = self_reference_term(config, actor_id, addressee_id)
+    if term == "我":
+        return text
+    value = text
+    if actor_id == "qianlong":
+        value = value.replace("我们", "朕与诸位").replace("我朝", "大清").replace("我国", "大清")
+        if term != "我":
+            value = re.sub(r"我", term, value)
+        return value
+    if term in {"臣", "下官", "小人"}:
+        value = re.sub(r"我们", f"{term}等", value)
+        value = re.sub(
+            r"我(?=(?:认为|觉得|想|正|先|来|听见|方才|看|只|会|不|也|愿|要|敢|能|曾|与|同))",
+            term,
+            value,
+        )
+    return value
+
+
 def temporal_action_violation(
     config: dict[str, Any],
     actor_id: str,
@@ -253,6 +295,9 @@ def _letter_for_actor(
     intent = str(profile.get("private_intent") or "想请来客一起看看眼前事物。")
     event_note = f"驿站新记下：{source_event['label']}。" if source_event else ""
     text = f"{event_note}我此刻在{location}，{activity}。{intent}你若有空，来{location}坐坐。"
+    term = self_reference_term(config, actor_id)
+    if term != "我":
+        text = text.replace("我此刻", f"{term}此刻")
     letter = {
         "id": uuid.uuid4().hex,
         "from_id": actor_id,
@@ -331,6 +376,7 @@ def initialize_living_world(
             "character_id": actor_id,
             "name": _actor_name(actor_id, characters),
             "period": profile.get("period") or "historical",
+            "self_reference": deepcopy(profile.get("self_reference") or {"default": "我"}),
             "period_label": (
                 ((config.get("period_rules") or {}).get(profile.get("period") or "historical") or {})
                 .get("label")
@@ -545,6 +591,7 @@ def _first_person_event_note(
     event: dict[str, Any] | None,
     actor_id: str,
     characters: dict[str, Any],
+    self_term: str,
 ) -> str:
     if not event:
         return ""
@@ -552,15 +599,15 @@ def _first_person_event_note(
     actor = event.get("actor_id")
     if actor == actor_id:
         return {
-            "move": "我刚才换了个地方",
-            "activity": "我方才才把手头这一段收住",
-            "encounter": "我方才刚和人碰过面",
-            "world_awake": "我方才刚把手边的事理好",
-            "visitor_action": "我方才听见你来了",
-        }.get(event_type, "我方才正忙着这里的事")
+            "move": f"{self_term}刚才换了个地方",
+            "activity": f"{self_term}方才才把手头这一段收住",
+            "encounter": f"{self_term}方才刚和人碰过面",
+            "world_awake": f"{self_term}方才刚把手边的事理好",
+            "visitor_action": f"{self_term}方才听见你来了",
+        }.get(event_type, f"{self_term}方才正忙着这里的事")
     other_name = _actor_name(str(actor), characters)
     if event_type == "encounter" and actor_id == event.get("target_id"):
-        return f"我方才刚和{other_name}碰过面"
+        return f"{self_term}方才刚和{other_name}碰过面"
     if event_type in {"move", "activity", "encounter"}:
         return f"方才{other_name}在附近有动静"
     return "方才这里有人来过"
@@ -581,6 +628,7 @@ def living_prompt_context(
     actor = living["actors"][actor_id]
     persona = characters.get(actor_id) or {}
     boundary = period_rule(config, actor_id)
+    self_term = self_reference_term(config, actor_id)
     recent = _recent_events_for(living, actor_id, location_id)
     recent_interactions = [
         item for item in reversed(living.get("interactions") or []) if item.get("character_id") == actor_id
@@ -591,6 +639,11 @@ def living_prompt_context(
         "目标": persona.get("goal"),
         "说话方式": persona.get("voice"),
         "朝代与行为边界": boundary,
+        "自称规则": {
+            "对游客": self_term,
+            "对乾隆": self_reference_term(config, actor_id, "qianlong"),
+            "正式程度": (config.get("actors", {}).get(actor_id) or {}).get("self_reference") or {},
+        },
         "外观边界": (appearance.get(actor_id) or {}).get("knowledge_boundaries"),
         "外观": (appearance.get(actor_id) or {}).get("costume_description"),
         "当前时刻": _clock(int(living.get("sim_minute") or 0))["label"],
@@ -629,12 +682,14 @@ def fallback_living_utterance(
     if not actor:
         return "留光境里暂时没有人应声。"
     activity = str(actor.get("activity_label") or "做着手边的事")
+    self_rule = (living.get("actors", {}).get(actor_id) or {}).get("self_reference") or {}
+    self_term = str(self_rule.get("to_visitor") or self_rule.get("default") or "我")
     recent = _recent_events_for(living, actor_id, location_id, 3)
     latest_event = next(
         (event for event in recent if event.get("type") != "visitor_action"),
         None,
     )
-    latest = _first_person_event_note(latest_event, actor_id, characters)
+    latest = _first_person_event_note(latest_event, actor_id, characters, self_term)
     ask = str(user_text or "").strip()
     asks_costume = bool(re.search(r"(衣服|服饰|帽子|袍|为什么穿|这身)", ask))
     asks_now = bool(re.search(r"(做什么|干什么|忙什么|在忙|此刻|现在)", ask))
@@ -645,13 +700,13 @@ def fallback_living_utterance(
     if asks_costume:
         detail = (appearance.get(actor_id) or {}).get("costume_description")
         if detail:
-            return f"这是我在留光境里的项目形象：{detail}"
+            return f"这是{self_term}在留光境里的项目形象：{detail}"
     if asks_recent and latest:
-        return f"{latest}。眼下我正{activity}。"
+        return f"{latest}。眼下{self_term}正{activity}。"
     if asks_now:
-        return f"我正{activity}。你来得不算打断，只是我得先把这一步做完。"
+        return f"{self_term}正{activity}。你来得不算打断，只是{self_term}得先把这一步做完。"
     if ask and trigger in {"free_question", "relay_answer"}:
-        return f"你这句话我听见了。我眼下正{activity}，你想知道的可以接着问。"
+        return f"你这句话{self_term}听见了。{self_term}眼下正{activity}，你想知道的可以接着问。"
     if actor_id == "stackchan":
         if latest:
             return f"{latest}。我顺手记了一笔，现在正{activity}。"
@@ -659,12 +714,12 @@ def fallback_living_utterance(
     if latest:
         if actor_id == "qianlong":
             return f"{latest}。朕眼下正{activity}。来客若有事，直说便是。"
-        return f"{latest}。我眼下正{activity}。"
+        return f"{latest}。{self_term}眼下正{activity}。"
     if actor_id == "qianlong":
-        return f"朕正{activity}。来客若有事，直说便是。"
+        return f"{self_term}正{activity}。来客若有事，直说便是。"
     if actor_id == "tang_ying":
-        return f"我正{activity}。等这手弄完，再慢慢说。"
-    return f"我正{activity}。你有话直说便是。"
+        return f"{self_term}正{activity}。等这手弄完，再慢慢说。"
+    return f"{self_term}正{activity}。你有话直说便是。"
 
 
 def living_snapshot(

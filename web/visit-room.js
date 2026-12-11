@@ -151,6 +151,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       label.textContent = hotspot.label || artifact.title;
       button.append(label);
       button.onclick = () => {
+        this.inspectorReturnMode = this.view;
         this.select(artifact.id);
         window.requestAnimationFrame(() => this.inspect());
       };
@@ -443,7 +444,13 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('roomInspector').hidden = false; this.$('roomInspectorClose').focus();
   }
 
-  closeInspector() { this.$('roomInspector').hidden = true; this.$('roomInfoBtn').focus(); }
+  closeInspector() {
+    this.$('roomInspector').hidden = true;
+    const returnMode = this.inspectorReturnMode;
+    this.inspectorReturnMode = null;
+    if (returnMode === 'explore') this.mode('explore');
+    this.$('roomInfoBtn').focus();
+  }
 
   resumeUnresolved() {
     const threads = (this.hooks.world()?.unresolved_threads || []).filter(

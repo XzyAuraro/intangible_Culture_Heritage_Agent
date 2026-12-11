@@ -275,9 +275,15 @@ def test_living_world_has_time_actors_locations_and_activity_space():
     for actor_id, actor in living["actors"].items():
         assert actor_id in registry["characters"]
         assert actor["period"] in living["period_rules"]
+        assert actor["self_reference"]["default"]
+        assert actor["self_reference"]["to_visitor"]
+        assert actor["self_reference"]["to_qianlong"]
         assert actor["home_id"] in living["locations"]
         assert len(actor["activities"]) >= 3
         for activity in actor["activities"]:
             assert activity["location_id"] in living["locations"]
             assert activity["label"]
             assert activity["duration"][0] <= activity["duration"][1]
+    assert living["actors"]["qianlong"]["self_reference"]["default"] == "朕"
+    assert living["actors"]["tang_ying"]["self_reference"]["to_qianlong"] == "臣"
+    assert living["actors"]["treasure_keeper"]["self_reference"]["to_visitor"] == "下官"

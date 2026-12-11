@@ -130,6 +130,7 @@
   "actors": {
     "qianlong": {
       "period": "historical",
+      "self_reference": {"default": "朕", "to_visitor": "朕", "to_qianlong": "朕"},
       "home_id": "yushang_zhai",
       "private_intent": "想看看数百年后的来客会如何理解收藏、题识与宫廷空间。",
       "activities": [
@@ -143,6 +144,7 @@
     },
     "tang_ying": {
       "period": "historical",
+      "self_reference": {"default": "我", "reflective": "老夫", "to_visitor": "我", "to_qianlong": "臣"},
       "home_id": "yaohuo_ju",
       "private_intent": "想继续把一器背后的工种和无名者的手记下来。",
       "activities": [
@@ -155,6 +157,7 @@
     },
     "stackchan": {
       "period": "future_machine",
+      "self_reference": {"default": "我", "to_visitor": "我", "to_qianlong": "我"},
       "home_id": "liuguang_yi",
       "private_intent": "替游客留意这一刻发生的事，但不替任何人编造经历或替游客作答。",
       "activities": [
@@ -167,6 +170,7 @@
     },
     "yangshi_lei_craftsman": {
       "period": "historical",
+      "self_reference": {"default": "我", "to_visitor": "我", "to_qianlong": "小人"},
       "home_id": "architecture",
       "private_intent": "手上的图样还没核完，也想去故人庭听听别人怎么理解一座殿。",
       "activities": [
@@ -177,6 +181,7 @@
     },
     "clockmaker": {
       "period": "historical",
+      "self_reference": {"default": "我", "to_visitor": "我", "to_qianlong": "小人"},
       "home_id": "clocks",
       "private_intent": "想知道机械报时被今天的人听见时，会不会仍觉得时间有了声音。",
       "activities": [
@@ -187,6 +192,7 @@
     },
     "treasure_keeper": {
       "period": "historical",
+      "self_reference": {"default": "下官", "to_visitor": "下官", "to_qianlong": "臣"},
       "home_id": "treasures",
       "private_intent": "有一件贡品的来路还差一页记录，不想让猜测混进登记。",
       "activities": [
@@ -197,6 +203,7 @@
     },
     "calligrapher_editor": {
       "period": "historical",
+      "self_reference": {"default": "下官", "to_visitor": "下官", "to_qianlong": "臣"},
       "home_id": "calligraphy",
       "private_intent": "想把题跋、印记和后世著录排成一条能核对的时间线。",
       "activities": [
@@ -207,6 +214,7 @@
     },
     "sculptor": {
       "period": "historical",
+      "self_reference": {"default": "我", "to_visitor": "我", "to_qianlong": "小人"},
       "home_id": "sculpture",
       "private_intent": "还在想那尊造像侧面的衣纹为何比正面更显重量。",
       "activities": [
@@ -217,6 +225,7 @@
     },
     "bronze_editor": {
       "period": "historical",
+      "self_reference": {"default": "下官", "to_visitor": "下官", "to_qianlong": "臣"},
       "home_id": "bronzes",
       "private_intent": "一段铭文和《西清古鉴》的摹绘有一处细微差异，还没决定怎样解释。",
       "activities": [
@@ -227,6 +236,7 @@
     },
     "display_officer": {
       "period": "historical",
+      "self_reference": {"default": "下官", "to_visitor": "下官", "to_qianlong": "臣"},
       "home_id": "furniture",
       "private_intent": "在复核一件桌案的尺度是否会改变人在殿中的行走方式。",
       "activities": [
@@ -237,6 +247,7 @@
     },
     "zaobanchu_officer": {
       "period": "historical",
+      "self_reference": {"default": "下官", "to_visitor": "下官", "to_qianlong": "臣"},
       "home_id": "treasures",
       "private_intent": "要把旨意、样稿、分工和验收的顺序重新排清。",
       "activities": [
@@ -247,6 +258,7 @@
     },
     "neiwufu_manager": {
       "period": "historical",
+      "self_reference": {"default": "下官", "to_visitor": "下官", "to_qianlong": "臣"},
       "home_id": "treasures",
       "private_intent": "想确认一件器物的承办者、陈设位置和验收记录是否能彼此对上。",
       "activities": [

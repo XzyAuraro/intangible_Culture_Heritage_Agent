@@ -14,6 +14,8 @@ from palace_services.living_world import (
     fallback_living_utterance,
     initialize_living_world,
     living_snapshot,
+    normalize_self_reference,
+    self_reference_term,
     temporal_action_violation,
 )
 
@@ -147,6 +149,37 @@ class LivingWorldEngineTests(unittest.TestCase):
         self.assertNotIn("你若愿意", text)
         self.assertNotIn("看这件事会往哪里去", text)
         self.assertIn("朕", text)
+        self.assertNotIn("我", text)
+
+    def test_self_reference_matches_identity_and_addressee(self):
+        self.assertEqual(self_reference_term(self.config, "qianlong"), "朕")
+        self.assertEqual(self_reference_term(self.config, "tang_ying", "qianlong"), "臣")
+        self.assertEqual(self_reference_term(self.config, "treasure_keeper"), "下官")
+        self.assertEqual(
+            normalize_self_reference(
+                self.config,
+                "qianlong",
+                "我正看题跋，你告诉我你在想什么。",
+            ),
+            "朕正看题跋，你告诉朕你在想什么。",
+        )
+        self.assertEqual(
+            normalize_self_reference(
+                self.config,
+                "tang_ying",
+                "我认为还得再看一次火色。",
+                "qianlong",
+            ),
+            "臣认为还得再看一次火色。",
+        )
+        self.assertEqual(
+            normalize_self_reference(
+                self.config,
+                "treasure_keeper",
+                "我方才正在核对登记。",
+            ),
+            "下官方才正在核对登记。",
+        )
 
 
 class LivingWorldApiTests(unittest.TestCase):

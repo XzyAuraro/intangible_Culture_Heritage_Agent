@@ -29,7 +29,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
   if (!ready) throw new Error(`Local test server failed to start.\n${log}`);
-  const cases = ['tests/world_intro.cjs', 'tests/liuguang_entry.cjs', 'tests/game_world.cjs', 'tests/living_world.cjs', 'tests/ceramics_chapter.cjs', 'tests/local_preview_cache.cjs', 'tests/visit_arrival.cjs', 'tests/voice_latency.cjs', 'tests/voice_text_sync.cjs', 'tests/story_audio_switch.cjs', 'tests/delivery_receipts.cjs', 'tests/room_context.cjs', 'tests/room_backend.cjs', 'tests/stackchan_room.cjs', 'tests/camera_observer.cjs', 'tests/visit_room.cjs', 'tests/specialist_cast.cjs', 'tests/gallery_scenes.cjs', 'tests/story_stage.cjs'];
+  const cases = ['tests/world_intro.cjs', 'tests/liuguang_entry.cjs', 'tests/game_world.cjs', 'tests/living_world.cjs', 'tests/ceramics_chapter.cjs', 'tests/local_preview_cache.cjs', 'tests/visit_arrival.cjs', 'tests/voice_latency.cjs', 'tests/voice_text_sync.cjs', 'tests/story_audio_switch.cjs', 'tests/delivery_receipts.cjs', 'tests/room_context.cjs', 'tests/room_backend.cjs', 'tests/stackchan_room.cjs', 'tests/camera_observer.cjs', 'tests/visit_room.cjs', 'tests/gallery_core_audit.cjs', 'tests/specialist_cast.cjs', 'tests/gallery_scenes.cjs', 'tests/story_stage.cjs'];
   cases.push('tests/room_layout.cjs');
   cases.push('tests/audio_handoff.cjs');
   cases.push('tests/staged_speech_motion.cjs');

@@ -51,6 +51,7 @@ from palace_services.living_world import (
     initialize_living_world,
     living_prompt_context,
     living_snapshot,
+    normalize_self_reference,
     record_living_action,
     temporal_action_violation,
 )
@@ -1039,6 +1040,10 @@ def advance_living_state(
             period = profile.get("period") or "historical"
             actor_state.setdefault("period", period)
             actor_state.setdefault(
+                "self_reference",
+                profile.get("self_reference") or {"default": "我"},
+            )
+            actor_state.setdefault(
                 "period_label",
                 (
                     (config.get("period_rules") or {}).get(period) or {}
@@ -1120,9 +1125,12 @@ async def generate_living_utterance(
     if ai_service.api_key:
         persona = characters.get(actor_id) or {}
         role = persona.get("name") or actor_id
+        self_rule = context.get("自称规则") or {}
         system = (
             f"你正在一个持续运行的数字生命模拟中扮演{role}。"
             f"身份：{persona.get('role', '')}。语气：{persona.get('voice', '')}。"
+            f"面对游客时按身份自称“{self_rule.get('对游客', '我')}”，"
+            f"面对乾隆时应自称“{self_rule.get('对乾隆', '我')}”；不得混用。"
             "只依据提供的当前状态、最近事件和外观资料说一句自然的话。"
             "不要按固定剧情、关卡或菜单推进，不要邀请用户选择路线，不要解释自己在扮演。"
             "不要编造未记录的事件、文物参数、私人经历或摄像头画面。"
@@ -1165,6 +1173,7 @@ async def generate_living_utterance(
             if text and text[-1] not in "。！？!?":
                 text += "。"
             text = text[:160]
+            text = normalize_self_reference(config, actor_id, text)
             stilted = re.search(
                 r"(你若愿意|看这件事会往哪里去|留一会儿，看|让故事继续|接下来的剧情)",
                 text,
@@ -1899,6 +1908,21 @@ def join_values(values: Any, separator: str = "；") -> str:
 
 def persona_brief(persona: dict[str, Any]) -> str:
     appearance = persona.get("appearance") or {}
+    character_id = resolve_character_id(persona) or str(persona.get("character_id") or "")
+    self_rule = (
+        (load_living_world_config().get("actors", {}).get(character_id) or {})
+        .get("self_reference")
+        or {}
+    )
+    self_reference = "；".join(
+        value
+        for value in (
+            f"对游客自称{self_rule.get('to_visitor')}" if self_rule.get("to_visitor") else "",
+            f"对乾隆自称{self_rule.get('to_qianlong')}" if self_rule.get("to_qianlong") else "",
+            "不得使用不符合本人身份的自称",
+        )
+        if value
+    )
     fields = [
         ("角色ID", persona.get("character_id")),
         ("身份", persona.get("role")),
@@ -1907,6 +1931,7 @@ def persona_brief(persona: dict[str, Any]) -> str:
         ("基本立场", persona.get("stance")),
         ("表达方式", persona.get("voice")),
         ("说话风格", persona.get("speech_style")),
+        ("自称规则", self_reference),
         ("关注重点", join_values(persona.get("knowledge_focus"), "、")),
         ("资料依据", join_values(persona.get("source_basis"), "、")),
         ("讲解动作", join_values(persona.get("explanation_moves"), " -> ")),
@@ -3111,7 +3136,9 @@ def clean_world_dialogue(text: str, speaker_id: str, *, partial: bool = False) -
         return ""
     if re.search(r"(?:朕|我|臣)(?:当年|曾经|幼时|儿时|亲历|亲眼|亲手制|亲手做)", text):
         return ""
-    if temporal_action_violation(load_living_world_config(), speaker_id, text):
+    living_config = load_living_world_config()
+    text = normalize_self_reference(living_config, speaker_id, text)
+    if temporal_action_violation(living_config, speaker_id, text):
         return ""
     return text.strip()
 

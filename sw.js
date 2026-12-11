@@ -1,4 +1,4 @@
-const CACHE_NAME = "palace-v83-living-history-talk";
+const CACHE_NAME = "palace-v84-gallery-core-audit";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
@@ -11,7 +11,7 @@ const CRITICAL_ASSETS = [
   "./web/liuguang.css?v=20261211-approved-gameplay-v1",
   "./web/visit-arrival.js?v=20261207-fact-coverage-v2",
   "./web/camera-observer.js?v=20261208-camera-v1",
-  "./web/visit-room.js?v=20261211-approved-gameplay-v1",
+  "./web/visit-room.js?v=20261212-gallery-core-audit-v1",
   "./web/visit-room.css?v=20261211-visitor-replies-v2",
   "./web/story-stage.js?v=20261212-readability-voice-v2",
   "./web/story-stage.css?v=20261212-readability-voice-v2",
