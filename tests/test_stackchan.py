@@ -104,6 +104,34 @@ class StackchanContractTests(unittest.TestCase):
         response = self.client.post("/api/stackchan/guide", json={"session_id": "hardware", "text": "this object"}, headers=self.headers)
         self.assertEqual(response.status_code, 422)
 
+    def test_visit_recall_does_not_navigate_or_invent_a_delivered_answer(self):
+        result = self.guide(text="陶瓷馆的材料有什么特点").json()
+        self.ack(result, "submitted")
+        self.guide(text="请带我去钟表馆")
+        result = self.guide(text="刚才陶瓷馆讲了什么").json()
+        self.assertEqual(result["gallery_id"], "clocks")
+        self.assertEqual(result["resolution_source"], "visit_recall")
+        self.assertEqual(result["character_id"], "stackchan")
+        self.assertIn("还不能证明回答已经播放", result["text"])
+        self.assertEqual(application.read_web_state("hardware")["gallery_id"], "clocks")
+        self.assertEqual(self.guide(text="现在这个馆的机械结构呢").json()["character_id"], "clockmaker")
+
+    def test_visit_recall_uses_receipted_memory_not_current_exhibit_evidence(self):
+        result = self.guide(text="陶瓷馆的材料有什么特点").json()
+        self.ack(result, "started")
+        self.guide(text="请带我去钟表馆")
+        result = self.guide(text="刚才陶瓷馆讲了什么").json()
+        self.assertIn("Materials and processes", result["text"])
+        self.assertEqual(result["verification"], "visit_record")
+        other = self.guide(session="other-visit", text="刚才陶瓷馆讲了什么").json()
+        self.assertIn("没有找到", other["text"])
+
+    def test_treasure_primary_role_is_consistent_for_all_artifacts(self):
+        for artifact in application.find_gallery("treasures")["artifacts"]:
+            result = self.guide(session=f"treasure-{artifact['id']}", gallery_id="treasures",
+                                artifact_id=artifact["id"], text="请介绍这个展品").json()
+            self.assertEqual(result["character_id"], "treasure_keeper", result)
+
     def test_role_target_and_fact_gate_are_shared_with_browser(self):
         async def bad_stream(messages, temperature):
             yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="\u5510\u82f1\u4eb2\u624b\u5236\u4f5c\u6bcf\u4e00\u4ef6\u5fa1\u7528\u74f7\u3002"))])

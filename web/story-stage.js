@@ -264,7 +264,9 @@ window.PalaceStoryStage = class PalaceStoryStage {
       this.status(`${name} · 正在说话`);
       this.onPlayback('playing', line);
     };
-    this.audio.onpause = () => this.root.querySelector('.speaking')?.classList.remove('voicing');
+    this.audio.onpause = () => {
+      if (current()) this.root.querySelector('.speaking')?.classList.remove('voicing');
+    };
     this.audio.onerror = () => {
       if (!current()) return;
       this.status('本句语音加载失败，可重听或继续');
@@ -283,7 +285,10 @@ window.PalaceStoryStage = class PalaceStoryStage {
     else this.playAudio(current);
   }
 
-  async playAudio(current = () => true) {
+  async playAudio(current) {
+    const epoch = this.epoch;
+    const token = this.lineToken;
+    current ||= () => epoch === this.epoch && token === this.lineToken;
     try {
       await this.audio.play();
     } catch {

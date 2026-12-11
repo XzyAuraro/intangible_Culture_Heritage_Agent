@@ -37,7 +37,7 @@ def test_canonical_institution_personas_and_artifact_bindings():
     assert bindings["qianqing_palace"] == "乾隆皇帝"
     assert bindings["yangxin_hall"] == "乾隆皇帝"
     assert bindings["yangshi_lei_drawings"] == "内务府总管"
-    assert bindings["tribute_treasure"] == "内务府总管"
+    assert bindings["tribute_treasure"] == "藏宝臣"
     assert bindings["red_lacquer_table"] == "内务府总管"
     assert bindings["western_clock"] == "造办处总管"
     assert bindings["court_clockmaking"] == "造办处总管"

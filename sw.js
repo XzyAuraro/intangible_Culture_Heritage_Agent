@@ -1,16 +1,17 @@
-const CACHE_NAME = "palace-v69-original-room-proportions";
+const CACHE_NAME = "palace-v70-liuguang-first-chapter";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
   "./",
   "./index.html",
   "./web/styles.css?v=20261206-character-integration-v30",
-  "./web/app.js?v=20261208-stackchan-v1",
+  "./web/app.js?v=20261211-liuguang-v1",
+  "./web/liuguang.css?v=20261211-demo-v1",
   "./web/visit-arrival.js?v=20261207-fact-coverage-v2",
   "./web/camera-observer.js?v=20261208-camera-v1",
-  "./web/visit-room.js?v=20261210-original-controls-v1",
+  "./web/visit-room.js?v=20261211-story-reply-v1",
   "./web/visit-room.css?v=20261210-original-proportions-v1",
-  "./web/story-stage.js?v=20261210-readable-speech-v1",
+  "./web/story-stage.js?v=20261211-audio-guard-v1",
   "./web/story-stage.css?v=20261210-original-proportions-v1",
   "./assets/palace-story-room-v1.webp",
   "./assets/scenes/architecture-room-v1.webp",
@@ -51,6 +52,8 @@ const CRITICAL_ASSETS = [
   "./assets/characters/bronze_editor-q-v1.webp"
 ];
 const OPTIONAL_ASSETS = [
+  "./assets/liuguang-entry.jpg",
+  "./assets/liuguang-passage.jpg",
   "./assets/arch_beast.jpg",
   "./assets/original_view.jpg",
   "./assets/clock_item.jpg",

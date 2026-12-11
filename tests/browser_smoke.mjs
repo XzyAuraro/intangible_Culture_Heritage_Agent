@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import net from 'node:net';
 
 const port = await new Promise((resolve, reject) => {
@@ -9,8 +11,10 @@ const port = await new Promise((resolve, reject) => {
 const python = process.env.PYTHON || (existsSync('.venv/Scripts/python.exe') ? '.venv/Scripts/python.exe'
   : existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3');
 const base = `http://127.0.0.1:${port}`;
+const stateDirectory = mkdtempSync(join(tmpdir(), 'palace-browser-smoke-'));
 const server = spawn(python, ['-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', String(port)], {
   env: { ...process.env, DEEPSEEK_API_KEY: '', CULTURE_AGENT_DASHSCOPE_API_KEY: '',
+    PALACE_STATE_DB_PATH: join(stateDirectory, 'state.db'),
     DASHSCOPE_API_KEY: '', ALIYUN_API_KEY: '',
     DEVICE_API_TOKEN: 'browser-hardware-fixture', STACKCHAN_SESSION_ID: '',
     ENABLE_STACKCHAN_MCP_BRIDGE: 'false', RATE_LIMIT_PER_MINUTE: '1200', AI_RATE_LIMIT_PER_MINUTE: '120' },
@@ -27,6 +31,8 @@ try {
   if (!ready) throw new Error(`Local test server failed to start.\n${log}`);
   const cases = ['tests/local_preview_cache.cjs', 'tests/visit_arrival.cjs', 'tests/voice_latency.cjs', 'tests/delivery_receipts.cjs', 'tests/room_context.cjs', 'tests/room_backend.cjs', 'tests/stackchan_room.cjs', 'tests/camera_observer.cjs', 'tests/visit_room.cjs', 'tests/specialist_cast.cjs', 'tests/gallery_scenes.cjs', 'tests/story_stage.cjs'];
   cases.push('tests/room_layout.cjs');
+  cases.push('tests/liuguang_entry.cjs');
+  cases.push('tests/ceramics_chapter.cjs');
   const requested = process.argv.slice(2);
   if (requested.some((file) => !cases.includes(file))) throw new Error('Unknown browser test file.');
   for (const file of requested.length ? requested : cases) {

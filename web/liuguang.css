@@ -1,0 +1,58 @@
+/* Entry and prologue only; the nine gallery layouts remain untouched. */
+.human-reply-form, .human-letter-draft { width: min(920px, 100%); }
+.human-reply-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.human-reply-form label { width: 100%; font-size: 16px; }
+.human-reply-form textarea { width: 100%; min-height: 60px; max-height: 120px; resize: vertical; font: inherit; padding: 10px; box-sizing: border-box; }
+.human-letter-draft p { max-height: 100px; overflow-y: auto; white-space: pre-wrap; margin: 8px 0; }
+.human-letter-draft button { margin: 0 8px 6px 0; }
+.human-letter-draft span { display: block; }
+.human-book { position: fixed; inset: 0; z-index: 1600; background: #102927d9; display: none; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
+.human-book.active { display: flex; }
+.human-book article { width: min(720px, 100%); max-height: 85dvh; overflow-y: auto; padding: 24px; background: #fff; color: #183c37; border-radius: 8px; }
+.human-book header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.human-book h2 { margin: 0; font-size: 24px; }
+.human-book button { min-width: 44px; min-height: 44px; font: inherit; }
+.human-book section { padding: 20px 0; border-top: 1px solid #ccd8d3; margin-top: 20px; }
+.human-book p { white-space: pre-wrap; overflow-wrap: anywhere; }
+#gateScreen, .liuguang-scene { background: #111b23; color: #fff; isolation: isolate; }
+#gateScreen.active, #liuguangScreen.active { animation: none; }
+body[data-screen="gateScreen"] #fontSizeControl,
+body[data-screen="liuguangScreen"] #fontSizeControl { display: none; }
+#gateScreen button, #liuguangScreen button { border-radius: 6px; }
+.liuguang-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: -1; }
+#gateScreen .gate-panel {
+  position: absolute; inset: auto auto 6% 6%; width: min(650px, 88%); max-width: none;
+  padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none;
+  backdrop-filter: none; background: none; transform: none; color: #fff;
+  text-shadow: 0 2px 5px #111b23;
+}
+#gateScreen h1 { font-size: 52px; letter-spacing: 0; margin: 12px 0; }
+#gateScreen p { color: #fff; font-size: 20px; margin: 10px 0; }
+#gateScreen .eyebrow { color: #fff; }
+#gateScreen .gate-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+#gateScreen .text-btn, .liuguang-scene .text-btn { color: #fff; border-color: #a3bdbf; background: #152e32; text-shadow: none; }
+#gateScreen #entryStatus { font-size: 14px; min-height: 20px; }
+.liuguang-dialogue { position: absolute; inset: auto 0 0; padding: 24px max(24px, 6%); background: #132b2ff2; border-top: 1px solid #97b9b8; }
+.liuguang-heading { display: flex; gap: 16px; align-items: baseline; justify-content: space-between; }
+.liuguang-heading strong { color: #e7c681; font-size: 20px; }
+.liuguang-heading span { font-size: 14px; color: #bed7d8; }
+.liuguang-dialogue p { font-size: 22px; line-height: 1.7; max-width: 1000px; margin: 14px 0 20px; }
+.liuguang-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.liuguang-actions button { min-height: 44px; }
+@media (max-width: 600px) {
+  .liuguang-backdrop { object-fit: cover; object-position: 66% center; }
+  #liuguangScreen[data-passage="true"] .liuguang-backdrop { object-fit: contain; object-position: center 18%; }
+  #gateScreen h1 { font-size: 38px; }
+  #gateScreen p, .liuguang-dialogue p { font-size: 18px; }
+  #gateScreen .gate-panel { bottom: 24px; }
+  .liuguang-dialogue { padding: 18px; max-height: 75%; overflow-y: auto; }
+  .liuguang-actions { gap: 8px; }
+  .liuguang-actions button { padding: 10px 12px; }
+}
+@media (max-height: 500px) {
+  #gateScreen .gate-panel { bottom: 16px; }
+  #gateScreen h1 { font-size: 32px; margin: 4px 0; }
+  #gateScreen .gate-actions { margin-top: 10px; }
+  .liuguang-dialogue { padding: 12px 24px; }
+  .liuguang-dialogue p { font-size: 18px; margin: 8px 0; }
+}

@@ -61,7 +61,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   let storyChoiceToken = 0;
 
   const $ = (id) => document.getElementById(id);
-  const screens = ["gateScreen", "mapScreen", "deviceScreen", "galleryScreen", "detailScreen"];
+  const screens = ["gateScreen", "liuguangScreen", "mapScreen", "deviceScreen", "galleryScreen", "detailScreen"];
   const spriteColumns = 6;
   const spriteRows = 3;
   const storyStage = new window.PalaceStoryStage({
@@ -121,6 +121,8 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     giftReceived: (id) => Boolean(galleryGifts[id]),
     card: (id, artifactId) => showNftPopup(id, artifactId),
     story: () => { openStory(); },
+    storyReply: (draft) => showLetterDraft(draft),
+    retryStoryReply: (promptId, text) => showStoryReplyForm(promptId, text),
   });
 
   function stopAllPlayback(reason = "interrupted") {
@@ -1394,132 +1396,7 @@ setInterval(updateHeatLevels, 4000);
     showScreen("mapScreen");
   }
 
-  const ceramicStory = {
-    sceneId: "ceramics-chapter",
-    galleryId: "ceramics",
-    title: "乾隆宫廷来客",
-    objective: "一件御用瓷，将未来来客、宫廷审美与御窑工艺连接起来。",
-    eyebrow: "Palace Living World · Chapter 01",
-    startBeat: "arrival",
-    actors: ["qianlong", "stackchan", "tang_ying", "visitor"],
-    initiative: {
-      character_id: "qianlong",
-      text: "来客若还有疑问，可以先看证据，再问具体工序。"
-    },
-    beats: {
-      arrival: {
-        ambient: "乾隆正在案前观察一件御用瓷，StackChan 带着现代来客进入殿内。",
-        lines: [
-          { character_id: "stackchan", to: "visitor", action: "wave", text: "我们到了。这里是乾隆皇帝的宫廷，我先替你问候主人。" },
-          { character_id: "qianlong", to: "stackchan", action: "curious", text: "这方匣子竟会说话？你是哪一朝的奇物，又带了什么人来？" },
-          { character_id: "stackchan", to: "qianlong", action: "bow", text: "陛下，我叫 StackChan，来自未来。这位来客想看看您宫中的瓷器。" },
-          { character_id: "qianlong", to: "stackchan", action: "nod", text: "未来的来客？有趣。你们那个时代的人又怎样看一件瓷器？" }
-        ],
-        choices: [
-          { label: "随 StackChan 正式入内", next: "reception" },
-          { label: "让 StackChan 先回答", next: "stackchan_trial" },
-          { label: "直接看看清宫御用瓷", next: "porcelain_choice", artifact_id: "qing_imperial_porcelain" }
-        ]
-      },
-      stackchan_trial: {
-        ambient: "StackChan 上前半步，请求以实物而不是空话作答。",
-        lines: [
-          { character_id: "stackchan", text: "我们不只看它像什么，还会核对材料、工序和资料。若证据不足，我会直接说不知道。" },
-          { character_id: "qianlong", text: "肯说不确定，比装懂更难得。既如此，来客想从哪一件看起？" }
-        ],
-        choices: [
-          { label: "看清宫御用瓷", next: "porcelain_choice", artifact_id: "qing_imperial_porcelain" },
-          { label: "先看一件宋瓷", next: "porcelain_choice", artifact_id: "song_ceramic" },
-          { label: "从最早的陶器开始", next: "porcelain_choice", artifact_id: "neolithic_pottery" }
-        ]
-      },
-      reception: {
-        ambient: "乾隆示意来客不必拘礼，随后把目光落回御用瓷。",
-        lines: [
-          { character_id: "qianlong", text: "来者是客。先看器形与釉色，再由唐英讲烧造，免得朕把工艺的话都抢了。" }
-        ],
-        choices: [
-          { label: "就看这件清宫御用瓷", next: "porcelain_choice", artifact_id: "qing_imperial_porcelain" },
-          { label: "宋瓷和清宫御用瓷有什么不同？", next: "porcelain_choice", artifact_id: "song_ceramic" }
-        ]
-      },
-      porcelain_choice: {
-        ambient: "人物注意力转向来客选中的陶瓷，故事开始围绕具体器物展开。",
-        lines: [
-          { character_id: "qianlong", text: "既然选定了，便让懂窑务的人先说。唐英，你来回答来客。" },
-          { character_id: "tang_ying", text: "臣在。先看胎、釉与器形，再说烧成和分工；具体归属仍要看记录。" }
-        ],
-        choices: [
-          { label: "请唐英讲烧造", next: "tang_intro" },
-          { label: "先问：这是唐英亲手做的吗？", next: "correction", correction: "督陶官负责督理窑务，不等于亲手制作每一件器物。" },
-          { label: "打开证据透镜自己看", next: "evidence_bridge" }
-        ]
-      },
-      tang_intro: {
-        ambient: "唐英把器物转向光线，先指出可以核对的部分。",
-        lines: [
-          { character_id: "tang_ying", text: "御用瓷往往跨越样稿、烧造、彩绘和验收多个环节，不能把一器之功归给一个人。" },
-          { character_id: "stackchan", text: "所以团队、工序和宫廷要求都要被看见，而不是只记住一个名号。" },
-          { character_id: "qianlong", text: "分工归分工，成品也要过宫廷这一道眼光。来客还想追问什么？" }
-        ],
-        choices: [
-          { label: "唐英是不是亲手制作？", next: "correction", correction: "督陶官负责督理窑务，不等于亲手制作每一件器物。" },
-          { label: "一件御用瓷要经过哪些人？", next: "collaboration" },
-          { label: "先自己看证据", next: "evidence_bridge" }
-        ]
-      },
-      correction: {
-        ambient: "唐英没有回避问题，而是把“督陶”和“制器”分开。",
-        lines: [
-          { character_id: "tang_ying", text: "督陶是管理与验收，不等于每一件都由我亲手制作。没有记录支持，就不能把团队成果算到一人名下。" },
-          { character_id: "qianlong", text: "这一点要记住。名号容易流传，工序却常被忽略。" }
-        ],
-        choices: [
-          { label: "那团队具体怎样分工？", next: "collaboration" },
-          { label: "打开证据透镜看线索", next: "evidence_bridge" },
-          { label: "好，我自己继续参观", next: "free_explore" }
-        ]
-      },
-      collaboration: {
-        ambient: "唐英用手指依次点过胎、釉、彩绘与款识的位置。",
-        lines: [
-          { character_id: "tang_ying", text: "胎釉决定基础，画样规定样式，烧成和彩绘各有分工，完成后还要验收。" },
-          { character_id: "stackchan", text: "我把这条链记下来了：材料、样稿、制作、烧成、验收，任何一环都不能被名号替代。" },
-          { character_id: "qianlong", text: "你们若只看结果，便会以为一切都出自同一双手。看证据，才知道器物的来路。" }
-        ],
-        choices: [
-          { label: "打开证据透镜", next: "evidence_bridge" },
-          { label: "进入自由探索", next: "free_explore" }
-        ]
-      },
-      evidence_bridge: {
-        ambient: "StackChan 将来客引到器物前，可观察的证据被逐一标出。",
-        lines: [
-          { character_id: "stackchan", text: "接下来交给你自己判断。画面里的线索和资料里的解释不是同一层证据。" },
-          { character_id: "qianlong", text: "看完证据，再来问朕和唐英也不迟。" }
-        ],
-        choices: [
-          { label: "关闭剧情，打开证据透镜", action: "open_evidence" },
-          { label: "先返回自由探索", next: "free_explore" }
-        ]
-      },
-      free_explore: {
-        ambient: "故事暂停，人物仍在场景中；来客可以自由切换陶瓷或继续提问。",
-        lines: [
-          { character_id: "qianlong", text: "来客请自便。想看别的器物，或回来追问，都可以。" },
-          { character_id: "stackchan", text: "我会记住你已经问过什么。需要时再叫我。" }
-        ],
-        choices: [
-          { label: "打开当前文物的证据透镜", action: "open_evidence" },
-          { label: "直接向当前人物提问", action: "ask" },
-          { label: "结束这一章", action: "close" }
-        ]
-      }
-    }
-  };
-
   function storyChapterForGallery(galleryId) {
-    if (galleryId === ceramicStory.galleryId) return ceramicStory;
     const template = palace?.world_story_templates?.scenes?.[galleryId];
     const beats = template?.story_graph;
     if (!template || !beats || !template.actors?.length) return null;
@@ -1531,6 +1408,7 @@ setInterval(updateHeatLevels, 4000);
       objective: template.objective || "",
       startBeat: template.start_beat || Object.keys(beats)[0],
       actors: template.actors,
+      artifactId: template.context?.artifact_id || null,
       initiative: template.initiative || null,
       beats
     };
@@ -1623,6 +1501,7 @@ setInterval(updateHeatLevels, 4000);
       button.onclick = () => chooseStoryOption(beatId, item);
       return button;
     }));
+    if (beatId === "reply_received" && worldState?.human_book?.draft) showLetterDraft(worldState.human_book.draft);
     updateWorldState(
       {
         scene_id: activeStory.sceneId,
@@ -1657,6 +1536,10 @@ setInterval(updateHeatLevels, 4000);
       correction: choice.correction || null,
       story_completed: choice.action === "close" ? activeStory.sceneId : null
     };
+    if (choice.prompt_id) {
+      showStoryReplyForm(choice.prompt_id);
+      return;
+    }
     if (choice.action === "open_evidence") {
       patch.story_beat = "free_explore";
       patch.story_progress = { [activeStory.sceneId]: "free_explore" };
@@ -1704,7 +1587,12 @@ setInterval(updateHeatLevels, 4000);
         character_id: "visitor"
       });
       if (!current()) return;
-      if (visitRoom.active) { visitRoom.chapter = false; visitRoom.browse(); return; }
+      if (visitRoom.active) {
+        visitRoom.chapter = false;
+        if (choice.gift) visitRoom.openGift();
+        else visitRoom.browse();
+        return;
+      }
       closeStory(true);
       return;
     }
@@ -1727,6 +1615,10 @@ setInterval(updateHeatLevels, 4000);
     if (!activeGallery) return;
     const chapter = storyChapterForGallery(activeGallery.id);
     if (!chapter) return;
+    if (!shellOnly && chapter.artifactId) {
+      setStoryArtifact(chapter.artifactId);
+      if (visitRoom.active) { visitRoom.chapter = true; visitRoom.mode("talk"); }
+    }
     activeStory = chapter;
     cancelActiveRequest();
     cancelNftReveal();
@@ -1769,6 +1661,93 @@ setInterval(updateHeatLevels, 4000);
       { type: "story_opened", text: `进入${chapter.title}`, character_id: "stackchan" }
     );
   }
+
+  function showStoryReplyForm(promptId, original = "") {
+    const prompt = palace.world_story_templates.scenes.ceramics.prompts[promptId];
+    if (!prompt || activeGallery?.id !== "ceramics") return;
+    const form = document.createElement("form");
+    form.className = "human-reply-form";
+    const label = document.createElement("label");
+    label.htmlFor = "storyVisitorReply";
+    label.textContent = prompt.question;
+    const input = document.createElement("textarea");
+    input.id = label.htmlFor; input.required = true; input.maxLength = 600; input.rows = 2;
+    input.value = original;
+    const send = document.createElement("button");
+    send.type = "submit"; send.className = "story-choice"; send.textContent = "告诉唐先生 →";
+    const back = document.createElement("button");
+    back.type = "button"; back.className = "story-choice"; back.textContent = "这次暂不分享";
+    back.onclick = () => renderStoryBeat("ending");
+    form.append(label, input, send, back);
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (!input.value.trim()) { input.focus(); return; }
+      send.disabled = true;
+      await updateWorldState({ story_progress: { "ceramics-chapter": prompt.beat } });
+      if (!form.isConnected || !visitRoom.active) return;
+      await visitRoom.ask(input.value.trim(), { target: prompt.speaker_id, ensemble: false, storyPromptId: promptId });
+      if (form.isConnected) send.disabled = false;
+    };
+    $("storyChoices").replaceChildren(form);
+    input.focus();
+  }
+
+  function showLetterDraft(draft) {
+    if (!visitRoom.active || activeGallery?.id !== "ceramics") return;
+    worldState ||= {};
+    worldState.human_book ||= { entries: [] };
+    worldState.human_book.draft = draft;
+    visitRoom.chapter = true; visitRoom.mode("talk");
+    const panel = document.createElement("div"); panel.className = "human-letter-draft";
+    const label = document.createElement("strong"); label.textContent = "留给故人的原话 · 尚未入书";
+    const text = document.createElement("p"); text.textContent = draft.text;
+    const status = document.createElement("span"); status.setAttribute("role", "status");
+    panel.append(label, text);
+    for (const [action, title] of [["confirm", "确认留在《人间书》"], ["edit", "修改原话"], ["discard", "不留存，继续"]]) {
+      const button = document.createElement("button");
+      button.type = "button"; button.className = "story-choice"; button.textContent = title;
+      button.onclick = async () => {
+        const serial = visitRoom.serial;
+        panel.querySelectorAll("button").forEach((item) => { item.disabled = true; });
+        try {
+          const response = await fetch(`${API_BASE}/api/world/letter`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: sessionId, draft_id: draft.id, action: action === "edit" ? "discard" : action }),
+          });
+          if (!response.ok) throw new Error("这一页已变化，请重新打开本章核对。");
+          const result = await response.json();
+          worldState.human_book = result.book;
+          if (!visitRoom.active || serial !== visitRoom.serial) return;
+          if (action === "edit") showStoryReplyForm(draft.prompt_id, draft.text);
+          else renderStoryBeat("ending");
+        } catch (error) {
+          status.textContent = error.message;
+          panel.querySelectorAll("button").forEach((item) => { item.disabled = false; });
+        }
+      };
+      panel.append(button);
+    }
+    panel.append(status);
+    $("storyChoices").replaceChildren(panel);
+  }
+
+  async function showHumanBook() {
+    await loadWorldState();
+    const entries = worldState?.human_book?.entries || [];
+    $("humanBookPages").replaceChildren();
+    if (!entries.length) $("humanBookPages").textContent = "这一册，还在等今客写下第一封回信。";
+    entries.forEach((entry) => {
+      const section = document.createElement("section");
+      const title = document.createElement("h3"); title.textContent = "一器两心 · 今客来信";
+      const text = document.createElement("p"); text.textContent = entry.text;
+      const date = document.createElement("small"); date.textContent = `${new Date(entry.confirmed_at).toLocaleString()} · 今客原话，已确认留信`;
+      section.append(title, text, date); $("humanBookPages").append(section);
+    });
+    setOverlayActive($("humanBookOverlay"), true);
+  }
+  $("humanBookBtn").onclick = () => showHumanBook().catch(() => showPwaStatus("暂未接通《人间书》，请稍后重试。"));
+  $("roomHumanBookBtn").onclick = $("humanBookBtn").onclick;
+  $("humanBookClose").onclick = () => setOverlayActive($("humanBookOverlay"), false);
 
   function closeStory(keepBeat = false) {
     if (visitRoom.active) { visitRoom.leave(); return; }
@@ -3586,7 +3565,10 @@ function renderRelatedArtifacts() {
       $("worldHostLine").innerText = lastEvent?.text || "朕在宫城各处都听得见。来客可随时叫住朕。";
     }
     startStackchanSync();
+    $("storyEntryBtn").disabled = false;
+    $("entryStatus").textContent = "";
   }).catch(() => {
+    $("entryStatus").textContent = "暂未接通，请稍后刷新重试。";
     $("mapOpening").innerText = "暂时无法连接后端。请刷新页面，或等待 Render 服务完成唤醒后再试。";
     showPwaStatus("后端暂时无法连接；已缓存的展馆内容仍可浏览。");
   });
@@ -3797,6 +3779,43 @@ $("enterBtn").addEventListener("click", (event) => {
   }
 });
 
+let prologueIndex = 0;
+function showPrologue(index) {
+  const narrative = palace.world_story_templates.narrative;
+  prologueIndex = Math.max(0, Math.min(index, narrative.prologue.length));
+  const passage = prologueIndex === narrative.prologue.length;
+  $("liuguangScreen").dataset.passage = String(passage);
+  const line = narrative.prologue[prologueIndex];
+  $("liuguangBackdrop").src = passage ? narrative.passage_image : narrative.entry_image;
+  $("liuguangBackdrop").alt = passage ? "光流与器物相连的两界通道，艺术化转场" : "云山宫阙间的留光境，艺术化序章";
+  $("liuguangSpeaker").textContent = passage ? "赴约 · 武英殿" : line.speaker;
+  $("liuguangLine").textContent = passage ? "信物已至。走吧，故人在等你。" : line.text;
+  $("liuguangProgress").textContent = passage ? "一器两心，窑火千年" : `序章 ${prologueIndex + 1}/${narrative.prologue.length}`;
+  $("liuguangNext").textContent = passage ? "叩门赴约 →" : "继续 →";
+  $("liuguangSkip").hidden = passage;
+  showScreen("liuguangScreen");
+  updateWorldState({ story_progress: { "liuguang-prologue": String(prologueIndex) } });
+  $("liuguangNext").focus();
+}
+function enterCeramicChapter() {
+  showScreen("mapScreen");
+  openGallery("ceramics");
+  setStoryArtifact("qing_imperial_porcelain");
+  visitRoom.cancel();
+  visitRoom.chapter = true;
+  visitRoom.mode("talk");
+  openStory();
+  visitRoom.heading();
+}
+$("storyEntryBtn").onclick = () => showPrologue(Number(worldState?.story_progress?.["liuguang-prologue"]) || 0);
+$("liuguangNext").onclick = () => {
+  if (prologueIndex >= palace.world_story_templates.narrative.prologue.length) enterCeramicChapter();
+  else showPrologue(prologueIndex + 1);
+};
+$("liuguangSkip").onclick = () => showPrologue(palace.world_story_templates.narrative.prologue.length);
+$("liuguangBack").onclick = () => prologueIndex > 0 ? showPrologue(prologueIndex - 1) : showScreen("gateScreen");
+$("liuguangBrowse").onclick = () => showScreen("mapScreen");
+
 $("resumeYesBtn").addEventListener("click", () => {
   setOverlayActive($("resumeDialogOverlay"), false);
   showScreen("mapScreen");
@@ -3811,6 +3830,7 @@ $("resumeNoBtn").addEventListener("click", () => {
 });
 
 function activeDialog() {
+  if ($("humanBookOverlay").classList.contains("active")) return $("humanBookOverlay");
   if ($("nftOverlay").classList.contains("active")) return $("nftOverlay");
   if (visitRoom.active && !$("roomInspector").hidden) return $("roomInspector");
   return document.querySelector('[role="dialog"].active');
@@ -3821,8 +3841,8 @@ document.addEventListener("keydown", (event) => {
   if (!dialog) return;
   if (event.key === "Escape") {
     event.preventDefault();
-    if (!$("roomInspector").hidden) { visitRoom.closeInspector(); return; }
-    if (document.querySelector('.room-menu').open) { document.querySelector('.room-menu').open = false; return; }
+    if (dialog.id === "roomInspector") { visitRoom.closeInspector(); return; }
+    if (dialog.id === "storyOverlay" && document.querySelector('.room-menu').open) { document.querySelector('.room-menu').open = false; return; }
     if (dialog.id === "storyOverlay" && !$("storyHistory").hidden) {
       toggleStoryHistory(false);
       return;
@@ -3838,7 +3858,7 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key !== "Tab") return;
   const focusable = [...dialog.querySelectorAll(
-    'button:not([disabled]), input:not([disabled]), select:not([disabled]), audio[controls], [tabindex]:not([tabindex="-1"])'
+    'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), audio[controls], [tabindex]:not([tabindex="-1"])'
   )].filter((element) => element.offsetParent !== null);
   if (!focusable.length) return;
   const first = focusable[0];

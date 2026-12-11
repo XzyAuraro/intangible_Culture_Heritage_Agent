@@ -1,135 +1,405 @@
 {
   "version": 2,
   "world_id": "palace-living-world",
+  "narrative": {
+    "name": "故人有约",
+    "world_name": "留光境",
+    "main_story": "未寄出的人间书",
+    "space_model": "existing_virtual_palace",
+    "entry_image": "/assets/liuguang-entry.jpg",
+    "passage_image": "/assets/liuguang-passage.jpg",
+    "prologue": [
+      {"speaker": "StackChan", "text": "你来得正好。有些话，故人已经等了很久，想问问今日的人间。"},
+      {"speaker": "StackChan", "text": "我们把这座留住故人身影的虚拟故宫，叫作留光境。你是我请来的今客，不必拘礼，也不必答对每个问题。"},
+      {"speaker": "StackChan", "text": "唐先生的窑火还亮着，陛下今日也在。先去看清宫御用瓷吧，再把你知道的今日生活，讲给他们听。"}
+    ]
+  },
   "opening_chapter": "ceramics",
   "max_beats_per_scene": 10,
   "default_first_round_beats": 5,
   "scenes": {
     "ceramics": {
       "chapter_id": "ceramics-chapter",
-      "title": "乾隆宫廷来客",
+      "context": {
+        "artifact_id": "qing_imperial_porcelain",
+        "history": [
+          {
+            "text": "武英殿明初用于皇帝斋居，也承担便殿接见功能；清康熙年间在此设修书处。今天的陶瓷展馆用途不能倒推为明清时期的原用途。",
+            "source": "故宫博物院《武英殿》",
+            "url": "https://www.dpm.org.cn/explore/building/236500.html"
+          },
+          {
+            "text": "唐英在雍正六年赴景德镇协理窑务，参与御窑管理和工艺研究；督陶与亲手制作每一件器物是不同概念。",
+            "source": "故宫博物院《珍宝的故事》唐英条",
+            "url": "https://www.dpm.org.cn/classify_detail/181237.html"
+          }
+        ],
+        "fiction": "现有虚拟故宫就是留光境。乾隆、唐英已认识两界信使StackChan，今客是新受邀的现代游客。人物的当下牵挂、关系与对白都是原创演绎，不是历史言论。",
+        "roles": {
+          "qianlong": "收藏与赏鉴的主人，略带好胜，也好奇后人如何看待器物。可温和质疑今客，但不替今客表态，不包揽烧造工艺。",
+          "tang_ying": "温和严谨的督陶官，关注工序、无名工匠和技艺传承。愿听今客讲日常用杯；不凭一位游客的见闻推论整个现代社会。",
+          "stackchan": "故人的朋友、今客的同行伙伴与人间书记录者。知道有限，邀请真实游客回答；借身体给历史人物说话时只播人物台词。"
+        },
+        "appearance_boundary": "人物立绘是艺术化角色造型，不是复原画像；不可仅凭当前立绘判定真实历史人物某次所穿服装、礼制等级或具体活动。"
+      },
+      "title": "一器两心，窑火千年",
       "status": "implemented",
       "eyebrow": "Palace Living World · Chapter 01",
       "start_beat": "arrival",
-      "actors": ["qianlong", "stackchan", "visitor", "tang_ying"],
-      "initial_activity": "乾隆在案前观察清宫御用瓷，唐英正在准备说明烧造分工。",
-      "objective": "完成接待、选瓷、唐英讲解、游客追问与纠错，再进入自由探索。",
-      "beats": ["StackChan带游客抵达", "乾隆接待", "乾隆试探StackChan", "游客选择陶瓷", "乾隆委派唐英", "唐英讲解", "游客追问", "唐英纠错", "乾隆补充", "自由探索"],
-      "max_beats": 10,
+      "actors": [
+        "qianlong",
+        "stackchan",
+        "visitor",
+        "tang_ying"
+      ],
+      "initial_activity": "乾隆与唐英相约谈瓷，StackChan带新受邀的今客赴约。",
+      "objective": "赴约看瓷，与故人讨论器物的价值，再分享一段今日生活。",
+      "beats": [
+        "今客赴约",
+        "御赏谈瓷",
+        "唐英应约",
+        "一器两心",
+        "今客回信",
+        "留信赠笺"
+      ],
+      "max_beats": 6,
       "entry_gallery": "ceramics",
-      "unlocks": ["tang_ying", "evidence_lens", "ceramic_route"],
+      "unlocks": [
+        "tang_ying",
+        "evidence_lens",
+        "ceramic_route"
+      ],
       "initiative": {
         "character_id": "qianlong",
         "text": "来客若还有疑问，可以先看证据，再问具体工序。"
       },
       "story_graph": {
         "arrival": {
-          "ambient": "乾隆正在案前观察一件御用瓷，StackChan 带着现代来客进入殿内。",
+          "ambient": "武英殿的会客厅里，两位故人已等候多时。",
           "lines": [
-            {"character_id": "stackchan", "to": "visitor", "action": "wave", "text": "我们到了。这里是乾隆皇帝的宫廷，我先替你问候主人。"},
-            {"character_id": "qianlong", "to": "stackchan", "action": "curious", "text": "这方匣子竟会说话？你是哪一朝的奇物，又带了什么人来？"},
-            {"character_id": "stackchan", "to": "qianlong", "action": "bow", "text": "陛下，我叫 StackChan，来自未来。这位来客想看看您宫中的瓷器。"},
-            {"character_id": "qianlong", "to": "stackchan", "action": "nod", "text": "未来的来客？有趣。你们那个时代的人又怎样看一件瓷器？"}
+            {
+              "character_id": "stackchan",
+              "text": "嘘，你来得正好。唐先生的窑火还亮着，陛下今日也在。",
+              "to": "visitor",
+              "action": "wave"
+            },
+            {
+              "character_id": "qianlong",
+              "text": "小使者，今日又带了哪位今客？朕倒想听听，后人怎样看一件瓷器。",
+              "to": "stackchan",
+              "action": "curious"
+            },
+            {
+              "character_id": "stackchan",
+              "text": "陛下，这位是我新请来的朋友。今日不只听故事，也带了人间的新消息。",
+              "to": "qianlong",
+              "action": "bow"
+            },
+            {
+              "character_id": "qianlong",
+              "text": "好。先看清宫御用瓷，来客不必与朕意见相同。",
+              "to": "stackchan",
+              "action": "nod"
+            }
           ],
           "choices": [
-            {"label": "随 StackChan 正式入内", "next": "reception"},
-            {"label": "让 StackChan 先回答", "next": "stackchan_trial"},
-            {"label": "直接看看清宫御用瓷", "next": "porcelain_choice", "artifact_id": "qing_imperial_porcelain"}
-          ]
-        },
-        "stackchan_trial": {
-          "ambient": "StackChan 上前半步，请求以实物而不是空话作答。",
-          "lines": [
-            {"character_id": "stackchan", "text": "我们不只看它像什么，还会核对材料、工序和资料。若证据不足，我会直接说不知道。"},
-            {"character_id": "qianlong", "text": "肯说不确定，比装懂更难得。既如此，来客想从哪一件看起？"}
-          ],
-          "choices": [
-            {"label": "看清宫御用瓷", "next": "porcelain_choice", "artifact_id": "qing_imperial_porcelain"},
-            {"label": "先看一件宋瓷", "next": "porcelain_choice", "artifact_id": "song_ceramic"},
-            {"label": "从最早的陶器开始", "next": "porcelain_choice", "artifact_id": "neolithic_pottery"}
+            {
+              "label": "先谈谈：什么样的瓷器好看？",
+              "next": "reception",
+              "artifact_id": "qing_imperial_porcelain"
+            },
+            {
+              "label": "我更好奇它怎样做成",
+              "next": "porcelain_choice",
+              "artifact_id": "qing_imperial_porcelain"
+            },
+            {
+              "label": "器物的价值该算在谁身上？",
+              "next": "stackchan_trial",
+              "artifact_id": "qing_imperial_porcelain"
+            }
           ]
         },
         "reception": {
-          "ambient": "乾隆示意来客不必拘礼，随后把目光落回御用瓷。",
+          "ambient": "乾隆没有急着下结论，把赏鉴的话头递给来客。",
           "lines": [
-            {"character_id": "qianlong", "text": "来者是客。先看器形与釉色，再由唐英讲烧造，免得朕把工艺的话都抢了。"}
+            {
+              "character_id": "qianlong",
+              "text": "繁饰也好，素净也好，总要与器形相称。若只因是御用便说好，朕听着也无趣。"
+            },
+            {
+              "character_id": "stackchan",
+              "text": "有人先看纹饰，有人先看是否顺手。唐先生还惦记着做成它的人。"
+            }
           ],
           "choices": [
-            {"label": "就看这件清宫御用瓷", "next": "porcelain_choice", "artifact_id": "qing_imperial_porcelain"},
-            {"label": "宋瓷和清宫御用瓷有什么不同？", "next": "porcelain_choice", "artifact_id": "song_ceramic"}
+            {
+              "label": "请唐英也来谈谈",
+              "next": "porcelain_choice"
+            },
+            {
+              "label": "我想直接和乾隆讨论",
+              "action": "ask"
+            }
+          ]
+        },
+        "stackchan_trial": {
+          "ambient": "器物旁，两种不同的关切渐渐显出来。",
+          "lines": [
+            {
+              "character_id": "qianlong",
+              "text": "一件器物被珍惜、被保存，后人也许先记住收藏它的人。"
+            },
+            {
+              "character_id": "stackchan",
+              "text": "可若只记住名字，做器的人呢？唐先生一直想听听今客的答案。"
+            }
+          ],
+          "choices": [
+            {
+              "label": "请唐英来接这个问题",
+              "next": "porcelain_choice"
+            },
+            {
+              "label": "先听两位不同的看法",
+              "next": "collaboration"
+            }
           ]
         },
         "porcelain_choice": {
-          "ambient": "人物注意力转向来客选中的陶瓷，故事开始围绕具体器物展开。",
+          "ambient": "清宫御用瓷作为本章信物；它是馆藏类别，不指认某一件具体器物。",
           "lines": [
-            {"character_id": "qianlong", "text": "既然选定了，便让懂窑务的人先说。唐英，你来回答来客。"},
-            {"character_id": "tang_ying", "text": "臣在。先看胎、釉与器形，再说烧成和分工；具体归属仍要看记录。"}
+            {
+              "character_id": "qianlong",
+              "text": "唐英，小使者又替我们请来一位今客。你把窑务里的门道说说。",
+              "to": "tang_ying"
+            },
+            {
+              "character_id": "tang_ying",
+              "text": "臣在。小使者，别来无恙。今客想问什么？制器的事，不能只记在督陶官一个人名下。",
+              "to": "qianlong",
+              "action": "bow"
+            }
           ],
           "choices": [
-            {"label": "请唐英讲烧造", "next": "tang_intro"},
-            {"label": "先问：这是唐英亲手做的吗？", "next": "correction", "correction": "督陶官负责督理窑务，不等于亲手制作每一件器物。"},
-            {"label": "打开证据透镜自己看", "next": "evidence_bridge"}
+            {
+              "label": "请唐英讲讲分工",
+              "next": "tang_intro"
+            },
+            {
+              "label": "你亲手烧了所有御用瓷吗？",
+              "next": "correction"
+            },
+            {
+              "label": "先听两位谈器物的价值",
+              "next": "collaboration"
+            }
           ]
         },
         "tang_intro": {
-          "ambient": "唐英把器物转向光线，先指出可以核对的部分。",
+          "ambient": "唐英从工序谈到人，没有替一件未指认的器物编造制作档案。",
           "lines": [
-            {"character_id": "tang_ying", "text": "御用瓷往往跨越样稿、烧造、彩绘和验收多个环节，不能把一器之功归给一个人。"},
-            {"character_id": "stackchan", "text": "所以团队、工序和宫廷要求都要被看见，而不是只记住一个名号。"},
-            {"character_id": "qianlong", "text": "分工归分工，成品也要过宫廷这一道眼光。来客还想追问什么？"}
+            {
+              "character_id": "tang_ying",
+              "text": "样稿、成形、烧造、彩绘与验收，各有各的功夫。一件器物完成，背后往往不止一双手。"
+            },
+            {
+              "character_id": "qianlong",
+              "text": "朕看成器，唐英看工序。来客若只听一人，恐怕少看了一面。"
+            }
           ],
           "choices": [
-            {"label": "唐英是不是亲手制作？", "next": "correction", "correction": "督陶官负责督理窑务，不等于亲手制作每一件器物。"},
-            {"label": "一件御用瓷要经过哪些人？", "next": "collaboration"},
-            {"label": "先自己看证据", "next": "evidence_bridge"}
+            {
+              "label": "听两位把话说开",
+              "next": "collaboration"
+            },
+            {
+              "label": "督陶等于亲手制器吗？",
+              "next": "correction"
+            },
+            {
+              "label": "查一下现有资料",
+              "next": "evidence_bridge"
+            }
           ]
         },
         "correction": {
-          "ambient": "唐英没有回避问题，而是把“督陶”和“制器”分开。",
+          "ambient": "“督陶”与“制器”的区别，由资料核对，不靠角色身份作证。",
           "lines": [
-            {"character_id": "tang_ying", "text": "督陶是管理与验收，不等于每一件都由我亲手制作。没有记录支持，就不能把团队成果算到一人名下。"},
-            {"character_id": "qianlong", "text": "这一点要记住。名号容易流传，工序却常被忽略。"}
+            {
+              "character_id": "tang_ying",
+              "text": "督陶不等于亲手制作每件器物。我参与窑务与工艺研究，却不能替所有工匠领功。"
+            },
+            {
+              "character_id": "qianlong",
+              "text": "一器之功，不能只留一个名号。来客，这一点你怎么看？"
+            }
           ],
           "choices": [
-            {"label": "那团队具体怎样分工？", "next": "collaboration"},
-            {"label": "打开证据透镜看线索", "next": "evidence_bridge"},
-            {"label": "好，我自己继续参观", "next": "free_explore"}
+            {
+              "label": "继续听两位讨论",
+              "next": "collaboration"
+            },
+            {
+              "label": "看看相关资料",
+              "next": "evidence_bridge"
+            }
           ]
         },
         "collaboration": {
-          "ambient": "唐英用手指依次点过胎、釉、彩绘与款识的位置。",
+          "ambient": "同一件信物，连着赏鉴者与制器者不同的心事。",
           "lines": [
-            {"character_id": "tang_ying", "text": "胎釉决定基础，画样规定样式，烧成和彩绘各有分工，完成后还要验收。"},
-            {"character_id": "stackchan", "text": "我把这条链记下来了：材料、样稿、制作、烧成、验收，任何一环都不能被名号替代。"},
-            {"character_id": "qianlong", "text": "你们若只看结果，便会以为一切都出自同一双手。看证据，才知道器物的来路。"}
+            {
+              "character_id": "qianlong",
+              "text": "朕愿这些器物被人记住，也好奇后人究竟记住了什么。",
+              "to": "tang_ying"
+            },
+            {
+              "character_id": "tang_ying",
+              "text": "陛下看的是成器。臣还想知道，那些没留下姓名的人，他们的手艺，后人是否仍愿意学。",
+              "to": "qianlong"
+            },
+            {
+              "character_id": "stackchan",
+              "text": "这事不能只问我。今客，就从你每天拿起的杯子说起，好吗？",
+              "to": "visitor"
+            }
           ],
           "choices": [
-            {"label": "打开证据透镜", "next": "evidence_bridge"},
-            {"label": "进入自由探索", "next": "free_explore"}
+            {
+              "label": "听听唐先生想问什么",
+              "next": "modern_question"
+            },
+            {
+              "label": "我先自由问几句",
+              "action": "ask"
+            },
+            {
+              "label": "这次暂不分享",
+              "next": "ending"
+            }
           ]
         },
         "evidence_bridge": {
-          "ambient": "StackChan 将来客引到器物前，可观察的证据被逐一标出。",
+          "ambient": "史料回答制度与分工；今客自己的经验，仍要由今客来讲。",
           "lines": [
-            {"character_id": "stackchan", "text": "接下来交给你自己判断。画面里的线索和资料里的解释不是同一层证据。"},
-            {"character_id": "qianlong", "text": "看完证据，再来问朕和唐英也不迟。"}
+            {
+              "character_id": "stackchan",
+              "text": "资料里能核对御窑分工与唐英的职责，却不能替你说今天怎样使用一只杯子。"
+            }
           ],
           "choices": [
-            {"label": "关闭剧情，打开证据透镜", "action": "open_evidence"},
-            {"label": "先返回自由探索", "next": "free_explore"}
+            {
+              "label": "打开资料",
+              "action": "open_evidence"
+            },
+            {
+              "label": "继续回应故人的问题",
+              "next": "modern_question"
+            }
+          ]
+        },
+        "modern_question": {
+          "ambient": "这一次，轮到故人向今客提问。",
+          "lines": [
+            {
+              "character_id": "tang_ying",
+              "text": "小友，你日常用什么杯子？你会在意它是谁做的，还是更在意它是否顺手？",
+              "to": "visitor",
+              "action": "curious"
+            },
+            {
+              "character_id": "stackchan",
+              "text": "说你的真实经验就好。没有标准答案，也可以暂时不说。",
+              "to": "visitor"
+            }
+          ],
+          "choices": [
+            {
+              "label": "讲讲我的日常用杯",
+              "action": "ask",
+              "prompt_id": "modern_cup"
+            },
+            {
+              "label": "这次暂不分享",
+              "next": "ending"
+            }
+          ]
+        },
+        "reply_received": {
+          "ambient": "今客的回应尚未入书，是否留下，由今客决定。",
+          "lines": [
+            {
+              "character_id": "stackchan",
+              "text": "你说的话，是属于你的这一页。愿不愿把原话留在《人间书》中？",
+              "to": "visitor"
+            }
+          ],
+          "choices": [
+            {
+              "label": "暂不留信，继续赴约",
+              "next": "ending"
+            }
+          ]
+        },
+        "ending": {
+          "ambient": "有些信已写下，有些话留待下回；故人都不会替今客作答。",
+          "lines": [
+            {
+              "character_id": "tang_ying",
+              "text": "多谢小友带来今日的消息。窑火如何传下去，终究还要听更多做器、用器的人。",
+              "to": "visitor"
+            },
+            {
+              "character_id": "qianlong",
+              "text": "来客自有眼光，朕记得这场相谈。这张观物凭笺，留作今日赴约之念。",
+              "to": "visitor"
+            }
+          ],
+          "choices": [
+            {
+              "label": "收下今日赠笺",
+              "action": "close",
+              "gift": true
+            },
+            {
+              "label": "继续自由参观",
+              "action": "close"
+            }
           ]
         },
         "free_explore": {
-          "ambient": "故事暂停，人物仍在场景中；来客可以自由切换陶瓷或继续提问。",
+          "ambient": "本章暂歇，今客可以继续看瓷，也可随时回来。",
           "lines": [
-            {"character_id": "qianlong", "text": "来客请自便。想看别的器物，或回来追问，都可以。"},
-            {"character_id": "stackchan", "text": "我会记住你已经问过什么。需要时再叫我。"}
+            {
+              "character_id": "stackchan",
+              "text": "你可以继续参观，或再问两位故人。已确认的那一页，仍放在本次参观的《人间书》中。"
+            }
           ],
           "choices": [
-            {"label": "打开当前文物的证据透镜", "action": "open_evidence"},
-            {"label": "直接向当前人物提问", "action": "ask"},
-            {"label": "结束这一章", "action": "close"}
+            {
+              "label": "再听听故人的问题",
+              "next": "modern_question"
+            },
+            {
+              "label": "向人物提问",
+              "action": "ask"
+            },
+            {
+              "label": "结束本章",
+              "action": "close"
+            }
           ]
+        }
+      },
+      "revision": 3,
+      "prompts": {
+        "modern_cup": {
+          "beat": "modern_question",
+          "next": "reply_received",
+          "speaker_id": "tang_ying",
+          "question": "你日常用什么杯子？会在意它是谁做的、是否顺手吗？",
+          "instruction": "今客正在回答你刚提出的日常用杯问题。先回应其具体见闻与个人取舍，再以工艺、劳动或传承视角接一句，必要时自然追问。它是个人经历，不是社会调查，不替今客总结没有说出的价值观，不说已经写入人间书。不要转回整馆导览或评判游客回答是否正确。"
         }
       }
     },
@@ -829,35 +1099,35 @@
       "status": "implemented",
       "eyebrow": "Palace Living World · Chapter 09",
       "start_beat": "arrival",
-      "actors": ["qianlong", "neiwufu_manager", "zaobanchu_officer", "stackchan", "visitor"],
-      "initial_activity": "内务府总管核对贡品来源，造办处总管检查工艺，乾隆判断陈设位置。",
+      "actors": ["qianlong", "treasure_keeper", "stackchan", "visitor"],
+      "initial_activity": "藏宝臣核对来源与工艺资料，乾隆谈观看与陈设。",
       "objective": "区分材质价值、工艺价值、礼制用途和皇家收藏价值。",
-      "beats": ["总管登记贡品", "造办处检查工艺", "乾隆判断陈设位置", "游客质疑材质崇拜", "进入自由探索"],
+      "beats": ["藏宝臣说明来源", "比较材料与工艺", "乾隆谈陈设", "游客质疑材质崇拜", "进入自由探索"],
       "max_beats": 5,
       "entry_gallery": "treasures",
       "requires": ["ceramics-chapter"],
       "unlocks": ["treasure_provenance", "craft_and_rank"],
       "initiative": {
-        "character_id": "neiwufu_manager",
+        "character_id": "treasure_keeper",
         "text": "登记来路与检查工艺是两件事，珍宝判断不能只看材质。"
       },
       "story_graph": {
         "arrival": {
-          "ambient": "宁寿宫展柜前，内务府总管核对登记，造办处总管检查工艺，乾隆只问陈设位置。",
+          "ambient": "宁寿宫展柜前，藏宝臣翻看来源与工艺资料，乾隆问起陈设位置。",
           "lines": [
             {"character_id": "stackchan", "text": "陛下，来客问珍宝是不是材料越贵重，价值就越高。"},
             {"character_id": "qianlong", "text": "材质只是一眼。来路、工艺、礼制与陈设，都要各归其位。"}
           ],
           "choices": [
-            {"label": "让内务府先登记", "next": "provenance"},
+            {"label": "请藏宝臣说说来路", "next": "provenance"},
             {"label": "直接选择珍宝", "next": "artifact_choice"}
           ]
         },
         "provenance": {
-          "ambient": "总管先写来路，造办处再看工艺，两本记录并排展开。",
+          "ambient": "藏宝臣把来源与工艺资料并排展开。",
           "lines": [
-            {"character_id": "neiwufu_manager", "text": "先确认它从哪里来、怎样进入宫廷、在哪里陈设。登记不是给器物贴一个很大的形容词。"},
-            {"character_id": "zaobanchu_officer", "text": "再看材料、制作和使用，工艺价值也不能被材质名目吞掉。"}
+            {"character_id": "treasure_keeper", "text": "先看资料能否说明它从哪里来、怎样进入宫廷、在哪里陈设。没有记录的部分，不能凭想象补齐。"},
+            {"character_id": "treasure_keeper", "text": "再看材料、制作和使用，工艺价值也不能被材质名目吞掉。"}
           ],
           "choices": [
             {"label": "玉石陈设珍宝", "next": "artifact_explain", "artifact_id": "jade_treasure"},
@@ -868,7 +1138,7 @@
         "artifact_choice": {
           "ambient": "材质、礼制与地域来源分别指向不同的价值判断。",
           "lines": [
-            {"character_id": "neiwufu_manager", "text": "来客想先追问哪一条线索？"}
+            {"character_id": "treasure_keeper", "text": "来客想先追问哪一条线索？"}
           ],
           "choices": [
             {"label": "看玉石陈设", "next": "artifact_explain", "artifact_id": "jade_treasure"},
@@ -879,7 +1149,7 @@
         "artifact_explain": {
           "ambient": "人物把贵重材料、制作工艺和制度用途分开摆在当前珍宝前。",
           "lines": [
-            {"character_id": "zaobanchu_officer", "text": "材质决定一部分视觉感受，工艺决定怎样成形与装饰，用途和出处则决定它为何被保存。"},
+            {"character_id": "treasure_keeper", "text": "材质影响视觉感受，工艺关乎成形与装饰；用途和出处，还要看具体资料。"},
             {"character_id": "qianlong", "text": "一件器物可以同时贵重、精巧、合礼制，但这几层不能互相代替。"}
           ],
           "choices": [
@@ -889,10 +1159,10 @@
           ]
         },
         "correction": {
-          "ambient": "总管与造办处分别纠正“只看材质”的判断。",
+          "ambient": "藏宝臣把来源与工艺两条线索分别摆出。",
           "lines": [
-            {"character_id": "neiwufu_manager", "text": "来路与使用关系缺失时，贵重只说明一部分。不能用一个材质名目代替完整历史。"},
-            {"character_id": "zaobanchu_officer", "text": "工艺也要看具体做法。越耀眼的材料，越容易让人忘了工序和制度。"},
+            {"character_id": "treasure_keeper", "text": "来路与使用关系缺失时，贵重只说明一部分。不能用一个材质名目代替完整历史。"},
+            {"character_id": "treasure_keeper", "text": "工艺也要看具体做法。越耀眼的材料，越容易让人忘了工序和制度。"},
             {"character_id": "qianlong", "text": "珍宝之名不该遮住证据。"}
           ],
           "choices": [

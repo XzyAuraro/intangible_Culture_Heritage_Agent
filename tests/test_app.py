@@ -1345,7 +1345,7 @@ class PalaceAppTests(unittest.TestCase):
         treasure_partner = application.scene_partner_persona(
             treasure_gallery, treasure_artifact, treasure_primary
         )
-        self.assertEqual(treasure_primary["name"], "内务府总管")
+        self.assertEqual(treasure_primary["name"], "藏宝臣")
         self.assertEqual(treasure_partner["name"], "乾隆皇帝")
 
     def test_scene_panel_adds_a_distinct_third_institution_voice(self):

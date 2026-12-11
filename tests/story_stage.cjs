@@ -69,7 +69,7 @@ async function checkBounds(page, label) {
       await checkBounds(page, label);
       await page.screenshot({ path: path.join(output, `${label}-qianlong.png`) });
       await page.click('#storyHistoryBtn');
-      assert(await page.locator('#storyDialogue').innerText().then((text) => text.includes('这方匣子')));
+      assert(await page.locator('#storyDialogue').innerText().then((text) => text.includes('小使者')));
       await page.keyboard.press('Escape');
       assert(await page.locator('#storyOverlay').isVisible());
       assert.equal(await page.locator('#storyHistory').isVisible(), false);
@@ -77,7 +77,8 @@ async function checkBounds(page, label) {
       await page.click('#storyNextBtn');
       assert.equal(await page.locator('#storyActors [data-character-id="stackchan"]').getAttribute('data-motion'), 'bow');
       await page.evaluate(async () => chooseStoryOption('arrival', { label: '看清宫御用瓷', next: 'porcelain_choice', artifact_id: 'qing_imperial_porcelain' }));
-      assert.equal(await page.locator('#storyActors [data-character-id="tang_ying"]').count(), 0);
+      assert.deepEqual(await cast(page), ['qianlong', 'tang_ying']);
+      assert.equal(await page.locator('#storyActors').getAttribute('data-speaker'), 'qianlong');
       await page.click('#storyNextBtn');
       assert.deepEqual(await cast(page), ['qianlong', 'tang_ying']);
       assert.equal(await page.locator('#storyActors [data-character-id="tang_ying"]').getAttribute('data-motion'), 'bow');
@@ -104,7 +105,7 @@ async function checkBounds(page, label) {
         });
         await page.evaluate(() => { openGallery('ceramics'); visitRoom.chapter = true; visitRoom.mode('talk'); renderStoryBeat('arrival'); });
         await page.waitForFunction(() => document.querySelector('#storyTurn').textContent.includes('语音暂不可用'));
-        assert((await page.locator('.story-speech:not([hidden])').innerText()).includes('我们到了'));
+        assert((await page.locator('.story-speech:not([hidden])').innerText()).includes('你来得正好'));
         await page.click('#storyReplayBtn');
         await page.waitForFunction(() => document.querySelector('#storyAudio').currentTime > .05);
         await page.route('**/api/world/tts', async (route) => {
