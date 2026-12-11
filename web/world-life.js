@@ -17,12 +17,15 @@ window.PalaceWorldLife = class PalaceWorldLife {
       story: document.getElementById('worldLifeStoryView'),
       station: document.getElementById('worldLifeStationView'),
       memory: document.getElementById('worldLifeMemoryView'),
+      history: document.getElementById('worldLifeHistoryView'),
     };
     this.data = null;
     this.living = null;
     this.activeLocationId = null;
     this.activeActorId = null;
     this.lastRenderedEventId = null;
+    this.historyWindowMinutes = 1440;
+    this.askingLiving = false;
     this.audioToken = 0;
     this.audioController = null;
     document.getElementById('worldLifeCloseBtn').onclick = () => this.close();
@@ -32,6 +35,21 @@ window.PalaceWorldLife = class PalaceWorldLife {
     document.getElementById('stationStoryBtn').onclick = () => this.observeStation();
     document.getElementById('stationWaitBtn').onclick = () => this.advanceLiving(15);
     document.getElementById('worldLifeNextBtn').onclick = () => this.advanceLiving(15);
+    document.getElementById('worldLifeHistoryBtn').onclick = () => this.openHistory();
+    document.getElementById('worldLifeTalkForm').onsubmit = (event) => {
+      event.preventDefault();
+      this.askLiving(false);
+    };
+    document.getElementById('worldLifeRelayBtn').onclick = () => this.askLiving(true);
+    document.getElementById('worldLifeHistoryWindows').onclick = (event) => {
+      const button = event.target.closest('[data-history-minutes]');
+      if (!button) return;
+      this.historyWindowMinutes = Number(button.dataset.historyMinutes) || 1440;
+      this.$('worldLifeHistoryWindows').querySelectorAll('button').forEach((item) => {
+        item.classList.toggle('active', item === button);
+      });
+      this.renderHistory();
+    };
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.root.classList.contains('active')) {
         event.preventDefault();
@@ -63,18 +81,22 @@ window.PalaceWorldLife = class PalaceWorldLife {
     }
     if (this.activeLocationId && !this.$('worldLifeStoryView').hidden) {
       this.$('worldLifeStoryProgress').textContent = this.living?.clock?.label || '留光历';
+      this.renderConversation();
       const latestEventId = this.living?.recent_events?.[0]?.id || null;
       if (latestEventId && latestEventId !== this.lastRenderedEventId) {
         this.lastRenderedEventId = latestEventId;
         this.renderLiveMoment(false);
       }
     }
+    if (!this.$('worldLifeHistoryView').hidden) this.renderHistory();
   }
 
   updateClock() {
     const clock = this.living?.clock;
     const label = this.$('worldLifeClock');
     if (label) label.textContent = clock ? `${clock.label} · ${clock.phase}` : '留光历 · 时间尚未接通';
+    const note = this.$('worldLifeClockNote');
+    if (note && clock) note.textContent = '现实约 4 秒推进留光境 1 分钟 · 保存过去 24 小时生活记录';
   }
 
   async refreshLiving() {
@@ -102,6 +124,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
           text: options.text || '',
           trigger: options.trigger || 'visitor_action',
           letter_id: options.letterId || null,
+          via_stackchan: Boolean(options.viaStackchan),
         }),
       });
       if (!response.ok) return null;
@@ -167,6 +190,110 @@ window.PalaceWorldLife = class PalaceWorldLife {
     this.renderMemory();
     this.showView('memory');
     requestAnimationFrame(() => this.$('worldLifeMemoryView').focus({ preventScroll: true }));
+  }
+
+  openHistory() {
+    this.onOpen();
+    this.setOverlay(true);
+    this.eyebrow.textContent = '留光境 · 生活档案';
+    this.title.textContent = '过去发生了什么';
+    this.subtitle.textContent = '按人物、地点和停留时间回看数字生命的生活轨迹。';
+    this.historyWindowMinutes = 1440;
+    this.$('worldLifeHistoryWindows').querySelectorAll('button').forEach((item) => {
+      item.classList.toggle('active', Number(item.dataset.historyMinutes) === 1440);
+    });
+    this.renderHistory();
+    this.showView('history');
+    requestAnimationFrame(() => this.$('worldLifeHistoryView').focus({ preventScroll: true }));
+  }
+
+  historyTimeLabel(absoluteMinute) {
+    const minute = Number(absoluteMinute) || 0;
+    const day = Math.floor(minute / 1440) + 1;
+    const minuteOfDay = ((minute % 1440) + 1440) % 1440;
+    const hour = Math.floor(minuteOfDay / 60);
+    return `第 ${day} 日 ${String(hour).padStart(2, '0')}:${String(minuteOfDay % 60).padStart(2, '0')}`;
+  }
+
+  renderHistory() {
+    const living = this.living;
+    if (!living) return;
+    const now = Number(living.sim_minute ?? (Number(living.clock?.day || 1) * 1440 - 1440
+      + Number(living.clock?.minute_of_day || 0)));
+    const cutoff = now - this.historyWindowMinutes;
+    const hours = this.historyWindowMinutes / 60;
+    this.$('worldLifeHistoryRange').textContent = `过去 ${Number.isInteger(hours) ? hours : hours.toFixed(1)} 小时`;
+    const records = (living.history?.activity_segments || [])
+      .map((record) => {
+        const rawEnd = record.end_minute == null ? now : Number(record.end_minute);
+        return { ...record, _start: Number(record.start_minute), _end: rawEnd };
+      })
+      .filter((record) => record._end >= cutoff)
+      .sort((left, right) => right._start - left._start);
+    const grouped = new Map();
+    records.forEach((record) => {
+      if (!grouped.has(record.actor_id)) grouped.set(record.actor_id, []);
+      grouped.get(record.actor_id).push(record);
+    });
+    const mount = this.$('worldLifeHistoryList');
+    if (!grouped.size) {
+      const empty = document.createElement('p');
+      empty.className = 'world-life-history-empty';
+      empty.textContent = '这个时间范围内还没有人物活动记录。';
+      mount.replaceChildren(empty);
+    } else {
+      mount.replaceChildren(...[...grouped.entries()].map(([actorId, entries]) => {
+        const person = this.character(actorId);
+        const card = document.createElement('article');
+        card.className = 'world-life-history-actor';
+        const head = document.createElement('header');
+        const portrait = document.createElement('img');
+        portrait.src = person.portrait || '';
+        portrait.alt = '';
+        const copy = document.createElement('div');
+        const name = document.createElement('strong');
+        name.textContent = person.name || actorId;
+        const count = document.createElement('span');
+        count.textContent = `${entries.length} 段活动`;
+        copy.append(name, count);
+        head.append(portrait, copy);
+        const list = document.createElement('ol');
+        entries.forEach((record) => {
+          const item = document.createElement('li');
+          const time = document.createElement('time');
+          const start = Math.max(cutoff, record._start);
+          time.textContent = `${this.historyTimeLabel(start)} — ${record.end_minute == null ? '至今' : this.historyTimeLabel(record._end)}`;
+          const detail = document.createElement('div');
+          const place = document.createElement('strong');
+          place.textContent = record.location_name || this.galleryName(record.location_id || '');
+          const activity = document.createElement('p');
+          activity.textContent = record.activity_label || '做着自己的事';
+          const duration = document.createElement('small');
+          duration.textContent = `停留约 ${Math.max(1, record._end - start)} 分钟 · ${record.mood || '平静'}`;
+          detail.append(place, activity, duration);
+          item.append(time, detail);
+          list.append(item);
+        });
+        card.append(head, list);
+        return card;
+      }));
+    }
+    const events = (living.history?.events || []).filter((event) => Number(event.at_minute) >= cutoff);
+    const eventMount = this.$('worldLifeHistoryEvents');
+    if (!events.length) {
+      eventMount.textContent = '这个时间范围内还没有共同事件。';
+    } else {
+      eventMount.replaceChildren(...events.map((event) => {
+        const item = document.createElement('div');
+        item.className = 'world-life-archive-event';
+        const time = document.createElement('span');
+        time.textContent = this.historyTimeLabel(event.at_minute);
+        const text = document.createElement('p');
+        text.textContent = event.label;
+        item.append(time, text);
+        return item;
+      }));
+    }
   }
 
   renderResidences(residences) {
@@ -238,10 +365,12 @@ window.PalaceWorldLife = class PalaceWorldLife {
     this.subtitle.textContent = '没有固定台词。你看到的是这个数字世界推进到现在的一刻。';
     this.$('worldLifeStoryPlace').textContent = location?.name || '留光境';
     this.$('worldLifeStoryProgress').textContent = this.living?.clock?.label || '留光历';
+    this.$('worldLifeTalkInput').value = '';
     this.$('worldLifeNextBtn').hidden = false;
     this.$('worldLifeNextBtn').textContent = '继续观察';
     this.showView('story');
     this.renderLiveMoment(false);
+    this.renderConversation();
     const result = people.length ? await this.livingAction('observe', {
       locationId,
       characterId: this.activeActorId,
@@ -315,6 +444,67 @@ window.PalaceWorldLife = class PalaceWorldLife {
     this.$('worldLifeLine').textContent = utterance.text;
     this.$('worldLifeStoryProgress').textContent = this.living?.clock?.label || '留光历';
     this.playAudio({ character_id: utterance.actor_id, text: utterance.text });
+  }
+
+  renderConversation() {
+    const mount = this.$('worldLifeConversation');
+    if (!mount) return;
+    const messages = (this.living?.conversation || []).filter((item) => (
+      !item.location_id || item.location_id === this.activeLocationId
+    ));
+    if (!messages.length) {
+      mount.replaceChildren();
+      mount.hidden = true;
+      return;
+    }
+    mount.hidden = false;
+    mount.replaceChildren(...messages.slice(-16).map((message) => {
+      const item = document.createElement('div');
+      item.className = 'world-life-conversation-line';
+      item.classList.toggle('is-visitor', message.speaker_id === 'visitor');
+      item.classList.toggle('is-stackchan', message.speaker_id === 'stackchan');
+      const speaker = document.createElement('strong');
+      speaker.textContent = message.speaker_id === 'visitor'
+        ? (message.via_stackchan ? '你 · 经 StackChan 转达' : '你')
+        : this.character(message.speaker_id).name;
+      const text = document.createElement('p');
+      text.textContent = message.text;
+      item.append(speaker, text);
+      return item;
+    }));
+    requestAnimationFrame(() => {
+      mount.scrollTop = mount.scrollHeight;
+    });
+  }
+
+  async askLiving(viaStackchan = false) {
+    if (this.askingLiving) return;
+    const input = this.$('worldLifeTalkInput');
+    const text = String(input.value || '').trim();
+    if (!text || !this.activeActorId) return;
+    this.askingLiving = true;
+    const direct = this.$('worldLifeTalkBtn');
+    const relay = this.$('worldLifeRelayBtn');
+    direct.disabled = true;
+    relay.disabled = true;
+    const label = direct.textContent;
+    direct.textContent = viaStackchan ? '直接问 TA' : '等待回应…';
+    const result = await this.livingAction('ask', {
+      locationId: this.activeLocationId,
+      characterId: this.activeActorId,
+      text,
+      trigger: viaStackchan ? 'stackchan_relay' : 'free_dialogue',
+      viaStackchan,
+    });
+    this.askingLiving = false;
+    direct.disabled = false;
+    relay.disabled = false;
+    direct.textContent = label;
+    if (!result) return;
+    input.value = '';
+    this.renderConversation();
+    const turns = result.turns || [];
+    if (turns.length) this.showUtterance(turns.at(-1));
   }
 
   async advanceLiving(minutes = 15) {

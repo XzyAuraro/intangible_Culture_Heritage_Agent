@@ -1,4 +1,4 @@
-const CACHE_NAME = "palace-v81-living-world-observer";
+const CACHE_NAME = "palace-v83-living-history-talk";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
@@ -18,8 +18,8 @@ const CRITICAL_ASSETS = [
   "./web/world-intro.js?v=20261211-visitor-replies-v2",
   "./web/world-intro.css?v=20261211-shared-visit-v2",
   "./web/game-world.css?v=20261211-shared-visit-v2",
-  "./web/world-life.js?v=20261212-living-world-observer-v1",
-  "./web/world-life.css?v=20261212-living-world-observer-v1",
+  "./web/world-life.js?v=20261212-living-history-talk-v3",
+  "./web/world-life.css?v=20261212-living-history-talk-v3",
   "./assets/intro/palace-night.webp",
   "./assets/intro/liuguang-realm.webp",
   "./assets/intro/between-worlds.webp",

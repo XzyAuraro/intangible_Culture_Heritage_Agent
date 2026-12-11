@@ -1,11 +1,12 @@
 {
-  "version": 1,
+  "version": 2,
   "status": "implemented",
   "clock": {
     "start_minute": 490,
-    "minutes_per_real_second": 1.0,
+    "minutes_per_real_second": 0.25,
     "step_minutes": 5,
-    "max_catchup_steps": 144
+    "max_catchup_steps": 288,
+    "history_hours": 24
   },
   "period_rules": {
     "historical": {

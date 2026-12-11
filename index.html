@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/web/visit-room.css?v=20261211-visitor-replies-v2">
   <link rel="stylesheet" href="/web/world-intro.css?v=20261211-shared-visit-v2">
   <link rel="stylesheet" href="/web/game-world.css?v=20261211-shared-visit-v2">
-  <link rel="stylesheet" href="/web/world-life.css?v=20261212-living-world-observer-v1">
+  <link rel="stylesheet" href="/web/world-life.css?v=20261212-living-history-talk-v3">
   <link rel="stylesheet" href="/web/liuguang.css?v=20261211-approved-gameplay-v1">
   <link rel="stylesheet" href="/web/visitor-replies.css?v=20261211-visitor-replies-v3">
 </head>
@@ -510,6 +510,7 @@
         <p id="worldLifeSubtitle">居所是故人生活的地方；展馆则是他们今日与今客谈论器物的场所。</p>
       </div>
       <div class="world-life-header-actions">
+        <button type="button" class="story-tool" id="worldLifeHistoryBtn">过去 24 小时</button>
         <button type="button" class="story-tool" id="worldLifeBackBtn" hidden>返回小院</button>
         <button type="button" class="story-close" id="worldLifeCloseBtn" aria-label="返回地图">×</button>
       </div>
@@ -539,7 +540,16 @@
         <p id="worldLifeAmbient"></p>
         <blockquote id="worldLifeLine"></blockquote>
         <div class="world-life-room-cast" id="worldLifeRoomCast" aria-label="此刻在屋内的人物"></div>
-        <p class="world-life-observer-note">只观察 · 人物自行活动与说话，不需要你推进剧情</p>
+        <div class="world-life-conversation" id="worldLifeConversation" aria-live="polite"></div>
+        <form class="world-life-talk" id="worldLifeTalkForm">
+          <label for="worldLifeTalkInput">自由交谈</label>
+          <div>
+            <input id="worldLifeTalkInput" maxlength="600" autocomplete="off" placeholder="对此刻在场的人说一句话">
+            <button type="submit" class="primary-btn" id="worldLifeTalkBtn">直接问 TA</button>
+            <button type="button" class="ghost-btn" id="worldLifeRelayBtn">请 StackChan 转达</button>
+          </div>
+        </form>
+        <p class="world-life-observer-note">观察不会中断 · 你可以随时自由交谈，但不进入固定剧情</p>
         <div class="world-life-story-controls">
           <span id="worldLifeStoryProgress"></span>
           <button type="button" class="primary-btn" id="worldLifeNextBtn">继续观察</button>
@@ -564,6 +574,26 @@
 
     <section class="world-life-view world-life-memory" id="worldLifeMemoryView" hidden tabindex="-1">
       <div class="world-life-memory-list" id="worldLifeMemoryList"></div>
+    </section>
+    <section class="world-life-view world-life-history" id="worldLifeHistoryView" hidden tabindex="-1">
+      <div class="world-life-history-toolbar">
+        <div>
+          <span>角色生活档案</span>
+          <strong id="worldLifeHistoryRange">过去 24 小时</strong>
+        </div>
+        <div class="world-life-history-windows" id="worldLifeHistoryWindows" aria-label="回看时间范围">
+          <button type="button" data-history-minutes="60">1 小时</button>
+          <button type="button" data-history-minutes="360">6 小时</button>
+          <button type="button" data-history-minutes="720">12 小时</button>
+          <button type="button" data-history-minutes="1440" class="active">24 小时</button>
+        </div>
+      </div>
+      <p class="world-life-history-note">这里按人物记录地点、活动和停留时段，不依赖最近几条气泡。</p>
+      <div class="world-life-history-list" id="worldLifeHistoryList"></div>
+      <details class="world-life-event-archive">
+        <summary>查看同一时间范围的共同事件</summary>
+        <div id="worldLifeHistoryEvents"></div>
+      </details>
     </section>
     <audio id="worldLifeAudio" preload="auto" hidden></audio>
   </div>
@@ -758,7 +788,7 @@
 
   <script src="/web/visitor-replies.js?v=20261211-visitor-replies-v2" defer></script>
   <script src="/web/world-intro.js?v=20261211-visitor-replies-v2" defer></script>
-  <script src="/web/world-life.js?v=20261212-living-world-observer-v1" defer></script>
+  <script src="/web/world-life.js?v=20261212-living-history-talk-v3" defer></script>
   <script src="/web/story-stage.js?v=20261212-readability-voice-v2" defer></script>
   <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
   <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>

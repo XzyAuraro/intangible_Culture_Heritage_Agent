@@ -269,6 +269,8 @@ def test_living_world_has_time_actors_locations_and_activity_space():
     )
     assert living["status"] == "implemented"
     assert living["clock"]["minutes_per_real_second"] > 0
+    assert living["clock"]["minutes_per_real_second"] <= 0.25
+    assert living["clock"]["history_hours"] == 24
     assert {"qianlong", "tang_ying", "stackchan"} <= set(living["actors"])
     for actor_id, actor in living["actors"].items():
         assert actor_id in registry["characters"]

@@ -44,6 +44,7 @@ class LivingWorldEngineTests(unittest.TestCase):
             self.config,
             self.characters,
             START_MS + 600_000,
+            force_minutes=600,
         )
         after = living["actors"]
         self.assertGreater(living["sim_minute"], 490)
@@ -56,6 +57,9 @@ class LivingWorldEngineTests(unittest.TestCase):
         )
         self.assertTrue(living["events"])
         self.assertGreater(len(living["letters"]), 2)
+        snapshot = living_snapshot(living, self.config, self.characters)
+        self.assertEqual(snapshot["history"]["window_hours"], 24)
+        self.assertGreater(len(snapshot["history"]["activity_segments"]), 12)
 
     def test_each_session_develops_its_own_state(self):
         left = initialize_living_world("independent-left", self.config, self.characters, START_MS)
@@ -146,6 +150,8 @@ class LivingWorldApiTests(unittest.TestCase):
             self.assertEqual(len(payload["actors"]), 12)
             self.assertTrue(payload["clock"]["label"])
             self.assertTrue(payload["letters"])
+            self.assertEqual(payload["history"]["window_hours"], 24)
+            self.assertGreaterEqual(len(payload["history"]["activity_segments"]), 12)
             qianlong_location = payload["actors"]["qianlong"]["location_id"]
             letter_id = payload["letters"][0]["id"]
             opened = self.client.post(
@@ -174,12 +180,14 @@ class LivingWorldApiTests(unittest.TestCase):
             self.assertEqual(body["utterance"]["actor_id"], "qianlong")
             self.assertEqual(body["utterance"]["source"], "simulation")
             self.assertIn("项目形象", body["utterance"]["text"])
+            self.assertEqual(len(body["turns"]), 1)
             state = application.read_world_state("living-api")
             self.assertFalse(state["story_progress"])
             self.assertEqual(state["living_world"]["visitor"]["location_id"], qianlong_location)
             self.assertTrue(
                 any(event["type"] == "living_dialogue" for event in state["memory_events"])
             )
+            self.assertGreaterEqual(len(state["living_world"]["conversation"]), 2)
 
     def test_wait_advances_the_clock(self):
         before = self.client.get("/api/world/living?session_id=living-wait").json()
@@ -229,6 +237,47 @@ class LivingWorldApiTests(unittest.TestCase):
         self.assertEqual(utterance["source"], "period_guard")
         self.assertNotIn("手机", utterance["text"])
         self.assertNotIn("自拍", utterance["text"])
+
+    def test_stackchan_can_relay_an_arbitrary_question(self):
+        with patch.object(application.ai_service, "api_key", "test-key"):
+            first = self.client.get("/api/world/living?session_id=relay-freeform").json()
+            location = first["actors"]["qianlong"]["location_id"]
+            prompts = []
+
+            async def fake_complete(messages, **_kwargs):
+                prompts.append(messages[1]["content"])
+                if "StackChan" in messages[0]["content"]:
+                    text = "我替今客问一句：你是否愿意说说刚才的停顿？"
+                else:
+                    text = "朕听见了。你问的是一个自由的问题，朕正按眼下的心绪回答。"
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=SimpleNamespace(content=text))]
+                )
+
+            with patch.object(application.ai_service, "complete", new=fake_complete):
+                response = self.client.post(
+                    "/api/world/living/action",
+                    json={
+                        "session_id": "relay-freeform",
+                        "action": "ask",
+                        "location_id": location,
+                        "character_id": "qianlong",
+                        "text": "你愿意说说刚才那次停顿吗？",
+                        "trigger": "stackchan_relay",
+                        "via_stackchan": True,
+                    },
+                )
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual([turn["actor_id"] for turn in body["turns"]], ["stackchan", "qianlong"])
+        self.assertEqual(body["turns"][-1]["source"], "ai")
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("你愿意说说刚才那次停顿吗", prompts[0])
+        conversation = body["living"]["conversation"]
+        self.assertEqual(
+            [item["speaker_id"] for item in conversation],
+            ["visitor", "stackchan", "qianlong"],
+        )
 
 
 if __name__ == "__main__":

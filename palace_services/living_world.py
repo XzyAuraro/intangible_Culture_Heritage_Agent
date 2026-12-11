@@ -8,7 +8,7 @@ from copy import deepcopy
 from typing import Any
 
 
-LIVING_WORLD_VERSION = 1
+LIVING_WORLD_VERSION = 2
 DEFAULT_NEEDS = {
     "curiosity": 52,
     "social": 36,
@@ -161,6 +161,11 @@ def _start_activity(
     duration = random.Random(
         _stable_int(living.get("session_id"), actor_id, living["sim_minute"], activity.get("id"))
     ).randint(low, high)
+    history = living.setdefault("activity_history", [])
+    for segment in reversed(history):
+        if segment.get("actor_id") == actor_id and segment.get("end_minute") is None:
+            segment["end_minute"] = living["sim_minute"]
+            break
     actor.update(
         {
             "activity_id": activity.get("id"),
@@ -176,6 +181,19 @@ def _start_activity(
     for need, delta in effect.items():
         if need in actor["needs"]:
             actor["needs"][need] = round(_clamp(float(actor["needs"][need]) - float(delta)), 1)
+    history.append(
+        {
+            "id": uuid.uuid4().hex,
+            "actor_id": actor_id,
+            "location_id": new_location,
+            "activity_id": activity.get("id"),
+            "activity_label": activity.get("label"),
+            "mood": activity.get("mood") or "平静",
+            "start_minute": living["sim_minute"],
+            "end_minute": None,
+        }
+    )
+    living["activity_history"] = history[-2400:]
     if old_location != new_location:
         return _event(
             living,
@@ -216,7 +234,7 @@ def _event(
         "data": data or {},
     }
     living.setdefault("events", []).append(event)
-    living["events"] = living["events"][-120:]
+    living["events"] = living["events"][-1200:]
     return event
 
 
@@ -297,6 +315,7 @@ def initialize_living_world(
         "sim_minute": start_minute,
         "actors": {},
         "events": [],
+        "activity_history": [],
         "letters": [],
         "interactions": [],
         "visitor": {"location_id": "map", "last_interaction_id": None},
@@ -532,6 +551,7 @@ def living_prompt_context(
     location_id: str | None,
     user_text: str,
     trigger: str,
+    relay_to_id: str | None = None,
 ) -> dict[str, Any]:
     actor = living["actors"][actor_id]
     persona = characters.get(actor_id) or {}
@@ -555,8 +575,17 @@ def living_prompt_context(
         "需求": actor.get("needs"),
         "最近事件": [item.get("label") for item in recent],
         "与来客最近互动": recent_interactions,
+        "最近对话": [
+            {
+                "说话者": item.get("speaker_id"),
+                "对谁说": item.get("to"),
+                "内容": item.get("text"),
+            }
+            for item in (living.get("conversation") or [])[-8:]
+        ],
         "来客刚说": str(user_text or "")[:600],
         "触发": trigger,
+        "需要转达给": _actor_name(relay_to_id, characters) if relay_to_id else None,
     }
 
 
@@ -569,6 +598,7 @@ def fallback_living_utterance(
     location_id: str | None,
     user_text: str,
     trigger: str,
+    relay_to_id: str | None = None,
 ) -> str:
     actor = living["actors"].get(actor_id) or living["actors"].get("stackchan")
     if not actor:
@@ -580,6 +610,9 @@ def fallback_living_utterance(
     asks_costume = bool(re.search(r"(衣服|服饰|帽子|袍|为什么穿|这身)", ask))
     asks_now = bool(re.search(r"(做什么|干什么|忙什么|在忙|此刻|现在)", ask))
     asks_recent = bool(re.search(r"(刚才|刚刚|发生|遇见|去了哪)", ask))
+    if trigger == "relay_question" and relay_to_id:
+        target = _actor_name(relay_to_id, characters)
+        return f"我替今客把这些话带到{target}面前：“{ask}”"
     if asks_costume:
         detail = (appearance.get(actor_id) or {}).get("costume_description")
         if detail:
@@ -623,6 +656,46 @@ def living_snapshot(
             "actors": present,
         }
     recent_events = list(reversed((living.get("events") or [])[-24:]))
+    current_minute = int(living.get("sim_minute") or 0)
+    history_hours = max(
+        1,
+        int((config.get("clock") or {}).get("history_hours") or 24),
+    )
+    history_cutoff = current_minute - history_hours * 60
+    activity_history = []
+    for segment in reversed(living.get("activity_history") or []):
+        segment_end = segment.get("end_minute")
+        effective_end = int(segment_end if segment_end is not None else current_minute)
+        if effective_end < history_cutoff:
+            continue
+        actor = living.get("actors", {}).get(segment.get("actor_id")) or {}
+        activity_history.append(
+            {
+                **segment,
+                "actor_name": actor.get("name") or _actor_name(str(segment.get("actor_id")), characters),
+                "location_name": _location_name(str(segment.get("location_id")), config),
+                "start_label": _clock(int(segment.get("start_minute") or 0))["label"],
+                "end_label": (
+                    _clock(int(segment_end))["label"]
+                    if segment_end is not None
+                    else "至今"
+                ),
+                "duration_minutes": max(
+                    0,
+                    effective_end - int(segment.get("start_minute") or 0),
+                ),
+            }
+        )
+        if len(activity_history) >= 600:
+            break
+    history_events = [
+        {
+            **event,
+            "clock": _clock(int(event.get("at_minute") or 0))["label"],
+        }
+        for event in reversed(living.get("events") or [])
+        if int(event.get("at_minute") or 0) >= history_cutoff
+    ][:240]
     letters = [
         {
             **letter,
@@ -638,11 +711,21 @@ def living_snapshot(
     return {
         "version": LIVING_WORLD_VERSION,
         "session_id": living.get("session_id"),
+        "sim_minute": current_minute,
         "clock": clock,
         "locations": locations,
         "actors": deepcopy(living.get("actors") or {}),
         "recent_events": recent_events,
+        "history": {
+            "window_hours": history_hours,
+            "cutoff_minute": history_cutoff,
+            "from": _clock(history_cutoff)["label"],
+            "to": clock["label"],
+            "activity_segments": activity_history,
+            "events": history_events,
+        },
         "letters": letters,
+        "conversation": deepcopy((living.get("conversation") or [])[-20:]),
         "unread_count": len([letter for letter in letters if not letter.get("read")]),
         "visitor": deepcopy(living.get("visitor") or {}),
         "stackchan": {

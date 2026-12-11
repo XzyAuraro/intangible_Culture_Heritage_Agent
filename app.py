@@ -44,6 +44,7 @@ from palace_services.director import (
 )
 from palace_services.facts import fact_card_for, ground_with_fact_card, load_fact_cards
 from palace_services.living_world import (
+    LIVING_WORLD_VERSION,
     advance_living_world,
     choose_living_actor,
     fallback_living_utterance,
@@ -1032,6 +1033,7 @@ def advance_living_state(
             state["living_world"] = living
         else:
             state["living_world"] = living
+        schema_changed = int(living.get("version") or 0) != LIVING_WORLD_VERSION
         for actor_id, actor_state in (living.get("actors") or {}).items():
             profile = (config.get("actors") or {}).get(actor_id) or {}
             period = profile.get("period") or "historical"
@@ -1042,6 +1044,26 @@ def advance_living_state(
                     (config.get("period_rules") or {}).get(period) or {}
                 ).get("label", "时代边界待定"),
             )
+        if not living.get("activity_history"):
+            schema_changed = True
+            living["activity_history"] = [
+                {
+                    "id": uuid.uuid4().hex,
+                    "actor_id": actor_id,
+                    "location_id": actor_state.get("location_id") or "map",
+                    "activity_id": actor_state.get("activity_id"),
+                    "activity_label": actor_state.get("activity_label") or "做着自己的事",
+                    "mood": actor_state.get("mood") or "平静",
+                    "start_minute": int(
+                        actor_state.get("activity_started_minute")
+                        or living.get("sim_minute")
+                        or 0
+                    ),
+                    "end_minute": None,
+                }
+                for actor_id, actor_state in (living.get("actors") or {}).items()
+            ]
+        living["version"] = LIVING_WORLD_VERSION
         changed = advance_living_world(
             living,
             config,
@@ -1049,7 +1071,7 @@ def advance_living_state(
             current_ms,
             force_minutes=force_minutes,
         )
-        if initialized or changed or not state.get("active"):
+        if initialized or schema_changed or changed or not state.get("active"):
             state["active"] = True
             state = publish_persisted_state(
                 "world_state",
@@ -1068,6 +1090,7 @@ async def generate_living_utterance(
     location_id: str | None,
     user_text: str,
     trigger: str,
+    relay_to_id: str | None = None,
 ) -> dict[str, Any]:
     characters, appearance = living_character_data()
     living = state["living_world"]
@@ -1080,6 +1103,7 @@ async def generate_living_utterance(
         location_id=location_id,
         user_text=user_text,
         trigger=trigger,
+        relay_to_id=relay_to_id,
     )
     fallback = fallback_living_utterance(
         living,
@@ -1089,6 +1113,7 @@ async def generate_living_utterance(
         location_id=location_id,
         user_text=user_text,
         trigger=trigger,
+        relay_to_id=relay_to_id,
     )
     text = ""
     source = "simulation"
@@ -1107,6 +1132,17 @@ async def generate_living_utterance(
             system += (
                 "你是游客的同行伙伴，可以针对刚刚真实发生的一件事轻轻吐槽或提醒，"
                 "但不能替故人编故事，也不能替游客表态。"
+            )
+        if trigger == "relay_question" and relay_to_id:
+            target_name = (characters.get(relay_to_id) or {}).get("name") or relay_to_id
+            system += (
+                f"现在你要把游客刚刚的原话自然地带到{target_name}面前。"
+                "只做转达，可以保留游客的具体意思，但不要替目标人物回答。"
+            )
+        elif trigger in {"free_question", "relay_answer"}:
+            system += (
+                "游客刚刚直接向你说话。请自由回应这个问题，延续最近对话，"
+                "不要只复述当前活动；若缺少事实资料就诚实说明，不得猜造。"
             )
         messages = [
             {"role": "system", "content": system},
@@ -2353,6 +2389,7 @@ class LivingWorldActionRequest(BaseModel):
     text: str = Field(default="", max_length=600)
     trigger: str = Field(default="visitor_action", max_length=80)
     letter_id: str | None = Field(default=None, max_length=80)
+    via_stackchan: bool = False
 
 
 class WorldDeliveryRequest(BaseModel):
@@ -2761,6 +2798,7 @@ async def living_world_action(payload: LivingWorldActionRequest):
             return {
                 "living": living_snapshot(state["living_world"], config, characters),
                 "utterance": None,
+                "turns": [],
             }
         outcome = None
         if payload.action in {"observe", "ask", "companion", "remember", "hover"}:
@@ -2784,51 +2822,111 @@ async def living_world_action(payload: LivingWorldActionRequest):
             payload.location_id,
             payload.character_id,
         ) or "stackchan"
-    utterance = None
+    turns: list[dict[str, Any]] = []
     if payload.action in {"observe", "ask", "companion", "remember"}:
-        utterance = await generate_living_utterance(
-            state,
-            config,
-            actor_id=actor_id,
-            location_id=payload.location_id,
-            user_text=payload.text,
-            trigger=payload.trigger,
+        if payload.action == "ask" and payload.via_stackchan and actor_id != "stackchan":
+            turns.append(
+                await generate_living_utterance(
+                    state,
+                    config,
+                    actor_id="stackchan",
+                    location_id=payload.location_id,
+                    user_text=payload.text,
+                    trigger="relay_question",
+                    relay_to_id=actor_id,
+                )
+            )
+        turns.append(
+            await generate_living_utterance(
+                state,
+                config,
+                actor_id=actor_id,
+                location_id=payload.location_id,
+                user_text=payload.text,
+                trigger=(
+                    "relay_answer"
+                    if payload.action == "ask" and payload.via_stackchan
+                    else "free_question"
+                    if payload.action == "ask"
+                    else payload.trigger
+                ),
+            )
         )
         with _state_lock:
             latest = read_world_state(payload.session_id)
             latest_living = latest.get("living_world")
             if isinstance(latest_living, dict):
-                stored = {
-                    "id": uuid.uuid4().hex,
-                    "at_minute": latest_living.get("sim_minute"),
-                    "actor_id": actor_id,
-                    "text": utterance["text"],
-                    "trigger": payload.trigger,
-                    "source": utterance["source"],
-                }
-                latest_living.setdefault("utterances", []).append(stored)
-                latest_living["utterances"] = latest_living["utterances"][-40:]
+                conversation = latest_living.setdefault("conversation", [])
+                if payload.action == "ask" and payload.text.strip():
+                    conversation.append(
+                        {
+                            "id": uuid.uuid4().hex,
+                            "at_minute": latest_living.get("sim_minute"),
+                            "speaker_id": "visitor",
+                            "to": actor_id,
+                            "location_id": payload.location_id,
+                            "text": payload.text.strip()[:600],
+                            "via_stackchan": payload.via_stackchan,
+                        }
+                    )
+                stored_utterances = latest_living.setdefault("utterances", [])
+                for turn in turns:
+                    stored = {
+                        "id": uuid.uuid4().hex,
+                        "at_minute": latest_living.get("sim_minute"),
+                        "actor_id": turn["actor_id"],
+                        "text": turn["text"],
+                        "trigger": payload.trigger,
+                        "source": turn["source"],
+                    }
+                    stored_utterances.append(stored)
+                    conversation.append(
+                        {
+                            "id": stored["id"],
+                            "at_minute": stored["at_minute"],
+                            "speaker_id": turn["actor_id"],
+                            "to": "visitor",
+                            "location_id": payload.location_id,
+                            "text": turn["text"],
+                            "via_stackchan": turn["actor_id"] == "stackchan" and payload.action == "ask",
+                        }
+                    )
+                latest_living["utterances"] = stored_utterances[-60:]
+                latest_living["conversation"] = conversation[-60:]
                 location_kind = (
                     (config.get("locations", {}).get(payload.location_id) or {}).get("type")
                     if payload.location_id
                     else None
                 )
                 gallery_id = payload.location_id if location_kind == "gallery" else None
-                apply_memory_events(
-                    latest,
-                    [
+                memory_events = []
+                if payload.action == "ask" and payload.text.strip():
+                    memory_events.append(
                         {
-                            "type": "living_dialogue",
-                            "actor_id": actor_id,
+                            "type": "living_conversation",
+                            "actor_id": "visitor",
                             "known_by": [actor_id, "stackchan"],
-                            "text": utterance["text"],
+                            "text": payload.text.strip()[:600],
                             "gallery_id": gallery_id,
                             "artifact_id": None,
-                            "topic": payload.trigger,
-                            "importance": 2,
+                            "topic": "留光境自由交谈",
+                            "importance": 3,
                         }
-                    ],
+                    )
+                memory_events.extend(
+                    {
+                        "type": "living_dialogue",
+                        "actor_id": turn["actor_id"],
+                        "known_by": [turn["actor_id"], "stackchan"],
+                        "text": turn["text"],
+                        "gallery_id": gallery_id,
+                        "artifact_id": None,
+                        "topic": payload.trigger,
+                        "importance": 2,
+                    }
+                    for turn in turns
                 )
+                apply_memory_events(latest, memory_events)
                 latest["living_world"] = latest_living
                 state = publish_persisted_state(
                     "world_state",
@@ -2837,9 +2935,11 @@ async def living_world_action(payload: LivingWorldActionRequest):
                     payload.session_id,
                 )
     characters, _appearance = living_character_data()
+    utterance = turns[-1] if turns else None
     return {
         "living": living_snapshot(state["living_world"], config, characters),
         "utterance": utterance,
+        "turns": turns,
     }
 
 
