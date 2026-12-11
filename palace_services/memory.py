@@ -70,7 +70,7 @@ def detect_user_signals(
                 "observer_note",
                 "游客需要更通俗的解释",
                 actor_id="stackchan",
-                known_by=["qianlong", "stackchan"],
+                known_by=["stackchan"],
                 artifact_id=artifact_id,
                 gallery_id=gallery_id,
                 topic="游客理解状态",
@@ -129,8 +129,10 @@ def build_answer_memory(
     verification: str | None = None,
     evidence_level: str | None = None,
     source_ids: list[str] | None = None,
+    delivery_status: str = "completed",
+    known_by: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    known_by = [speaker_id, "stackchan"]
+    known_by = list(known_by or [speaker_id, "stackchan"])
     if delegation:
         known_by.append("qianlong")
     if interjection:
@@ -153,8 +155,8 @@ def build_answer_memory(
             known_by=known_by,
             artifact_id=artifact_id,
             gallery_id=gallery_id,
-            topic="已实际说出的回答",
-            status="delivered",
+            topic="网页回答交付记录",
+            status=delivery_status,
             importance=2,
             evidence_level=evidence_level,
             source_ids=source_ids,
@@ -221,6 +223,7 @@ def open_understanding_threads(
     *,
     artifact_id: str | None,
     resolver_id: str,
+    gallery_id: str | None = None,
 ) -> list[str]:
     """Return unresolved interpretation needs that a delivered clarification can close."""
     if not state or not resolver_id:
@@ -232,6 +235,7 @@ def open_understanding_threads(
         and item.get("type") == "understanding_need"
         and item.get("status") == "open"
         and item.get("artifact_id") == artifact_id
+        and item.get("gallery_id") == gallery_id
         and resolver_id in (item.get("known_by") or [])
     ]
 
@@ -259,6 +263,10 @@ def resolve_unresolved_threads(
             event["status"] = "resolved"
             event["resolved_at"] = now
             event["resolved_by"] = resolver_id
+    for entries in (state.get("character_memory") or {}).values():
+        for event in entries:
+            if event.get("id") in wanted:
+                event.update(status="resolved", resolved_at=now, resolved_by=resolver_id)
     return resolved
 
 
@@ -285,7 +293,7 @@ def character_memory_brief(
         return "没有与你本人相关、且你有权引用的对话记忆。"
     labels = {
         "visitor_question": "游客曾问",
-        "answer_given": "你曾实际回答",
+        "answer_given": "你曾展示的回答",
         "understanding_need": "游客曾表示不易理解",
         "speaker_preference": "游客曾指定主讲",
         "visitor_correction": "游客曾纠正",
@@ -293,7 +301,9 @@ def character_memory_brief(
     }
     return "；".join(
         (
-            f"{labels.get(item.get('type'), '事件')}：{item.get('text')}"
+            f"{('你获知的回答' if item.get('type') == 'answer_given' and item.get('actor_id') != character_id else labels.get(item.get('type'), '事件'))}：{item.get('text')}"
+            + ("（播放完成，不代表已理解）" if item.get("type") == "answer_given" and item.get("status") == "completed" else "")
+            + ("（已展示或开始播放，可能打断，不能声称游客听完）" if item.get("type") == "answer_given" and item.get("status") != "completed" else "")
             + ("（已解决）" if item.get("status") == "resolved" else "")
         )
         for item in entries
@@ -325,6 +335,8 @@ def retrieve_character_memory(
     candidates = (state.get("character_memory") or {}).get(character_id, [])
     scored: list[tuple[float, dict[str, Any]]] = []
     for item in candidates[-120:]:
+        if character_id not in (item.get("known_by") or []):
+            continue
         if gallery_id and item.get("gallery_id") and item.get("gallery_id") != gallery_id:
             continue
         score = float(item.get("importance") or 2)
@@ -370,6 +382,7 @@ def retrieve_visit_memory(
     *,
     current_gallery_id: str | None = None,
     gallery_names: dict[str, str] | None = None,
+    accessor_id: str | None = None,
     limit: int = 8,
 ) -> list[dict[str, Any]]:
     """Retrieve actual visitor events across halls for one isolated session."""
@@ -400,6 +413,12 @@ def retrieve_visit_memory(
     scored: list[tuple[float, dict[str, Any]]] = []
     for item in (state.get("memory_events") or [])[-200:]:
         if not isinstance(item, dict) or item.get("type") not in allowed_types:
+            continue
+        if (
+            accessor_id
+            and item.get("actor_id") != "visitor"
+            and accessor_id not in (item.get("known_by") or [])
+        ):
             continue
         if (
             named_galleries
@@ -433,6 +452,7 @@ def visit_memory_brief(
     *,
     current_gallery_id: str | None = None,
     gallery_names: dict[str, str] | None = None,
+    accessor_id: str | None = None,
     limit: int = 8,
 ) -> str:
     entries = retrieve_visit_memory(
@@ -440,6 +460,7 @@ def visit_memory_brief(
         question,
         current_gallery_id=current_gallery_id,
         gallery_names=gallery_names,
+        accessor_id=accessor_id,
         limit=limit,
     )
     if not entries:
@@ -466,6 +487,7 @@ def unresolved_threads_for(
     state: dict[str, Any] | None,
     character_id: str,
     artifact_id: str | None,
+    gallery_id: str | None = None,
 ) -> list[dict[str, Any]]:
     if not state:
         return []
@@ -473,6 +495,7 @@ def unresolved_threads_for(
         item
         for item in state.get("unresolved_threads") or []
         if character_id in (item.get("known_by") or [])
-        and (not artifact_id or item.get("artifact_id") == artifact_id)
+        and item.get("gallery_id") == gallery_id
+        and item.get("artifact_id") == artifact_id
         and item.get("status") == "open"
     ][-4:]

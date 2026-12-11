@@ -98,7 +98,8 @@ async function run() {
       await page.waitForFunction(() => document.querySelector('#storyActors').dataset.speaker === 'tang_ying' && document.querySelector('.story-speech:not([hidden])').textContent.includes('督陶'));
       assert.equal(requests.at(-1).artifact_id, 'qing_imperial_porcelain');
       assert.equal(requests.at(-1).history.filter((line) => line.text === '这件瓷器是怎样烧造的？').length, 0);
-      assert.equal(await page.locator('#roomSceneActions .story-tool').count(), 3);
+      assert.equal(await page.locator('#roomSceneActions .story-tool').count(), 1);
+      await page.locator('.room-menu summary').click();
       await page.click('#roomSimpleBtn');
       await page.waitForFunction(() => document.querySelector('#storyActors').dataset.speaker === 'stackchan');
       assert.equal(requests.at(-1).target_character_id, 'stackchan');

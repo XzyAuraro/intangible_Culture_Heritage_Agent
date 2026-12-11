@@ -11,8 +11,8 @@
 
   <title>故人有约 · 故宫跨时空数字人</title>
   <link rel="stylesheet" href="/web/styles.css?v=20261206-character-integration-v30">
-  <link rel="stylesheet" href="/web/story-stage.css?v=20261207-matte-v43">
-  <link rel="stylesheet" href="/web/visit-room.css?v=20261207-fact-coverage-v2">
+  <link rel="stylesheet" href="/web/story-stage.css?v=20261210-original-proportions-v1">
+  <link rel="stylesheet" href="/web/visit-room.css?v=20261210-original-proportions-v1">
   <link rel="stylesheet" href="/web/world-intro.css?v=20261211-world-v1">
   <link rel="stylesheet" href="/web/game-world.css?v=20261211-game-world-v1">
   <link rel="stylesheet" href="/web/world-life.css?v=20261211-world-life-v1">
@@ -623,9 +623,20 @@
         <details class="room-menu"><summary class="story-tool" title="更多工具" aria-label="更多工具">⋯</summary><div class="room-menu-items">
           <button type="button" class="story-tool" id="roomIntroBtn">重播接待</button>
           <button type="button" class="story-tool" id="roomCouncilBtn">听不同看法</button>
+          <button type="button" class="story-tool" id="roomCameraBtn" title="实物观察"><img src="/assets/icons/camera.svg" alt="" width="18" height="18">实物观察</button>
           <button type="button" class="story-tool" id="roomStoryBtn">继续参观故事</button>
           <button type="button" class="story-tool" id="roomCardBtn">本馆参观赠礼</button>
           <button type="button" class="story-tool" id="storyFullscreenBtn">浏览器全屏</button>
+          <div class="room-directives" id="roomDirectives" role="group" aria-label="互动方式">
+            <button type="button" class="story-tool" id="roomSimpleBtn">没听懂，换简单点</button>
+            <button type="button" class="story-tool" id="roomSoloBtn">只听本馆讲解者</button>
+            <button type="button" class="story-tool" id="roomUnresolvedBtn">继续上次问题</button>
+            <button type="button" class="story-tool" id="roomBuildingHistoryBtn">本殿古用途</button>
+            <button type="button" class="story-tool" id="roomMemoryBookBtn">人间书</button>
+            <button type="button" class="story-tool" id="roomStationBtn">回留光驿</button>
+          </div>
+          <div class="room-scene-actions" id="roomSceneActions"></div>
+          <div class="room-voice-status" id="roomVoiceStatus" role="status"></div>
           <div id="roomFontSlot"></div>
         </div></details>
         <button type="button" class="story-close" id="storyCloseBtn" title="返回地图" aria-label="返回地图">←</button>
@@ -665,18 +676,13 @@
         <button type="button" class="story-tool" id="roomExplainBtn">听本馆</button>
         <button type="submit" class="story-tool" id="roomSendBtn">提问 →</button>
       </form>
-      <div class="room-voice-status" id="roomVoiceStatus" role="status"></div>
-      <div class="room-directives" id="roomDirectives" role="group" aria-label="互动方式">
-        <button type="button" class="story-tool" id="roomSimpleBtn">没听懂，换简单点</button>
-        <button type="button" class="story-tool" id="roomSoloBtn">只听本馆讲解者</button>
-        <button type="button" class="story-tool" id="roomUnresolvedBtn">继续上次问题</button>
-        <button type="button" class="story-tool" id="roomBuildingHistoryBtn">本殿古用途</button>
-        <button type="button" class="story-tool" id="roomMemoryBookBtn">人间书</button>
-        <button type="button" class="story-tool" id="roomStationBtn">回留光驿</button>
-      </div>
-      <div class="room-scene-actions" id="roomSceneActions"></div>
       <div class="story-controls">
         <div class="room-turn-row"><div class="story-turn" id="storyTurn" aria-live="polite">等待来客开口</div><button type="button" class="story-tool" id="roomGiftBtn">本馆留念</button></div>
+        <div class="room-device-pages" id="roomDevicePages" hidden role="group" aria-label="设备台词分页">
+          <button type="button" class="story-tool" id="roomDevicePrevBtn" title="上一段台词" aria-label="上一段台词">←</button>
+          <span id="roomDevicePageLabel" aria-live="polite"></span>
+          <button type="button" class="story-tool" id="roomDeviceNextBtn" title="下一段台词" aria-label="下一段台词">→</button>
+        </div>
         <div class="story-audio-actions">
           <button type="button" class="story-tool" id="storyVoiceBtn" aria-pressed="true">语音开启</button>
           <button type="button" class="story-tool" id="storyPlayBtn">暂停</button>
@@ -696,6 +702,17 @@
       <header><h3 id="roomInspectorTitle">文物资料</h3><button type="button" class="story-tool" id="roomInspectorClose">返回会客厅</button></header>
       <div class="room-inspector-content"><figure><div id="roomInspectorImage" class="room-media" role="img"></div><figcaption id="roomImageNote"></figcaption></figure>
         <article><div id="roomInspectorPeriod"></div><p id="roomInspectorDescription"></p><div id="roomEvidenceMount"></div><div id="roomInspectorSources"></div></article></div>
+    </section>
+    <section class="room-inspector camera-panel" id="roomCameraPanel" hidden role="dialog" aria-modal="true" aria-label="实物观察">
+      <header><h3>实物观察</h3><button type="button" class="story-close" id="cameraCloseBtn" aria-label="关闭实物观察">×</button></header>
+      <form id="cameraForm" class="camera-form">
+        <div id="cameraStatus" role="status">等待本次观察</div>
+        <label>想观察什么<input id="cameraQuestion" required maxlength="600" autocomplete="off"></label>
+        <label>本次照片<input type="file" id="cameraPhoto" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
+        <img id="cameraPreview" hidden alt="本次选择的照片">
+        <label class="camera-consent"><input type="checkbox" id="cameraConsent" required>同意将本次照片提交至视觉模型分析</label>
+        <div class="camera-actions"><button type="submit" class="story-tool" id="cameraSubmitBtn">分析照片</button><button type="button" class="story-tool" id="cameraCancelBtn">取消本次观察</button></div>
+      </form>
     </section>
   </div>
 </div>
@@ -739,11 +756,12 @@
 </div>
 
 
-  <script src="/web/world-intro.js?v=20261211-world-v1" defer></script>
-  <script src="/web/world-life.js?v=20261211-world-life-v1" defer></script>
-  <script src="/web/story-stage.js?v=20261211-playback-ready-v1" defer></script>
+  <script src="/web/world-intro.js?v=20261211-integrated-v1" defer></script>
+  <script src="/web/world-life.js?v=20261211-integrated-v1" defer></script>
+  <script src="/web/story-stage.js?v=20261211-integrated-v1" defer></script>
   <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
-  <script src="/web/visit-room.js?v=20261211-game-world-v1" defer></script>
-  <script src="/web/app.js?v=20261211-game-world-v1" defer></script>
+  <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>
+  <script src="/web/visit-room.js?v=20261211-integrated-v1" defer></script>
+  <script src="/web/app.js?v=20261211-integrated-v1" defer></script>
 </body>
 </html>

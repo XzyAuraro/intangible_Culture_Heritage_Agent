@@ -18,6 +18,7 @@ from palace_services.director import scene_actions, validate_scene_action
 from palace_services.facts import fact_card_for, ground_with_fact_card
 from palace_services.memory import (
     apply_memory_events,
+    build_answer_memory,
     character_memory_brief,
     detect_user_signals,
     retrieve_character_memory,
@@ -612,7 +613,7 @@ class PalaceAppTests(unittest.TestCase):
             history=[{"role": "assistant", "speaker_id": "tang_ying", "text": "上一件是新石器时代陶器。"}],
         )
         messages = application.build_world_chat_messages(payload, gallery, artifact, {}, "tang_ying")
-        self.assertIn("上一件是新石器时代陶器", messages[-2]["content"])
+        self.assertNotIn("上一件是新石器时代陶器", json.dumps(messages, ensure_ascii=False))
         self.assertIn("当前选中：清宫御用瓷", messages[-1]["content"])
         self.assertIn("不能沿用历史对话中另一件文物的指代", messages[-1]["content"])
         self.assertIn("观察线索不等于观察结论", messages[0]["content"])
@@ -702,6 +703,11 @@ class PalaceAppTests(unittest.TestCase):
 
     def test_world_chat_streams_model_tokens_with_conversation_history(self):
         captured = {}
+        application.update_world_state({"memory_events": build_answer_memory(
+            visitor_text="这里都有谁？", speaker_id="display_officer",
+            artifact_id="taihe_hall", gallery_id="original_display",
+            answer_text="臣在。", known_by=["display_officer", "qianlong"],
+        )}, "stream-session")
 
         async def fake_stream(messages, temperature):
             captured["messages"] = messages
@@ -878,7 +884,7 @@ class PalaceAppTests(unittest.TestCase):
         tang_memory = character_memory_brief(state, "tang_ying")
         qianlong_memory = character_memory_brief(state, "qianlong")
         self.assertIn("游客曾表示不易理解", tang_memory)
-        self.assertIn("游客需要更通俗的解释", qianlong_memory)
+        self.assertNotIn("游客需要更通俗的解释", qianlong_memory)
         self.assertNotIn("我没听懂，请简单一点", qianlong_memory)
         self.assertEqual(state["user_preferences"]["explanation_depth"], "simple")
 
@@ -1231,7 +1237,19 @@ class PalaceAppTests(unittest.TestCase):
         done = json.loads(done_block.split("data:", 1)[1])
         self.assertTrue(done["scene_actions"])
         self.assertEqual(done["verification"], "source_scoped")
-        self.assertEqual(done["resolved_thread_count"], 1)
+        self.assertEqual(done["resolved_thread_count"], 0)
+        pending = application.read_world_state("memory-stream")
+        self.assertEqual(pending["unresolved_threads"][-1]["status"], "open")
+        self.assertFalse(any(item["type"] == "answer_given" for item in pending["memory_events"]))
+        resolved_count = 0
+        for turn in done["turns"]:
+            for status in ("displayed", "completed"):
+                receipt = self.client.post("/api/world/delivery", json={
+                    "session_id": "memory-stream", "line_id": turn["delivery_id"], "status": status,
+                })
+                self.assertEqual(receipt.status_code, 200)
+                resolved_count += receipt.json()["resolved_thread_count"]
+        self.assertEqual(resolved_count, 1)
         self.assertEqual(done["director_actions"][0]["action"], "clarify")
         state = self.client.get(
             "/api/world/state",
@@ -1264,7 +1282,7 @@ class PalaceAppTests(unittest.TestCase):
         self.assertGreaterEqual(state["world_clock"]["tick"], 1)
         self.assertTrue(state["event_queue"])
         self.assertEqual(state["actors"]["stackchan"]["intent"], "clarify")
-        self.assertFalse(any(
+        self.assertTrue(any(
             item["label"] == "继续上次没解决的问题"
             for item in done["scene_actions"]
         ))

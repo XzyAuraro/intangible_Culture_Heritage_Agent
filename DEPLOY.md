@@ -90,6 +90,30 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8000
 
 Open `http://127.0.0.1:8000`.
 
+## StackChan And Single-Photo Observation
+
+For the built-in cloud bridge, set `ENABLE_STACKCHAN_MCP_BRIDGE=true`,
+`XIAOZHI_MCP_ENDPOINT` to the device's private MCP endpoint, and
+`STACKCHAN_SESSION_ID=public-demo` (or another paired exhibit session).
+When the bridge is explicitly enabled, a missing `DEVICE_API_TOKEN` is generated
+in process memory and inherited only by the adapter. Configure a persistent token
+only when custom firmware needs authenticated image uploads or playback receipts.
+Do not put either secret in Git or browser code.
+
+The bridge calls the same running backend using `127.0.0.1:$PORT` by default.
+For Render, leave `STACKCHAN_BACKEND_URL` unset unless deliberately using another
+HTTPS backend. A localhost URL with a fixed development port will not work there.
+
+Health includes `stackchan_mcp.state`: `disabled`, `connecting`, `connected`, or
+`retrying`. `connected` confirms the MCP bridge transport only, not a physical
+camera or speaker test. Free instances can sleep and disconnect this transport.
+
+Five tools should be listed, including `palace_visual_guide`. The website's
+single-photo flow uses the configured official DeepSeek Flash vision API; raw
+photos are not persisted or published. Native Xiaozhi camera descriptions are
+explicitly labelled as descriptions, not images received by our cloud.
+See `STACKCHAN_MCP.md` for consent, limits, firmware requirements and evening tests.
+
 Before deployment:
 
 ```bash

@@ -202,8 +202,9 @@ class AIClient:
         return options
 
     async def complete(
-        self, messages: list[dict[str, str]], temperature: float,
+        self, messages: list[dict[str, Any]], temperature: float,
         *, thinking: bool | None = None, max_tokens: int | None = None,
+        response_format: dict[str, str] | None = None,
     ):
         if not self.api_key:
             raise AICircuitOpenError("AI provider is not configured")
@@ -217,6 +218,7 @@ class AIClient:
                 model=self.model,
                 messages=messages,
                 **self.request_options(temperature, thinking=thinking, max_tokens=max_tokens),
+                **({"response_format": response_format} if response_format else {}),
             )
         except Exception as exc:
             self.record_failure(exc)

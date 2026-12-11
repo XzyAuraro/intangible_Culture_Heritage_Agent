@@ -6,3 +6,4 @@ python-multipart==0.0.34
 websockets==17.4
 mcp==1.30.0
 python-dotenv==1.2.4
+pillow==13.0.0

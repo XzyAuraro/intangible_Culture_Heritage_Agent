@@ -44,6 +44,9 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   let storyActive = false;
   let storyInitiativeTimer = null;
   let storyDialogue = [];
+  let deliveryAckQueue = Promise.resolve();
+  let webStateSync = Promise.resolve();
+  let webStateContextKey = null;
   let activeStory = null;
   let playbackSequence = 0;
   let worldTurnHistory = [];
@@ -72,6 +75,8 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
       });
     },
     onPlayback(status, line) {
+      reportStoryDelivery(status, line);
+      if (status === "displayed" || status === "interrupted") return;
       if (line) reportPlayback(status === "paused" ? "ready" : status,
         `${activeStory?.sceneId}:${storyStage.index}`, line.character_id);
     },
@@ -100,10 +105,11 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     history: () => storyDialogue,
     record(id, text) { appendStoryLine(id, text); renderStoryDialogue(); },
     open: () => openStory(true),
+    interruptDevice: () => reportPlayback('interrupted'),
     leave() { closeStory(true); showScreen("mapScreen"); },
     publish(artifact) {
       if (artifact) setStoryArtifact(artifact.id);
-      publishWebState(artifact ? "detail" : "gallery");
+      return publishWebState(artifact ? "detail" : "gallery");
     },
     world: () => worldState,
     refreshWorld: () => loadWorldState(),
@@ -180,6 +186,21 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
         ? { type: `playback_${status}`, text: eventText, character_id: characterId }
         : null
     );
+  }
+
+  function reportStoryDelivery(status, line) {
+    if (!line?.delivery_id || !["displayed", "completed", "failed", "interrupted"].includes(status)) return;
+    const lineId = line.delivery_id;
+    deliveryAckQueue = deliveryAckQueue.catch(() => {}).then(async () => {
+      const response = await fetch(`${API_BASE}/api/world/delivery`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(5000),
+        body: JSON.stringify({ session_id: sessionId, line_id: lineId, status }),
+      });
+      if (!response.ok) return;
+      const receipt = await response.json();
+      if (receipt.resolved_thread_count) loadWorldState();
+    }).catch(() => {});
   }
 
   function cancelActiveRequest() {
@@ -308,25 +329,24 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
 
   function publishWebState(view = "gallery") {
     if (!activeGallery || !activeArtifact) return;
-    fetch(`${API_BASE}/api/web/state`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        gallery_id: activeGallery.id,
-        artifact_id: visitRoom.active ? visitRoom.artifact?.id || null : activeArtifact.id,
-        view,
-        source: "museum_ui",
-        session_id: sessionId
-      }),
-      keepalive: true
-    }).catch(() => {
-      // Web-to-StackChan sync is optional; do not interrupt browsing.
-    });
-    updateWorldState({
-      scene_id: activeGallery.id,
+    const context = {
       gallery_id: activeGallery.id,
-      artifact_id: visitRoom.active ? visitRoom.artifact?.id || null : activeArtifact.id
-    }).catch(() => {});
+      artifact_id: visitRoom.active ? visitRoom.artifact?.id || null : activeArtifact.id,
+    };
+    const contextKey = JSON.stringify({ ...context, view });
+    if (contextKey === webStateContextKey) return webStateSync;
+    webStateContextKey = contextKey;
+    webStateSync = webStateSync.catch(() => {}).then(async () => {
+      const response = await fetch(`${API_BASE}/api/web/state`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...context, view, source: "museum_ui", session_id: sessionId }),
+        keepalive: true,
+      });
+      if (!response.ok) throw new Error("参观位置未同步，请稍后重试。");
+      await updateWorldState({ scene_id: context.gallery_id, ...context });
+    });
+    webStateSync.catch(() => { if (webStateContextKey === contextKey) webStateContextKey = null; });
+    return webStateSync;
   }
 
   async function loadWorldState() {
@@ -2537,10 +2557,10 @@ function updatePinVisitedState() {
     });
   }
 
-  function openGallery(galleryId) {
+  function openGallery(galleryId, options = {}) {
     prepareGalleryView(galleryId);
     cancelNftReveal();
-    visitRoom.enter(activeGallery);
+    visitRoom.enter(activeGallery, options);
   }
 
   function prepareGalleryView(galleryId) {
@@ -2875,6 +2895,26 @@ function renderRelatedArtifacts() {
 
   function applyStackchanState(state) {
     if (!state?.active || !state.event_id || !galleries.length) return;
+    if (state.schema_version === 2) {
+      if (state.event_id === lastStackchanEventId) {
+        visitRoom.receivePlayback(state);
+        return;
+      }
+      const gallery = galleries.find((item) => item.id === state.gallery_id);
+      if (!gallery) return;
+      lastStackchanEventId = state.event_id;
+      stopAllPlayback('yielding_to_stackchan');
+      if (!visitRoom.active || visitRoom.gallery?.id !== gallery.id) openGallery(gallery.id, { external: true });
+      const artifact = state.artifact_id ? gallery.artifacts.find((item) => item.id === state.artifact_id) : null;
+      if (state.artifact_id && !artifact) return;
+      if (artifact) visitRoom.setArtifact(artifact);
+      else if (visitRoom.artifact) {
+        visitRoom.artifact = null; visitRoom.heading(); visitRoom.object();
+        visitRoom.hooks.publish(null);
+      }
+      visitRoom.receive(state);
+      return;
+    }
     if (state.event_id === lastStackchanEventId) {
       const ack = state.playback_ack;
       if (ack?.status) {
