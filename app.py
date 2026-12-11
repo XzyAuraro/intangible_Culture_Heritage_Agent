@@ -1014,6 +1014,59 @@ def living_character_data() -> tuple[dict[str, Any], dict[str, Any]]:
     return characters, appearance
 
 
+def repair_legacy_living_lines(
+    state: dict[str, Any],
+    config: dict[str, Any],
+    characters: dict[str, Any],
+    appearance: dict[str, Any],
+) -> bool:
+    """Replace old stored pseudo-novel lines without discarding the session."""
+    living = state.get("living_world")
+    if not isinstance(living, dict):
+        return False
+    pattern = re.compile(r"你若愿意|看这件事会往哪里去|留一会儿，看")
+    changed = False
+
+    def repair(items: list[dict[str, Any]], *, actor_key: str) -> None:
+        nonlocal changed
+        for item in items:
+            actor_id = str(item.get(actor_key) or item.get("speaker_id") or "stackchan")
+            if actor_id == "visitor" or not pattern.search(str(item.get("text") or "")):
+                continue
+            item["text"] = fallback_living_utterance(
+                living,
+                characters,
+                appearance,
+                actor_id=actor_id,
+                location_id=item.get("location_id"),
+                user_text="",
+                trigger="legacy_cleanup",
+            )
+            if "source" in item:
+                item["source"] = "legacy_repair"
+            changed = True
+
+    repair(living.setdefault("conversation", []), actor_key="speaker_id")
+    repair(living.setdefault("utterances", []), actor_key="actor_id")
+    repair(state.setdefault("memory_events", []), actor_key="actor_id")
+    for entries in (state.get("character_memory") or {}).values():
+        repair(entries, actor_key="actor_id")
+    for letter in living.get("letters") or []:
+        if pattern.search(str(letter.get("text") or "")):
+            from_id = str(letter.get("from_id") or "stackchan")
+            letter["text"] = fallback_living_utterance(
+                living,
+                characters,
+                appearance,
+                actor_id=from_id,
+                location_id=letter.get("location_id"),
+                user_text="",
+                trigger="legacy_cleanup",
+            )
+            changed = True
+    return changed
+
+
 def advance_living_state(
     session_id: str | None,
     *,
@@ -1022,7 +1075,7 @@ def advance_living_state(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Advance and persist one session's independent living-world clock."""
     config = load_living_world_config()
-    characters, _appearance = living_character_data()
+    characters, appearance = living_character_data()
     session = normalize_session_id(session_id)
     current_ms = int(now_ms if now_ms is not None else time.time() * 1000)
     with _state_lock:
@@ -1069,6 +1122,8 @@ def advance_living_state(
                 for actor_id, actor_state in (living.get("actors") or {}).items()
             ]
         living["version"] = LIVING_WORLD_VERSION
+        if repair_legacy_living_lines(state, config, characters, appearance):
+            schema_changed = True
         changed = advance_living_world(
             living,
             config,

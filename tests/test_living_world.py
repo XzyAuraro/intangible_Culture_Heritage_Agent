@@ -363,6 +363,50 @@ class LivingWorldApiTests(unittest.TestCase):
             ["visitor", "stackchan", "qianlong"],
         )
 
+    def test_existing_session_is_migrated_away_from_stale_unnatural_line(self):
+        session = "legacy-natural-speech"
+        config = application.load_living_world_config()
+        characters = application.load_character_registry()["characters"]
+        living = initialize_living_world(
+            session,
+            config,
+            characters,
+            1_800_000_000_000,
+        )
+        stale = "带着图纸去故人庭坐坐。你若愿意，可以留一会儿，看这件事会往哪里去。"
+        living["conversation"] = [
+            {
+                "id": "legacy-line",
+                "speaker_id": "yangshi_lei_craftsman",
+                "to": "visitor",
+                "location_id": "guren_ting",
+                "text": stale,
+            }
+        ]
+        living["utterances"] = [
+            {
+                "id": "legacy-line",
+                "actor_id": "yangshi_lei_craftsman",
+                "text": stale,
+                "source": "simulation",
+            }
+        ]
+        state = application.default_world_state(session)
+        state["active"] = True
+        state["living_world"] = living
+        application.publish_persisted_state("world_state", "updated_at", state, session)
+
+        response = self.client.get(f"/api/world/living?session_id={session}")
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        serialized = json.dumps(payload, ensure_ascii=False)
+        self.assertNotIn("你若愿意", serialized)
+        self.assertNotIn("看这件事会往哪里去", serialized)
+        self.assertTrue(payload["conversation"][0]["text"])
+        stored = json.dumps(application.read_world_state(session), ensure_ascii=False)
+        self.assertNotIn("你若愿意", stored)
+        self.assertNotIn("看这件事会往哪里去", stored)
+
 
 if __name__ == "__main__":
     unittest.main()
