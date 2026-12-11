@@ -128,6 +128,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     card: (id, artifactId) => showNftPopup(id, artifactId),
     story: () => { openStory(); },
     openMemory: () => openMemoryBook(),
+    openStation: () => openLiuguangStation(),
     storyReply: (draft) => showLetterDraft(draft),
     retryStoryReply: (promptId, text) => showStoryReplyForm(promptId, text),
     resumeStory: (beat) => renderStoryBeat(beat),
@@ -384,13 +385,17 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     worldLife.openMemory(worldState || {});
   }
 
+  function openLiuguangStation() {
+    worldLife.openStation({ worldState });
+  }
+
   function showStackchanThought(text) {
     const line = $("stackchanThoughtText");
     if (line && text) line.textContent = text;
   }
 
   function nextStackchanThought() {
-    const thoughts = palace?.world_intro?.companion_lines || [];
+    const thoughts = palace?.world_life?.stackchan_thoughts || palace?.world_intro?.companion_lines || [];
     if (!thoughts.length) return;
     worldLife.stackchanThoughtIndex = ((worldLife.stackchanThoughtIndex || 0) + 1) % thoughts.length;
     showStackchanThought(thoughts[worldLife.stackchanThoughtIndex]);
@@ -399,7 +404,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   function setupStackchanConsciousness() {
     $("stackchanThoughtNext").onclick = nextStackchanThought;
     $("stackchanCompanionBtn").onclick = nextStackchanThought;
-    const thoughts = palace?.world_intro?.companion_lines || [];
+    const thoughts = palace?.world_life?.stackchan_thoughts || palace?.world_intro?.companion_lines || [];
     if (thoughts.length) showStackchanThought(thoughts[0]);
     window.clearInterval(worldLife.thoughtTimer);
     worldLife.thoughtTimer = window.setInterval(() => {
@@ -1173,6 +1178,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     charactersById = palace.character_registry?.characters || {};
     worldIntro.configure(palace.world_intro || {});
     worldIntro.setDataReady();
+    worldLife.configure(palace.world_life || {});
     setupStackchanConsciousness();
     artifactOrder = galleries.flatMap((gallery) => gallery.artifacts.map((artifact) => artifact.id));
     $("mapTitle").innerText = palace.museum.title;
@@ -1277,7 +1283,10 @@ function showMapPlaceStatus(gallery) {
   $("mapPlaceName").textContent = gallery.name;
   $("mapPlaceSummary").textContent = gallery.summary || gallery.zone || "";
   const mount = $("mapPlaceCharacters");
-  const statuses = [{ character_id: palace?.world_local_actors?.[gallery.id] || "display_officer" }, { character_id: "qianlong" }];
+  const statuses = palace?.world_life?.gallery_status?.[gallery.id] || [
+    { character_id: palace?.world_local_actors?.[gallery.id] || "display_officer", status: "本馆专题人物" },
+    { character_id: "qianlong", status: "宫廷使用与审美" },
+  ];
   mount.replaceChildren(...statuses.slice(0, 2).map((entry) => {
     const person = storyCharacter(entry.character_id);
     const item = document.createElement("div");
@@ -1289,7 +1298,7 @@ function showMapPlaceStatus(gallery) {
     const name = document.createElement("strong");
     name.textContent = person.name || entry.character_id;
     const status = document.createElement("span");
-    status.textContent = entry.character_id === "qianlong" ? "宫廷使用与审美" : "本馆专题人物";
+    status.textContent = entry.status || (entry.character_id === "qianlong" ? "宫廷使用与审美" : "本馆专题人物");
     copy.append(name, status);
     item.append(image, copy);
     return item;
@@ -3474,6 +3483,14 @@ function renderRelatedArtifacts() {
   $("memoryBookBtn").onclick = (event) => {
     event.preventDefault();
     openMemoryBook();
+  };
+  $("worldLifeBtn").onclick = (event) => {
+    event.preventDefault();
+    worldLife.openHub({ worldState });
+  };
+  $("liuguangStationBtn").onclick = (event) => {
+    event.preventDefault();
+    openLiuguangStation();
   };
   $("backGateBtn").onclick = (event) => {
     event.preventDefault();

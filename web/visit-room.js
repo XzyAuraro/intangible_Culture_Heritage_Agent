@@ -21,6 +21,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       },
     });
     this.$('roomBrowseBtn').onclick = () => this.browse();
+    this.$('roomExploreBtn').onclick = () => this.explore();
     this.$('roomTalkBtn').onclick = () => this.talk();
     this.$('roomInfoBtn').onclick = () => this.inspect();
     this.$('roomExplainBtn').onclick = () => this.explain();
@@ -56,6 +57,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('roomBuildingHistoryBtn').onclick = () => this.askBuildingHistory();
     this.$('roomHistoryBtn').onclick = () => this.askBuildingHistory();
     this.$('roomMemoryBookBtn').onclick = () => this.hooks.openMemory?.();
+    this.$('roomStationBtn').onclick = () => this.hooks.openStation?.();
     this.cluesByGallery = this.loadGameProgress();
     this.setupSceneDepth();
     this.setupMicrophone();
@@ -106,8 +108,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     const progress = this.cluesByGallery[this.gallery.id] ||= { artifacts: [], asked: false };
     progress.artifacts = Array.isArray(progress.artifacts) ? progress.artifacts : [];
     this.renderClueProgress();
-    this.$('roomHotspots').replaceChildren();
-    this.$('roomGameHud').hidden = true;
+    this.renderHotspots(game.hotspots || []);
+    this.$('roomGameHud').hidden = false;
     this.stage.enableAutoStaging();
   }
 
@@ -325,12 +327,12 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   mode(value) {
-    if (value === 'explore') value = 'browse';
     this.view = value;
     this.$('storyOverlay').dataset.roomMode = value;
     this.$('storyOverlay').dataset.roomFocus = this.artifact ? 'artifact' : 'gallery';
     this.$('storyOverlay').dataset.chapter = String(this.chapter);
     this.$('roomBrowseBtn').setAttribute('aria-pressed', String(value === 'browse'));
+    this.$('roomExploreBtn').setAttribute('aria-pressed', String(value === 'explore'));
     this.$('roomTalkBtn').setAttribute('aria-pressed', String(value === 'talk'));
     this.menuClose();
   }
@@ -343,7 +345,10 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   explore() {
-    this.browse();
+    this.cancel(); this.stage.stop(); this.chapter = false;
+    this.$('storyChoices').replaceChildren();
+    this.mode('explore');
+    this.stage.status('点击场景文物热点，继续查看和交谈');
   }
 
   talk() {

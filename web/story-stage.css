@@ -95,7 +95,7 @@
 #storyOverlay .story-footer button { min-height: 32px; padding: 6px 10px; font-size: 13px; border-radius: 6px; }
 .story-history {
   position: absolute; z-index: 5; top: 92px; bottom: 0; right: 0;
-  width: min(440px, 100%); display: flex; flex-direction: column;
+  width: min(520px, 100%); display: flex; flex-direction: column;
   padding: 18px; background: #f4faf2; color: #244235; border-left: 1px solid #9eb39f;
   box-shadow: -14px 0 45px rgba(9, 27, 19, .2);
 }
@@ -105,7 +105,8 @@
 #storyOverlay .story-history .story-line { padding: 12px 0; border-bottom: 1px solid #cad8c9; }
 #storyOverlay .story-history .story-line strong { color: #87322b; }
 #storyOverlay .story-history .story-line.user strong { color: #255947; }
-#storyOverlay .story-history .story-line p { color: #2e4b3d; font-size: 14px; }
+#storyOverlay .story-history .story-line strong { font-size: 15px; }
+#storyOverlay .story-history .story-line p { color: #2e4b3d; font-size: calc(17px * var(--user-font-scale, 1)); line-height: 1.75; }
 .portrait-missing::before { content: attr(data-character-id); padding: 30px 16px; background: #315846; color: white; }
 body.story-open > #fontSizeControl, body.story-open #guideWidget, body.story-open #worldDock { visibility: hidden; }
 body[data-screen="gateScreen"] > #fontSizeControl { display: none; }

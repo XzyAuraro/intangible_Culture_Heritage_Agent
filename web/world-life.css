@@ -421,14 +421,14 @@
 }
 
 .world-life-memory-heading { display: flex; justify-content: space-between; gap: 20px; align-items: end; border-bottom: 1px solid rgba(91, 110, 93, .18); padding-bottom: 12px; }
-.world-life-memory-heading span { color: #8e6c3e; font-size: 10px; }
+.world-life-memory-heading span { color: #8e6c3e; font-size: 12px; }
 .world-life-memory-heading h3 { margin: 3px 0 0; font-size: 30px; }
-.world-life-memory-heading small { max-width: 330px; color: #67766e; font-size: 11px; line-height: 1.5; }
-.world-life-memory-list { display: grid; gap: 8px; padding: 20px; max-width: 900px; margin: 0 auto; overflow-wrap: anywhere; }
+.world-life-memory-heading small { max-width: 360px; color: #67766e; font-size: 13px; line-height: 1.6; }
+.world-life-memory-list { display: grid; gap: 10px; padding: 22px; max-width: 980px; margin: 0 auto; overflow-wrap: anywhere; }
 .memory-entry { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 14px; padding: 10px 0; border-bottom: 1px solid rgba(90, 106, 92, .14); }
-.memory-entry span { color: #8e3c31; font-size: 11px; }
-.memory-entry strong { display: block; color: #53645c; font-size: 11px; }
-.memory-entry p { margin: 3px 0 0; color: #334b42; font-size: calc(16px * var(--user-font-scale, 1)); line-height: 1.7; }
+.memory-entry span { color: #8e3c31; font-size: 13px; line-height: 1.55; }
+.memory-entry strong { display: block; color: #53645c; font-size: 13px; }
+.memory-entry p { margin: 5px 0 0; color: #334b42; font-size: calc(18px * var(--user-font-scale, 1)); line-height: 1.8; }
 .memory-empty { padding: 36px 12px; color: #75827b; text-align: center; }
 
 @keyframes worldLifeIn { from { opacity: 0; } to { opacity: 1; } }

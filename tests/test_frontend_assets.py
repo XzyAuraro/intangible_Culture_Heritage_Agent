@@ -142,11 +142,11 @@ def test_css_3d_game_layer_and_map_depth_are_bundled():
     assert "/web/world-life.js" in html and "web/world-life.js" in worker
     assert "/web/world-life.css" in html and "web/world-life.css" in worker
     life_source = (ROOT / "web" / "world-life.js").read_text(encoding="utf-8")
-    assert "openHub" not in life_source
-    assert "startStory" not in life_source
-    assert 'id="roomExploreBtn"' not in html
-    assert 'id="liuguangStationBtn"' not in html
-    assert 'id="worldLifeBtn"' not in html
+    assert "openHub" in life_source
+    assert "startStory" in life_source
+    assert 'id="roomExploreBtn"' in html
+    assert 'id="liuguangStationBtn"' in html
+    assert 'id="worldLifeBtn"' in html
     assert "renderMemory" in life_source
     assert "enableAutoStaging" in stage
 
