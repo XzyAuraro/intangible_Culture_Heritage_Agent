@@ -1040,8 +1040,11 @@ class PalaceAppTests(unittest.TestCase):
         messages = application.build_world_chat_messages(
             payload, gallery, artifact, state, "display_officer"
         )
-        self.assertIn("文华殿的经筵", messages[0]["content"])
-        self.assertIn("经筵是宫廷讲学活动", messages[0]["content"])
+        self.assertNotIn("文华殿的经筵和今天的书画展陈有什么区别", messages[0]["content"])
+        self.assertNotIn("经筵是宫廷讲学活动，今日书画馆是展览空间", messages[0]["content"])
+        witnessed = application.build_world_chat_messages(payload, gallery, artifact, state, "stackchan")
+        self.assertIn("文华殿的经筵", witnessed[0]["content"])
+        self.assertIn("经筵是宫廷讲学活动", witnessed[0]["content"])
 
         treasure_gallery = application.find_gallery("treasures")
         treasure_artifact = application.find_artifact(treasure_gallery, "tribute_treasure")

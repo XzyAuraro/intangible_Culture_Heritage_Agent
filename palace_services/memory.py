@@ -417,7 +417,6 @@ def retrieve_visit_memory(
             continue
         if (
             accessor_id
-            and item.get("actor_id") != "visitor"
             and accessor_id not in (item.get("known_by") or [])
         ):
             continue

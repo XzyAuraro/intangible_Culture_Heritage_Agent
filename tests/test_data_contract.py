@@ -129,12 +129,13 @@ def test_world_intro_has_a_complete_three_scene_transition():
         "旧事不改",
         "器物为信",
     ]
-    assert {place["name"] for place in intro["places"]} == {
-        "御赏斋",
-        "窑火居",
-        "故人庭",
-        "留光驿",
+    assert intro["places"] == []
+    assert (ROOT / intro["encounter"]["background"]).is_file()
+    assert {actor["id"] for actor in intro["encounter"]["cast"]} == {
+        "qianlong", "tang_ying", "clockmaker", "calligrapher_editor", "stackchan",
     }
+    assert len(intro["encounter"]["lines"]) == 6
+    assert "人间书" in intro["opening"]["lines"][1]
     assert intro["main_quest"]["title"] == "未寄出的人间书"
 
 

@@ -1,11 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "status": "implemented",
   "title": "故人有约",
   "world_name": "留光境",
   "visitor_name": "今客",
   "tagline": "物有千年，故人未远。",
-  "lead": "在时间之外，有一方名为「留光境」的天地。帝王卸下冠冕，工匠守着未熄的窑火，昔日的故人于此重逢。他们唯一不曾见过的，是自己身后的世界。",
+  "lead": "这座虚拟故宫，名为留光境。跟着 StackChan，遇见旧日的故人，一同看看流传到今天的器物。",
   "transition": {
     "palace_image": "assets/intro/palace-night.webp",
     "realm_image": "assets/intro/liuguang-realm.webp",
@@ -19,15 +19,15 @@
     "speaker": "StackChan",
     "speaker_role": "留光境 · 两界信使",
     "lines": [
-      "嘘——你来得正好！",
-      "唐先生的窑火还亮着，陛下今日也没有出门。看来，我们今天能见到不少熟人。",
-      "我是 StackChan，负责在人间和留光境之间传递消息。走吧，我带你去见见他们。"
+      "你好！我是 StackChan，一个连接时空的机器人。我能带你走进故人生活的留光境，和他们一起参观故宫。",
+      "我们路上说过的话，我会收进《人间书》。你愿意的话，也可以留一句自己的感想，给今天的相遇作个纪念。",
+      "前面有人在看画，有人在整理器物。走，我们去打个招呼。"
     ]
   },
   "rules": [
     {
       "title": "故人长居",
-      "text": "他们有自己的居所与正在做的事，并不是等着游客按下按钮的讲解程序。"
+      "text": "昔日的人物在这座虚拟故宫相遇，邀你一同观物。"
     },
     {
       "title": "旧事不改",
@@ -38,27 +38,39 @@
       "text": "流传至今的文物连接两个世界。每件器物的年代与工艺仍以可核验资料为依据。"
     }
   ],
-  "places": [
-    {
-      "name": "御赏斋",
-      "status": "乾隆正在品鉴一幅书画",
-      "tone": "amber"
-    },
-    {
-      "name": "窑火居",
-      "status": "唐英正在试一种新的釉色",
-      "tone": "kiln"
-    },
-    {
-      "name": "故人庭",
-      "status": "数位故人正在饮茶闲谈",
-      "tone": "jade"
-    },
-    {
-      "name": "留光驿",
-      "status": "StackChan 正在整理未寄出的来信",
-      "tone": "night"
-    }
+  "places": [],
+  "encounter": {
+    "background": "assets/palace-story-room-v1.webp",
+    "ambient": "案前展开一幅画，唐英正整理器物旁的手记，钟表匠与书画编修官在旁交谈。",
+    "cast": [
+      {"id": "qianlong", "activity": "观画"},
+      {"id": "tang_ying", "activity": "整理手记"},
+      {"id": "clockmaker", "name": "钟表匠", "activity": "查看机件"},
+      {"id": "calligrapher_editor", "name": "编修官", "activity": "翻阅著录"},
+      {"id": "stackchan", "activity": "与你同行"}
+    ],
+    "lines": [
+      {"character_id": "stackchan", "text": "陛下，唐先生！我带了一位今天的来客，想和大家一道看看故宫。"},
+      {"character_id": "qianlong", "to": "visitor", "text": "来得好。看一件器物，你会先留意它的外观，还是做成它的手艺？朕想听听来客的眼光。",
+        "visitor_prompt": {
+          "question": "看一件器物，你会先留意它的外观，还是做成它的手艺？",
+          "acknowledgement": "朕听到了。来客自有眼光，不妨带着你的看法，一起走近器物再看。",
+          "choices": [
+            {"label": "先看外观与设计", "text": "我会先留意外观与设计。"},
+            {"label": "先了解背后的手艺", "text": "我更想了解背后的手艺和做器的人。"}
+          ]
+        }
+      },
+      {"character_id": "tang_ying", "text": "我这几页手记，正记着制瓷各道工序的分工。不如先去陶瓷馆，边看边聊。"},
+      {"character_id": "clockmaker", "text": "看过瓷器，也来钟表馆坐坐。我想听听，今天的人怎样计时。"},
+      {"character_id": "calligrapher_editor", "text": "书画馆也候着你。纸上留了什么，得走近了慢慢看。"},
+      {"character_id": "stackchan", "text": "那就一起出发吧。想从哪一馆看起，由你来选，我会一直陪着你。"}
+    ]
+  },
+  "companion_lines": [
+    "想先看哪一馆？我和你一起去。",
+    "遇见感兴趣的细节，就叫住馆里的人问问吧。",
+    "想起刚才聊过什么，可以翻翻《人间书》。"
   ],
   "main_quest": {
     "title": "未寄出的人间书",
@@ -67,9 +79,9 @@
   "ending": {
     "title": "今日故事，先记到这里",
     "lines": [
-      "唐先生说，若你下次还来，他想给你看看最近新烧的瓷器。",
-      "陛下也说了，下次要请你去御赏斋，帮他品评几幅画。",
-      "我会在留光驿等你。这里还有不少故人，等着听你讲讲今日的人间。"
+      "今天一起走过的地方、聊过的话，都收进《人间书》了。",
+      "你留下的感想，我也会好好收着。",
+      "下次想起哪件器物，我们再一起去看。"
     ]
   },
   "art_notes": {

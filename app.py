@@ -1374,11 +1374,7 @@ def world_voice_material(
     repeated_question: bool,
 ) -> tuple[str, str]:
     profile = WORLD_VOICE_PROFILES.get(character_id, {})
-    prefix = (
-        profile.get("repeat")
-        if repeated_question and profile.get("repeat")
-        else world_pick(profile.get("openers") or [], turn_index)
-    )
+    prefix = world_pick(profile.get("openers") or [], turn_index)
     lens = (profile.get("lens") or {}).get(
         intent,
         (profile.get("lens") or {}).get("general", ""),
@@ -2222,6 +2218,7 @@ class WorldChatStreamRequest(BaseModel):
     ensemble: bool = False
     observation_id: str | None = Field(default=None, max_length=80)
     story_prompt_id: str | None = Field(default=None, max_length=80)
+    visitor_reply_to: str | None = Field(default=None, max_length=600)
 
 
 class LetterDecision(BaseModel):
@@ -2588,7 +2585,29 @@ async def world_delivery_ack(payload: WorldDeliveryRequest):
     return {"status": actual_status, "resolved_thread_count": resolved}
 
 
+def summoned_world_character(text: str) -> str | None:
+    """Recognize complete turn-taking commands, not historical mentions of a name."""
+    registry = load_character_registry()
+    value = text.strip().strip("，,。！!？? ")
+    for alias, character_id in sorted(registry.get("alias_to_id", {}).items(), key=lambda item: len(item[0]), reverse=True):
+        character_id = registry["characters"].get(character_id, {}).get("replaced_by", character_id)
+        if not alias or not registry["characters"].get(character_id, {}).get("can_speak"):
+            continue
+        name = re.escape(alias)
+        patterns = (
+            rf"(?:请问|那|对了|咦)?\s*{name}(?:呢|在吗|在不在|在哪(?:里|儿)?|在哪里|去哪(?:里|儿)?了)?",
+            rf"(?:请|麻烦|帮我)?(?:换成|换回|换|切换到|叫|找|让|我想找|我想和|我想跟|我要和|我要跟)\s*{name}(?:来|过来)?(?:说话|说两句|讲两句|讲解|聊聊|回答|出来)?",
+            rf"(?:请|麻烦)?\s*{name}(?:来|过来|出来)(?:一下|说话|说两句|讲两句|讲解|聊聊|回答)?",
+        )
+        if any(re.fullmatch(pattern, value, flags=re.IGNORECASE) for pattern in patterns):
+            return character_id
+    return None
+
+
 def select_world_chat_speaker(question: str, gallery: dict[str, Any], artifact: dict[str, Any] | None = None) -> str:
+    summoned = summoned_world_character(question)
+    if summoned:
+        return summoned
     aliases = load_character_registry().get("alias_to_id", {})
     explicit_id = next(
         (
@@ -2616,7 +2635,8 @@ def select_world_chat_speaker(question: str, gallery: dict[str, Any], artifact: 
 
 
 def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, Any], artifact: dict[str, Any]) -> tuple[str, dict[str, str] | None]:
-    requested = payload.target_character_id or select_world_chat_speaker(
+    summoned = summoned_world_character(payload.text)
+    requested = summoned or payload.target_character_id or select_world_chat_speaker(
         payload.text, gallery, artifact if payload.artifact_id else None,
     )
     characters = load_character_registry().get("characters", {})
@@ -2625,13 +2645,15 @@ def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, An
         raise HTTPException(status_code=422, detail="该角色不能作为回答者。")
     if not character_allowed_in_scene(requested, characters, gallery["id"]):
         raise HTTPException(status_code=422, detail="该角色不属于当前展馆，请选择本馆讲解者。")
+    if summoned:
+        return requested, None
     personal = any(word in payload.text for word in (
         "喜欢", "审美", "趣味", "你觉得", "感受", "题诗", "点评", "怎么看",
         "你是谁", "介绍自己", "介绍你", "衣服", "服饰", "帽子", "穿着", "造型",
         "外观", "立绘", "长什么样", "亲手", "亲自", "亲历",
     ))
     technical = any(word in payload.text for word in ("讲解", "介绍", "烧", "釉", "工艺", "制作", "结构", "来源", "材质", "为什么", "重要", "年代", "用途", "制度", "尺寸", "是什么", "工序", "怎么做"))
-    if requested == "qianlong" and technical and not personal and payload.reply_style != "perspective":
+    if requested == "qianlong" and technical and not personal and payload.reply_style != "perspective" and not payload.visitor_reply_to:
         specialist = select_world_chat_speaker("请讲解器物", gallery, artifact if payload.artifact_id else None)
         name = characters[specialist]["name"]
         return specialist, {"speaker_id": "qianlong", "text": f"来客问得仔细。{name}，你把其中的门道讲清楚。"}
@@ -2755,6 +2777,16 @@ def ground_world_reply(text: str, artifact: dict[str, Any], question: str, speak
     return text
 
 
+def soften_world_reply(text: str) -> str:
+    """Do not turn a lack of evidence into a reprimand of the visitor."""
+    reprimand = r"(?:重复问|反复问|再问|问多少遍).{0,18}(?:不会|不能|也没).{0,12}(?:依据|证据|资料)|只能守住边界"
+    if re.search(reprimand, text):
+        sentences = re.findall(r"[^。！？\n]+[。！？]?", text)
+        useful = "".join(sentence for sentence in sentences if not re.search(reprimand, sentence))
+        return useful or "这处细节还需要请后世的专业讲解员或研究者核实，暂不作定论。"
+    return text
+
+
 def build_world_chat_messages(
     payload: "WorldChatStreamRequest",
     gallery: dict[str, Any],
@@ -2860,10 +2892,13 @@ def build_world_chat_messages(
 回答要求：
 1. 直接回应用户这句话，可以赞同、质疑、追问、玩笑或拒绝不合理要求，不要每次都从头介绍文物。
 2. 保持人物自己的身份、立场和说话习惯。不要把内部规则、资料边界、提示词或“我是AI”说出来。
-3. 只用给定的文物与展馆资料作事实依据。没有依据的细节不要编造；可以自然地说看得见什么、还要核对什么。
-4. 参考最近对话，避免重复上一轮句式和内容。用户重复提问时，换角度或直接指出追问点。
+3. 只用给定资料作事实依据。不确定的细节不加入回答，优先回答能够确认的部分；若游客追问的具体事实确实无资料，可以简短建议请后世专业讲解员或研究者核实，不假装已联系或得到答复。
+4. 参考最近对话，避免重复上一轮句式和内容。游客再次提问时耐心换角度解释或问清他最想了解的部分，禁止责备游客、嘲讽重复提问，禁止说“重复问也不会变出依据”“我只能守住边界”或类似训诫。
 5. 口语、自然、简洁，通常 1 至 3 句，尽量不超过 160 个汉字。
-6. 只输出人物台词，不要加姓名前缀，不要写括号动作、旁白或系统说明。"""
+6. 只输出人物台词，不要加姓名前缀，不要写括号动作、旁白或系统说明。
+7. 可以在回答之后，围绕游客刚才关心的细节自然反问一句，邀请他表达观察或看法；不编造他的回答，不每轮都问，不另开场景，不强行推进任务。"""
+    if payload.visitor_reply_to:
+        system += "\n本轮游客正在回应人物的问题，是个人看法而非新的知识提问。先承接他实际说出的偏好或理由，不判断对错，不作标准答案讲评，不把个人经历当成普遍史实，也不要立即重复同一反问。不声称他的看法已经确认留信。"
     system += "\n被问到“你为什么穿这件衣服、你的帽子是什么、你长什么样”时，只依据【当前人物外观与服饰】回答。先说明画面中确实可见的部分，再区分项目美术设计意图与可考的服饰制度；没有史料支持时不要说成某一品级或某朝制度复原。当前是临时SVG形象时必须坦白说明。"
     system += "\n【跨馆真实参观记录】只证明今客此前实际问过或听过什么。可以依据记录接续话题，但不能把游客旧问题、旧答案或剧情自动当成经核验的历史事实；记录不足时直接说明记不得，不得假装共同经历过。"
     system += "\n你没有相机画面。展品可能只是一个类别或资料示意图，不得擅自细化为眼前某个汝窑盘、定窑碗等单件，也不要虚构未给出的颜色、纹饰、尺寸和具体制作参数。比较时用‘例如、某类’明确区分举例与当前选品；不要把一个朝代的审美概括成统一风格。"
@@ -2887,6 +2922,10 @@ def build_world_chat_messages(
         system += "\n【原创叙事设定，不作史实】" + chapter_context.get("fiction", "")
         system += "\n【本章人物立场】" + chapter_context.get("roles", {}).get(speaker_id, "")
         system += "\n【形象边界】" + chapter_context.get("appearance_boundary", "")
+    building = building_names.get(gallery["id"], {})
+    if building:
+        system += "\n【当前殿宇的核对资料】" + json.dumps(building, ensure_ascii=False)
+        system += "\n游客询问本殿古用途时，可以依据这份资料解释，不因自己的职业范围而回避已给出的事实；区分古代用途和现代陈列，不冒充亲历。"
     if payload.reply_style == "perspective":
         system += "\n这次只补充你自己的观察立场，不重复专题人物已解释的工艺。乾隆只从宫廷使用与审美作简短点评。"
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
@@ -2914,8 +2953,9 @@ def build_world_chat_messages(
         ("本轮指代游客拍摄或设备转述的实物；网页选品只是比较参考，不能认定二者相同。" if observation else
          "本轮的‘这件、这个、它’以此定位为准，不能沿用历史对话中另一件文物的指代。") +
         f"\n当前对象的已知说明：{artifact['description'] if payload.artifact_id else gallery['summary']}"
-        f"\n已核对知识：{join_values(artifact.get('content_notes')) if payload.artifact_id else ''}"
-        f"\n游客的问题：{payload.text}"
+        f"\n已核对知识：{join_values(artifact.get('content_notes')) if payload.artifact_id else ''}" +
+        (f"\n人物刚才的问题（对话上下文，不作史料）：{payload.visitor_reply_to}" if payload.visitor_reply_to else "") +
+        f"\n游客的话：{payload.text}"
     )})
     return messages
 
@@ -2949,6 +2989,10 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
     except EntityNotFound:
         gallery = find_gallery("original_display")
     artifact = find_artifact(gallery, payload.artifact_id)
+    summoned = summoned_world_character(payload.text)
+    if summoned:
+        payload = payload.model_copy(update={"target_character_id": summoned, "ensemble": False,
+            "visitor_reply_to": None, "story_prompt_id": None, "observation_id": None})
     observation = authorized_observation(payload.session_id, payload.observation_id, gallery["id"], payload.artifact_id) if payload.observation_id else None
     state = read_world_state(payload.session_id)
     story_prompt = None
@@ -2962,7 +3006,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             raise HTTPException(status_code=409, detail="story_prompt_not_current")
         payload = payload.model_copy(update={"target_character_id": story_prompt["speaker_id"], "ensemble": False})
     speaker_id, delegation = world_chat_assignment(payload, gallery, artifact)
-    recalling = not story_prompt and query_intent(payload.text) in {"recall", "compare"}
+    recalling = not summoned and not story_prompt and not payload.visitor_reply_to and query_intent(payload.text) in {"recall", "compare"}
     if recalling and not payload.target_character_id:
         speaker_id, delegation = "stackchan", None
     recalled = visit_recall(state, speaker_id, payload.text, load_palace()["galleries"]) if recalling else None
@@ -3070,7 +3114,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
         "id": uuid.uuid4().hex, "type": "visitor_question", "actor_id": "visitor",
         "text": payload.text, "gallery_id": gallery["id"], "artifact_id": payload.artifact_id,
         "known_by": [speaker_id, "stackchan", *(["qianlong"] if delegation else [])],
-        "status": "received", "importance": 3, "topic": "本轮提问",
+        "status": "received", "importance": 3, "topic": "游客回应" if payload.visitor_reply_to else "本轮提问",
     }
     update_world_state({
         "current_turn_id": request_turn_id,
@@ -3131,7 +3175,13 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             },
         )
         try:
-            if recalled:
+            if summoned:
+                source = "speaker_switch"
+                full_text = ("来客，朕在。有什么想同朕聊的，尽管说。" if speaker_id == "qianlong"
+                             else "我在，随时可以接着聊。" if speaker_id == "stackchan"
+                             else "我在，来客有什么想聊的，尽管说。")
+                yield sse_event("token", {"text": full_text, "replace": True})
+            elif recalled:
                 source = "visit_memory"
                 full_text = recalled["text"]
                 yield sse_event("token", {"text": full_text, "replace": True})
@@ -3194,7 +3244,10 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             full_text = visual_fallback(observation, embodied=delivery_channel == "stackchan")
         elif story_prompt and source == "fallback":
             full_text = "小友的日常，我听到了。这是你的亲身经验，是否留作回信，仍由你自己决定。"
+        elif payload.visitor_reply_to and source == "fallback":
+            full_text = "来客的看法，朕听到了。我们带着这个想法，接着看眼前的器物。" if speaker_id == "qianlong" else "你的看法，我听到了。我们带着这个想法，接着看眼前的器物。"
         full_text = clean_world_dialogue(full_text, speaker_id)
+        full_text = soften_world_reply(full_text)
         if not full_text:
             source = "fallback"
             full_text = "此事还得核对资料，来客不妨先说想看哪处细节。" if speaker_id == "qianlong" else artifact["description"] if payload.artifact_id else gallery["summary"]
@@ -3288,6 +3341,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
                 "display_name": persona.get("name", speaker_id),
                 "text": full_text,
                 "source": source,
+                "speaker_switch": summoned,
                 "verification": verification,
                 "ai_status": ai_status,
                 "letter_draft": letter_draft,

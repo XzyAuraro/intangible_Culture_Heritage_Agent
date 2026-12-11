@@ -118,7 +118,7 @@ body.room-open #galleryScreen { animation: none; }
 .room-device-pages button { flex: none; width: 34px; }
 #storyOverlay.visit-room .story-choice-panel { padding: 12px 24px; }
 @media (min-width: 1100px) {
-  #storyOverlay.visit-room[data-chapter="true"] .story-choice-panel:has(#storyChoices:not(:empty)) {
+  #storyOverlay.visit-room[data-chapter="true"]:not([data-awaiting-reply="true"]) .story-choice-panel:has(#storyChoices:not(:empty)) {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px;
   }
   .visit-room[data-chapter="true"] .story-choice-panel:has(#storyChoices:not(:empty)) .room-question { grid-column: 1 / -1; margin-bottom: 0; }
@@ -222,8 +222,12 @@ body.room-open #nftOverlay { z-index: 600; }
   /* Give the scene room for portraits and speech in short landscape screens.
      The typed question and action chips remain available below it. */
   #storyOverlay.visit-room .story-choices {
-    display: none;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-height: 42px;
   }
+  #storyOverlay.visit-room .story-choices .story-choice { min-height: 32px; padding: 4px 8px; font-size: 13px; flex-shrink: 0; }
   #storyOverlay.visit-room .story-choice-panel {
     padding: 4px 10px;
   }

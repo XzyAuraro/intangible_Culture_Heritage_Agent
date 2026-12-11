@@ -934,3 +934,62 @@ body[data-intro-open="true"] > #pwaStatus {
     filter: none;
   }
 }
+
+/* The opening is one shared scene, not a directory of separate locations. */
+.wi-encounter[hidden] { display: none !important; }
+.wi-encounter { position: absolute; inset: 100px 0 0; z-index: 6; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 20px; padding: 0 20px 24px; }
+.wi-ambient { margin: 0 auto; width: min(780px, calc(100% - 40px)); color: #fff; font-size: 14px; line-height: 1.7; text-align: center; text-shadow: 0 2px 5px #142824; }
+.wi-cast { display: flex; min-height: 0; align-items: end; justify-content: center; gap: 24px; padding-top: 12px; }
+.wi-character { display: grid; grid-template-rows: minmax(0, 1fr) 48px; justify-items: center; align-items: end; gap: 8px; margin: 0; min-width: 0; width: 150px; height: 100%; }
+.wi-character img { display: block; max-width: 100%; width: 100%; height: min(100%, 270px); object-fit: contain; object-position: center bottom; filter: drop-shadow(0 8px 8px #19282366); }
+.wi-character figcaption { display: grid; align-content: center; height: 48px; box-sizing: border-box; color: #fff; padding: 5px 8px; background: #17392ee8; border-radius: 4px; font-size: 12px; text-align: center; line-height: 1.5; }
+.wi-character figcaption strong { font-weight: 500; }
+.wi-character figcaption span { opacity: .85; font-size: 11px; }
+.wi-character.speaking figcaption { background: #8e2f28; }
+.wi-character[data-character="stackchan"] img { animation: wiCompanionFloat 3.5s ease-in-out infinite; }
+.wi-conversation { position: relative; margin: 0 auto; width: min(640px, 100%); }
+.wi-speech { position: relative; padding: 22px 26px; border: 1px solid #aec7ba; border-radius: 8px; background: #fbfff9; color: #203e33; box-shadow: 0 8px 30px #132a2c33; }
+.wi-speech::before { content: ''; position: absolute; top: -11px; left: var(--speech-tail-x, calc(50% - 10px)); width: 20px; height: 20px; background: #fbfff9; border-top: 1px solid #aec7ba; border-left: 1px solid #aec7ba; transform: rotate(45deg); }
+.wi-speech-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.wi-speech-heading strong { color: #8e2f28; font-size: 18px; }
+.wi-speech-heading span { color: #637d71; font-size: 12px; white-space: nowrap; }
+.wi-speech p { margin: 0; font-size: calc(18px * var(--user-font-scale, 1)); line-height: 1.75; overflow-wrap: anywhere; }
+.wi-encounter-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.wi-encounter-actions .wi-text-action { color: #fff; background: #17392ee8; border-radius: 4px; }
+.wi-encounter-actions [hidden] { display: none; }
+.wi-encounter-actions button:disabled { opacity: .4; }
+.world-intro[data-phase="welcome"] .wi-passage,
+.wi-lunar-glow, .wi-particles { display: none; }
+.world-intro[data-phase="welcome"][data-encounter="true"] .wi-realm img { animation: none; transform: none; object-fit: cover; }
+.world-intro[data-encounter="false"] .wi-character { width: 190px; }
+@keyframes wiCompanionFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+@media (max-width: 760px) {
+  .wi-encounter { inset: 82px 0 0; padding: 0 14px 22px; gap: 16px; }
+  .wi-ambient { font-size: 12px; }
+  .wi-cast { gap: 6px; }
+  .wi-character { flex: 0 1 46px; width: auto; gap: 4px; grid-template-rows: minmax(0, 1fr) 38px; }
+  .wi-character.speaking { flex: 0 0 110px; }
+  .wi-character img { height: min(100%, 190px); }
+  .wi-character figcaption { height: 38px; padding: 3px; font-size: 10px; }
+  .wi-character:not(.speaking) figcaption span { display: none; }
+  .wi-speech { padding: 17px 18px; }
+  .wi-speech p { font-size: calc(16px * var(--user-font-scale, 1)); line-height: 1.65; }
+  .wi-encounter-actions { gap: 8px; }
+  .wi-encounter-actions button { min-height: 40px; padding: 8px 10px; font-size: 14px; }
+  .world-intro[data-encounter="false"] .wi-character { flex: 0 1 190px; }
+}
+@media (max-height: 560px) and (min-width: 600px) {
+  .wi-encounter { inset: 74px 0 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: minmax(0, 1fr); align-items: center; gap: 18px; padding-bottom: 18px; }
+  .wi-ambient { display: none; }
+  .wi-cast { height: 100%; gap: 4px; padding-bottom: 14px; }
+  .wi-character img { height: min(100%, 190px); }
+  .wi-character figcaption { font-size: 10px; }
+  .wi-character:not(.speaking) figcaption { visibility: hidden; }
+  .wi-conversation { width: 100%; }
+  .wi-speech { padding: 14px 18px; }
+  .wi-speech p { font-size: 16px; line-height: 1.6; }
+  .wi-speech::before { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wi-character[data-character="stackchan"] img { animation: none; }
+}

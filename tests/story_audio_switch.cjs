@@ -36,6 +36,20 @@ function fixture() {
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const line = (text) => ({ character_id: 'stackchan', text });
 
+test('a visitor question holds the current line until the visitor replies or skips', async () => {
+  const { stage, requests, audio } = fixture();
+  stage.onPresent = (item) => item.character_id === 'qianlong';
+  stage.start([{ character_id: 'qianlong', text: '你怎样看？' }, line('next')]);
+  requests[0].finish(); await flush();
+  audio.onended();
+  await new Promise((resolve) => setTimeout(resolve, 720));
+  assert.equal(stage.index, 0);
+  assert.equal(stage.lastStatus, '轮到你接话');
+  stage.next();
+  assert.equal(stage.index, 1);
+  stage.clear();
+});
+
 test('late voice preparation cannot replace the first line after two gallery switches', async () => {
   const { stage, requests, audio } = fixture();
   stage.start([line('old')]);
@@ -64,5 +78,21 @@ test('a rejected resume from the previous gallery cannot pause the next gallery'
   rejectOld(new Error('Interrupted by load')); await flush();
   assert.equal(stage.paused, false, 'stale play rejection paused the new scene');
   assert(!stage.lastStatus.includes('继续播放'));
+  stage.clear();
+});
+
+test('pause while buffering remains paused when the clip becomes playable', async () => {
+  const { stage, requests, audio } = fixture();
+  let ready;
+  let plays = 0;
+  stage.waitUntilPlayable = () => new Promise((resolve) => { ready = resolve; });
+  audio.play = () => { plays += 1; return Promise.resolve(); };
+  stage.start([line('waiting for audio')]); requests[0].finish(); await flush();
+  stage.togglePause();
+  assert.equal(stage.paused, true);
+  ready(true); await flush();
+  assert.equal(plays, 0);
+  stage.togglePause(); await flush();
+  assert.equal(plays, 1, 'explicit resume should play the buffered clip');
   stage.clear();
 });

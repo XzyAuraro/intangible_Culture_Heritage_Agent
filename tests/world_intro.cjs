@@ -1,77 +1,63 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright');
-
-const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
-const output = path.resolve('output/world-intro');
-fs.mkdirSync(output, { recursive: true });
-
+const base = process.env.TEST_BASE_URL;
+fs.mkdirSync('output/world-intro', { recursive: true });
 (async () => {
-  const browser = await chromium.launch({
-    executablePath: process.env.PLAYWRIGHT_CHROME_PATH,
-    headless: true,
-  });
-  const results = [];
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROME_PATH, headless: true });
   try {
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
-      const label = `${viewport.width}x${viewport.height}`;
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 2544, height: 1336 },
+      { width: 390, height: 844 }, { width: 320, height: 740 }, { width: 844, height: 390 }]) {
       const page = await browser.newPage({ viewport, serviceWorkers: 'block' });
-      const errors = [];
+      const errors = [], spoken = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.goto(`${base}/?session=world-intro-${label}-${Date.now()}`, { waitUntil: 'networkidle' });
+      await page.addInitScript(() => localStorage.setItem('palaceAgentFontScale', '1.4'));
+      await page.route('**/api/world/tts', (route) => {
+        spoken.push(route.request().postDataJSON().turns[0]);
+        return route.fulfill({ json: { turns: [] } });
+      });
+      await page.goto(`${base}/?session=intro-${viewport.width}-${Date.now()}`, { waitUntil: 'networkidle' });
       await page.click('#enterBtn');
       await page.waitForSelector('#worldIntroOverlay.active[data-phase="arrival"]');
-      assert.equal(await page.locator('#enterBtn').innerText(), '今客，赴约');
-      assert.equal(await page.locator('#wiRules .wi-rule').count(), 3);
-      assert(await page.locator('#wiPalaceImage').evaluate((image) => image.complete && image.naturalWidth > 0));
-      assert(await page.locator('#wiRealmImage').evaluate((image) => image.complete && image.naturalWidth > 0));
-      assert(await page.locator('#wiPassageImage').evaluate((image) => image.complete && image.naturalWidth > 0));
-      await page.screenshot({ path: path.join(output, `${label}-arrival.png`) });
-
       await page.click('#wiBeginBtn');
-      await page.waitForSelector('#worldIntroOverlay[data-phase="transition"]');
-      assert(await page.locator('#wiTransition').isVisible());
-      await page.waitForTimeout(900);
-      const realmOpacity = Number(await page.locator('.wi-realm').evaluate((element) => getComputedStyle(element).opacity));
-      const passageOpacity = Number(await page.locator('.wi-passage').evaluate((element) => getComputedStyle(element).opacity));
-      assert(realmOpacity > 0.2, `realm should be revealing, got ${realmOpacity}`);
-      assert(passageOpacity > 0.15, `passage should be revealing, got ${passageOpacity}`);
-      await page.screenshot({ path: path.join(output, `${label}-transition.png`) });
-
-      await page.waitForSelector('#worldIntroOverlay[data-phase="welcome"]', { timeout: 9000 });
-      assert(await page.locator('#wiWelcome').isVisible());
-      assert.equal(await page.locator('#wiDialogue p').count(), 3);
-      assert.equal(await page.locator('#wiPlaces .wi-place').count(), 4);
-      assert((await page.locator('#wiDialogue').innerText()).includes('嘘——你来得正好'));
-      await page.screenshot({ path: path.join(output, `${label}-welcome.png`) });
-
+      await page.waitForSelector('#worldIntroOverlay[data-phase="welcome"]');
+      for (let index = 0; index < 9; index += 1) {
+        if (index) await page.click('#wiNextBtn');
+        await page.locator('.wi-character img').evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
+        const bounds = await page.evaluate(() => {
+          const bubble = document.getElementById('wiSpeech').getBoundingClientRect();
+          const actions = document.querySelector('.wi-encounter-actions').getBoundingClientRect();
+          const cast = [...document.querySelectorAll('.wi-character img')].map((image) => image.getBoundingClientRect());
+          const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          return { bubble: bubble.toJSON(), actions: actions.toJSON(), overflow: document.documentElement.scrollWidth > innerWidth,
+            cast: cast.map((rect) => rect.toJSON()),
+            clipped: cast.some((rect) => rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.right > innerWidth || rect.top < 0 || rect.bottom > innerHeight),
+            overlap: cast.some((rect) => overlap(rect, bubble)),
+            textScroll: document.getElementById('wiDialogue').scrollHeight > document.getElementById('wiDialogue').clientHeight + 1 };
+        });
+        assert(!bounds.overflow && !bounds.clipped && !bounds.overlap && !bounds.textScroll, JSON.stringify({ viewport, index, bounds }));
+        assert(bounds.bubble.y >= 70 && bounds.bubble.x >= 0 && bounds.bubble.right <= viewport.width + 1);
+        assert(bounds.actions.bottom <= viewport.height + 1, JSON.stringify({ viewport, index, bounds }));
+        if (index === 1) assert((await page.locator('#wiDialogue').innerText()).includes('人间书'));
+        if ([0, 1, 4, 8].includes(index)) await page.screenshot({ path: `output/world-intro/${viewport.width}-${index}.png` });
+      }
+      assert.equal(await page.locator('.wi-character').count(), 5);
+      assert(await page.locator('#wiEnterBtn').isVisible());
+      await page.click('#wiPrevBtn');
+      assert(!(await page.locator('#wiEnterBtn').isVisible()));
+      await page.click('#wiNextBtn');
       await page.click('#wiEnterBtn');
       await page.waitForSelector('#mapScreen.active');
-      assert.equal(await page.locator('#worldIntroOverlay').isVisible(), false);
-
+      assert(!(await page.locator('#worldIntroOverlay').isVisible()));
+      assert(spoken.some((line) => line.speaker_id === 'tang_ying'));
       await page.evaluate(() => document.getElementById('backGateBtn').click());
       await page.waitForSelector('#worldIntroOverlay.active[data-phase="ending"]');
-      assert((await page.locator('#wiEndingDialogue').innerText()).includes('我会在留光驿等你'));
-      await page.click('#wiEndingReturnBtn');
-      await page.waitForSelector('#mapScreen.active');
-
-      await page.evaluate(() => document.getElementById('backGateBtn').click());
-      await page.waitForSelector('#worldIntroOverlay.active[data-phase="ending"]');
+      assert(!(await page.locator('#wiEndingDialogue').innerText()).includes('留光驿'));
       await page.click('#wiEndingCloseBtn');
       await page.waitForSelector('#gateScreen.active');
-      await page.click('#gateIntroReplayBtn');
-      await page.waitForSelector('#worldIntroOverlay.active[data-phase="arrival"]');
-      assert.equal(errors.length, 0, errors.join('\n'));
-      results.push({ viewport: label, layeredTransition: true, opening: true, ending: true, replay: true });
+      assert.deepEqual(errors, []);
       await page.close();
     }
-    fs.writeFileSync(path.join(output, 'results.json'), JSON.stringify(results, null, 2));
-    console.log(JSON.stringify(results));
-  } finally {
-    await browser.close();
-  }
-})().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+    console.log('Shared opening: nine lines, five cast members, unified book introduction, map handoff and five responsive layouts at 140% passed.');
+  } finally { await browser.close(); }
+})().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -31,8 +31,10 @@ try {
   if (!ready) throw new Error(`Local test server failed to start.\n${log}`);
   const cases = ['tests/world_intro.cjs', 'tests/liuguang_entry.cjs', 'tests/game_world.cjs', 'tests/ceramics_chapter.cjs', 'tests/local_preview_cache.cjs', 'tests/visit_arrival.cjs', 'tests/voice_latency.cjs', 'tests/story_audio_switch.cjs', 'tests/delivery_receipts.cjs', 'tests/room_context.cjs', 'tests/room_backend.cjs', 'tests/stackchan_room.cjs', 'tests/camera_observer.cjs', 'tests/visit_room.cjs', 'tests/specialist_cast.cjs', 'tests/gallery_scenes.cjs', 'tests/story_stage.cjs'];
   cases.push('tests/room_layout.cjs');
-  cases.push('tests/liuguang_entry.cjs');
-  cases.push('tests/ceramics_chapter.cjs');
+  cases.push('tests/audio_handoff.cjs');
+  cases.push('tests/staged_speech_motion.cjs');
+  cases.push('tests/visitor_replies.cjs');
+  cases.push('tests/speaker_summons.cjs');
   const requested = process.argv.slice(2);
   if (requested.some((file) => !cases.includes(file))) throw new Error('Unknown browser test file.');
   for (const file of requested.length ? requested : cases) {

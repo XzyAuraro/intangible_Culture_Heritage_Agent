@@ -8,8 +8,19 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.serial = 0;
     this.scene = this.$('storyScene');
     this.arrivals = new window.PalaceArrivals({ sessionId: hooks.sessionId, gallery: hooks.gallery });
+    this.replies = new window.PalaceVisitorReplies({
+      root: this.$('roomVisitorReplies'), input: this.$('roomQuestion'),
+      onReply: (text, prompt) => this.reply(text, prompt),
+      onSkip: () => {
+        this.stage.awaitingReply = false;
+        if (this.stage.index + 1 < this.stage.lines.length) this.stage.next();
+        else this.stage.complete();
+      },
+      onChange: () => {
+        this.$('storyOverlay').dataset.awaitingReply = String(Boolean(this.replies?.prompt));
+      },
+    });
     this.$('roomBrowseBtn').onclick = () => this.browse();
-    this.$('roomExploreBtn').onclick = () => this.explore();
     this.$('roomTalkBtn').onclick = () => this.talk();
     this.$('roomInfoBtn').onclick = () => this.inspect();
     this.$('roomExplainBtn').onclick = () => this.explain();
@@ -17,7 +28,10 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('roomInspectorClose').onclick = () => this.closeInspector();
     this.$('roomQuestionForm').onsubmit = (event) => {
       event.preventDefault();
-      if (!this.composing) this.ask();
+      if (!this.composing) {
+        if (this.replies.prompt) this.replies.submit(this.$('roomQuestion').value);
+        else this.ask();
+      }
     };
     this.$('roomQuestion').oncompositionstart = () => { this.composing = true; };
     this.$('roomQuestion').oncompositionend = () => { this.composing = false; };
@@ -42,7 +56,6 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('roomBuildingHistoryBtn').onclick = () => this.askBuildingHistory();
     this.$('roomHistoryBtn').onclick = () => this.askBuildingHistory();
     this.$('roomMemoryBookBtn').onclick = () => this.hooks.openMemory?.();
-    this.$('roomStationBtn').onclick = () => this.hooks.openStation?.();
     this.cluesByGallery = this.loadGameProgress();
     this.setupSceneDepth();
     this.setupMicrophone();
@@ -93,8 +106,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     const progress = this.cluesByGallery[this.gallery.id] ||= { artifacts: [], asked: false };
     progress.artifacts = Array.isArray(progress.artifacts) ? progress.artifacts : [];
     this.renderClueProgress();
-    this.renderHotspots(game.hotspots || []);
-    this.setupMotes();
+    this.$('roomHotspots').replaceChildren();
+    this.$('roomGameHud').hidden = true;
     this.stage.enableAutoStaging();
   }
 
@@ -246,6 +259,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   cancel() {
+    this.replies.clear();
+    this.stage.awaitingReply = false;
     this.devicePages = [];
     this.devicePageIndex = 0;
     this.$('roomDevicePages').hidden = true;
@@ -310,12 +325,12 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   mode(value) {
+    if (value === 'explore') value = 'browse';
     this.view = value;
     this.$('storyOverlay').dataset.roomMode = value;
     this.$('storyOverlay').dataset.roomFocus = this.artifact ? 'artifact' : 'gallery';
     this.$('storyOverlay').dataset.chapter = String(this.chapter);
     this.$('roomBrowseBtn').setAttribute('aria-pressed', String(value === 'browse'));
-    this.$('roomExploreBtn').setAttribute('aria-pressed', String(value === 'explore'));
     this.$('roomTalkBtn').setAttribute('aria-pressed', String(value === 'talk'));
     this.menuClose();
   }
@@ -328,10 +343,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   explore() {
-    this.cancel(); this.stage.stop(); this.chapter = false;
-    this.$('storyChoices').replaceChildren();
-    this.mode('explore');
-    this.stage.status('点击场景热点看文物，或点击地面移动人物');
+    this.browse();
   }
 
   talk() {
@@ -480,7 +492,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
         artifact_id: this.artifact?.id || null, text, target_character_id: target || null, history,
         reply_style: options.perspective ? 'perspective' : 'answer', record_question: options.record !== false,
         ensemble: options.ensemble !== false, observation_id: this.observationId || null,
-        story_prompt_id: options.storyPromptId || null }),
+        story_prompt_id: options.storyPromptId || null, visitor_reply_to: options.replyTo || null }),
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
@@ -557,9 +569,11 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       }, {
         ensemble: options.ensemble ?? true,
         storyPromptId: options.storyPromptId,
+        replyTo: options.replyTo,
         onActorLine: appendActorLine,
       });
       if (token !== this.serial || !this.active) return;
+      if (result.speaker_switch) this.$('roomTarget').value = result.speaker_switch;
       this.contexts = result.contexts || [];
       this.markConversation();
       const lines = result.turns?.length ? result.turns.map((turn) => ({
@@ -592,6 +606,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
         voiceStatus.dataset.tone = result.verification || 'verified';
         voiceStatus.textContent = `${verification || ''}${resolved}`.trim();
       }
+      return result;
     } catch (error) {
       if (token !== this.serial || this.controller.signal.aborted) return;
       this.stage.status(error.message); this.$('roomQuestion').value = question;
@@ -599,6 +614,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
         ? '这次人物接入没有完成。你的问题保留着，可以重新点名。'
         : '这次回答没有完成。你的问题保留着，可以再试一次。' });
       if (options.storyPromptId) this.hooks.retryStoryReply?.(options.storyPromptId, question);
+      if (options.replyPrompt) this.showVisitorReply({ character_id: options.replyPrompt.character_id,
+        text: options.replyPrompt.question, visitor_prompt: options.replyPrompt });
     } finally {
       if (token === this.serial) { this.busy = false; this.$('roomSendBtn').textContent = '提问 →'; }
     }
@@ -619,6 +636,28 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       this.stage.start([{ character_id: local.speaker_id, to: 'qianlong', text: local.text }, { character_id: 'qianlong', to: local.speaker_id, text: emperor.text }]);
       this.contexts = local.contexts || [];
     } catch (error) { if (token === this.serial) this.stage.status(error.message); }
+  }
+
+  showVisitorReply(line) {
+    if (!this.active || this.pendingGift || this.view !== 'talk' || (this.chapter && !line?.visitor_prompt)) {
+      this.replies.clear(); return false;
+    }
+    return this.replies.show(line);
+  }
+
+  async reply(text, prompt) {
+    const gallery = this.gallery.id;
+    if (this.$('storyOverlay').dataset.roomSource === 'stackchan') this.hooks.interruptDevice();
+    const result = await this.ask(text, { target: prompt.character_id, ensemble: false,
+      replyTo: prompt.question, replyPrompt: prompt });
+    if (!result) throw new Error('reply_not_completed');
+    if (!this.active || this.gallery.id !== gallery || !prompt.next || this.replies.prompt) return;
+    this.chapter = true;
+    this.mode('talk');
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'story-choice story-resume-choice'; button.textContent = '继续参观 →';
+    button.onclick = () => { this.cancel(); this.hooks.resumeStory(prompt.next); };
+    this.$('storyChoices').replaceChildren(button);
   }
 
   receive(state) {
@@ -651,6 +690,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     const text = state.text || state.speech_text || '';
     if (!text) return;
     this.stage.render({ character_id: speaker, to: 'visitor', text });
+    this.showVisitorReply({ character_id: speaker, to: 'visitor', text });
     this.hooks.record(speaker, text);
     this.stage.status('StackChan 台词已提交，等待实际播放回执');
   }
@@ -678,6 +718,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     if (!page) return;
     this.devicePageIndex = index;
     this.stage.render({ character_id: page.speaker_id, to: page.to || 'visitor', text: page.text });
+    this.showVisitorReply({ character_id: page.speaker_id, to: page.to || 'visitor', text: page.text });
     this.$('roomDevicePages').hidden = this.devicePages.length < 2;
     this.$('roomDevicePrevBtn').disabled = index === 0;
     this.$('roomDeviceNextBtn').disabled = index === this.devicePages.length - 1;

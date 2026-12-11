@@ -97,9 +97,17 @@
             },
             {
               "character_id": "qianlong",
-              "text": "好。先看清宫御用瓷，来客不必与朕意见相同。",
-              "to": "stackchan",
-              "action": "nod"
+              "text": "先看清宫御用瓷。来客更想先看它的器形与装饰，还是了解做成它的手艺？",
+              "to": "visitor",
+              "action": "curious",
+              "visitor_prompt": {
+                "question": "更想先看器形与装饰，还是了解做成它的手艺？",
+                "choices": [
+                  {"label": "先看器形与装饰", "text": "我想先看看它的器形和装饰。", "next": "reception"},
+                  {"label": "先了解制作与分工", "text": "我想先了解制作过程与各道工序的分工。", "next": "porcelain_choice"}
+                ],
+                "next": "reception"
+              }
             }
           ],
           "choices": [

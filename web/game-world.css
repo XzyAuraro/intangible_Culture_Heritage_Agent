@@ -291,9 +291,13 @@
 }
 
 #storyOverlay[data-room-mode="talk"] .room-hotspot {
-  opacity: .35;
+  visibility: hidden;
+  pointer-events: none;
 }
 
+#storyOverlay[data-room-mode="talk"] .room-game-hud { display: none; }
+
+.room-game-hud[hidden] { display: none !important; }
 .room-game-hud {
   position: absolute;
   top: 16px;
@@ -415,7 +419,10 @@
 
 #storyOverlay .story-actors.is-walkable {
   position: absolute;
-  inset: 0;
+  top: var(--scene-safe-top);
+  bottom: 16px;
+  left: 0;
+  right: 0;
   z-index: 3;
   display: block;
   pointer-events: none;
@@ -439,8 +446,10 @@
   pointer-events: none;
 }
 
+#storyOverlay .story-actors.is-walkable .story-actor.actor-enter { animation-name: room-entry; }
+
 #storyOverlay .story-actors.is-walkable .story-actor img {
-  height: clamp(130px, 29vh, 290px);
+  height: var(--fitted-portrait-height, clamp(130px, 29vh, 290px));
   max-width: 100%;
 }
 
@@ -449,19 +458,24 @@
 }
 
 #storyOverlay .story-actors.is-walkable .story-actor[data-side="right"] .story-speech {
-  left: 50%;
+  left: auto;
   right: auto;
-  transform: translateX(-18%);
+  transform: translateX(var(--speech-offset-x, 0px));
 }
 
 #storyOverlay .story-actors.is-walkable .story-speech {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
+  width: min(370px, calc(100vw - 32px));
+  max-height: none;
+  justify-self: center;
 }
 
+#storyOverlay.visit-room .story-actors.is-walkable .story-actor .story-speech { justify-self: center; }
+
 #storyOverlay .story-actors.is-walkable .story-actor[data-side="left"] .story-speech {
-  right: 50%;
+  right: auto;
   left: auto;
-  transform: translateX(18%);
+  transform: translateX(var(--speech-offset-x, 0px));
 }
 
 @keyframes mapWorldFloat {
@@ -526,24 +540,24 @@
   }
 
   #storyOverlay .story-actors.is-walkable .story-actor img {
-    height: clamp(105px, 22vh, 180px);
+    height: var(--fitted-portrait-height, clamp(105px, 22vh, 180px));
   }
 
   #storyOverlay .story-actors.is-walkable .story-speech {
-    width: min(230px, 62vw);
-    max-height: 24vh;
+    width: min(320px, calc(100vw - 32px));
+    max-height: none;
   }
 
   #storyOverlay .story-actors.is-walkable .story-actor[data-side="left"] .story-speech {
-    left: 0;
+    left: auto;
     right: auto;
-    transform: none;
+    transform: translateX(var(--speech-offset-x, 0px));
   }
 
   #storyOverlay .story-actors.is-walkable .story-actor[data-side="right"] .story-speech {
     left: auto;
-    right: 0;
-    transform: none;
+    right: auto;
+    transform: translateX(var(--speech-offset-x, 0px));
   }
 
   .room-hotspot span {
@@ -557,15 +571,15 @@
 
 @media (max-width: 1200px) {
   #storyOverlay .story-actors.is-walkable .story-actor[data-side="left"] .story-speech {
-    left: 0;
+    left: auto;
     right: auto;
-    transform: none;
+    transform: translateX(var(--speech-offset-x, 0px));
   }
 
   #storyOverlay .story-actors.is-walkable .story-actor[data-side="right"] .story-speech {
     left: auto;
-    right: 0;
-    transform: none;
+    right: auto;
+    transform: translateX(var(--speech-offset-x, 0px));
   }
 }
 
@@ -586,15 +600,15 @@
   }
 
   #storyOverlay .story-actors.is-walkable .story-actor[data-side="left"] .story-speech {
-    left: 0;
+    left: auto;
     right: auto;
-    transform: none;
+    transform: translateX(var(--speech-offset-x, 0px));
   }
 
   #storyOverlay .story-actors.is-walkable .story-actor[data-side="right"] .story-speech {
     left: auto;
-    right: 0;
-    transform: none;
+    right: auto;
+    transform: translateX(var(--speech-offset-x, 0px));
   }
 }
 
@@ -602,13 +616,13 @@
   #storyOverlay.visit-room .story-speech {
     bottom: calc(100% + 8px);
     padding: 4px 8px;
-    max-height: 38px;
+    max-height: none;
   }
 
   #storyOverlay.visit-room .story-speech p {
-    max-height: 26px;
-    font-size: 11px;
-    line-height: 1.35;
+    max-height: none;
+    font-size: calc(14px * var(--user-font-scale));
+    line-height: 1.6;
   }
 
   #storyOverlay.visit-room .story-speech strong {

@@ -16,6 +16,22 @@ def test_frontend_is_split_and_csp_safe():
     assert not re.search(r"\son[a-z]+=", html, flags=re.IGNORECASE)
 
 
+def test_shared_entry_and_optional_reply_assets_are_bundled():
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    worker = (ROOT / "sw.js").read_text(encoding="utf-8")
+    assert 'id="storyEntryBtn"' not in html
+    assert 'id="wiVisitorReplies"' in html
+    assert 'id="roomVisitorReplies"' in html
+    assert html.index('/web/visitor-replies.js') < html.index('/web/world-intro.js')
+    for asset in ('web/visitor-replies.js', 'web/visitor-replies.css'):
+        assert asset in html and asset in worker
+        assert (ROOT / asset).is_file()
+    intro = json.loads((ROOT / 'data/world_intro.json').read_text(encoding='utf-8'))
+    assert '连接时空的机器人' in intro['opening']['lines'][0]
+    prompt = next(line['visitor_prompt'] for line in intro['encounter']['lines'] if 'visitor_prompt' in line)
+    assert len(prompt['choices']) == 2
+
+
 def test_frontend_local_references_exist():
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     references = re.findall(r"(?:src|href)=\"(/[^\"?#]+)", html)
@@ -126,8 +142,11 @@ def test_css_3d_game_layer_and_map_depth_are_bundled():
     assert "/web/world-life.js" in html and "web/world-life.js" in worker
     assert "/web/world-life.css" in html and "web/world-life.css" in worker
     life_source = (ROOT / "web" / "world-life.js").read_text(encoding="utf-8")
-    assert "openHub" in life_source
-    assert "startStory" in life_source
+    assert "openHub" not in life_source
+    assert "startStory" not in life_source
+    assert 'id="roomExploreBtn"' not in html
+    assert 'id="liuguangStationBtn"' not in html
+    assert 'id="worldLifeBtn"' not in html
     assert "renderMemory" in life_source
     assert "enableAutoStaging" in stage
 

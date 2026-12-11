@@ -1,8 +1,16 @@
 /* A cancellable, data-driven transition between the palace and Liu Guang Realm. */
 window.PalaceWorldIntro = class PalaceWorldIntro {
-  constructor({ onEnter, onExit } = {}) {
+  constructor({ onEnter, onExit, character, onOpen, onLine, onStop, onVisitorReply } = {}) {
     this.onEnter = onEnter || (() => {});
     this.onExit = onExit || (() => {});
+    this.character = character;
+    this.onOpen = onOpen || (() => {});
+    this.onLine = onLine || (() => {});
+    this.onStop = onStop || (() => {});
+    this.onVisitorReply = onVisitorReply || (() => {});
+    this.visitorAnswers = new Map();
+    this.lineIndex = 0;
+    this.meeting = false;
     this.root = document.getElementById("worldIntroOverlay");
     this.arrival = document.getElementById("wiArrival");
     this.transition = document.getElementById("wiTransition");
@@ -16,8 +24,22 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     this.catalogReady = false;
     this.dataWaiters = [];
     this.data = null;
+    this.replies = new window.PalaceVisitorReplies({
+      root: this.$("wiVisitorReplies"),
+      onReply: async (text, prompt) => {
+        const serial = this.serial, index = this.lineIndex;
+        await this.onVisitorReply(text, prompt);
+        if (this.serial !== serial || this.lineIndex !== index || !this.isOpen()) return;
+        this.visitorAnswers.set(index, text);
+        this.renderLine();
+      },
+      onSkip: () => this.nextLine(),
+      onChange: () => this.positionTail(),
+    });
     this.renderParticles();
     this.bind();
+    this.layoutObserver = new ResizeObserver(() => this.positionTail());
+    this.layoutObserver.observe(this.welcome);
     this.setPhase("arrival");
   }
 
@@ -30,12 +52,15 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     this.$("wiArrivalSkipBtn").onclick = () => this.close({ enter: true });
     this.$("wiSkipBtn").onclick = () => this.close({ enter: true });
     this.$("wiEnterBtn").onclick = () => this.close({ enter: true });
+    this.$("wiNextBtn").onclick = () => this.nextLine();
+    this.$("wiPrevBtn").onclick = () => this.previousLine();
     this.$("wiReturnBtn").onclick = () => this.close({ enter: true, replayReturn: true });
     this.$("wiEndingCloseBtn").onclick = () => this.close({ enter: false });
     this.$("wiEndingReturnBtn").onclick = () => this.close({ enter: true, replayReturn: true });
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !this.isOpen()) return;
       event.preventDefault();
+      event.stopImmediatePropagation();
       this.close({ enter: true });
     });
   }
@@ -53,17 +78,11 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     this.setText("wiLead", data.lead);
     this.setText("wiTransitionLabel", transition.label);
     this.setText("wiTransitionText", transition.loading_text);
-    this.setText("wiSpeakerRole", opening.speaker_role);
     this.setText("wiSpeakerName", opening.speaker);
     this.setImage("wiPalaceImage", transition.palace_image);
     this.setImage("wiRealmImage", transition.realm_image);
     this.setImage("wiPassageImage", transition.passage_image);
     this.renderRules(data.rules || []);
-    this.renderDialogue("wiDialogue", opening.lines || []);
-    this.renderPlaces(data.places || []);
-    const quest = data.main_quest || {};
-    this.setText("wiQuestTitle", quest.title);
-    this.setText("wiQuestSummary", quest.summary);
     const ending = data.ending || {};
     this.setText("wiEndingTitle", ending.title);
     this.renderDialogue("wiEndingDialogue", ending.lines || []);
@@ -107,20 +126,82 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     }));
   }
 
-  renderPlaces(places) {
-    const mount = this.$("wiPlaces");
-    if (!mount || !places.length) return;
-    mount.replaceChildren(...places.map((place) => {
-      const item = document.createElement("div");
-      item.className = "wi-place";
-      item.dataset.tone = place.tone || "jade";
+  lines() {
+    return this.meeting ? this.data?.encounter?.lines || []
+      : (this.data?.opening?.lines || []).map((text) => ({ character_id: "stackchan", text }));
+  }
+
+  renderLine() {
+    const lines = this.lines();
+    let line = lines[this.lineIndex];
+    if (!line) return;
+    if (this.meeting && this.visitorAnswers.has(this.lineIndex) && line.visitor_prompt) {
+      line = { ...line, text: line.visitor_prompt.acknowledgement, visitor_prompt: null };
+    }
+    this.root.dataset.encounter = String(this.meeting);
+    const person = this.character(line.character_id);
+    this.setText("wiSpeakerName", person.name);
+    this.setText("wiDialogue", line.text);
+    this.setText("wiLineProgress", `${this.lineIndex + 1} / ${lines.length}`);
+    this.$("wiAmbient").textContent = this.meeting ? this.data.encounter.ambient : "";
+    const cast = this.meeting ? this.data.encounter.cast : [{ id: "stackchan", activity: "与你同行" }];
+    this.$("wiCast").replaceChildren(...cast.map((actor) => {
+      const item = document.createElement("figure");
+      item.className = "wi-character";
+      item.dataset.character = actor.id;
+      item.classList.toggle("speaking", actor.id === line.character_id);
+      const definition = this.character(actor.id);
+      const image = document.createElement("img");
+      image.src = definition.portrait;
+      image.alt = definition.name;
+      const caption = document.createElement("figcaption");
       const name = document.createElement("strong");
-      name.textContent = place.name || "";
-      const status = document.createElement("span");
-      status.textContent = place.status || "";
-      item.append(name, status);
+      name.textContent = actor.name || definition.name;
+      const activity = document.createElement("span");
+      activity.textContent = actor.activity;
+      caption.append(name, activity);
+      item.append(image, caption);
       return item;
     }));
+    const finished = this.meeting && this.lineIndex === lines.length - 1;
+    this.$("wiNextBtn").hidden = finished;
+    this.$("wiEnterBtn").hidden = !finished;
+    this.$("wiPrevBtn").disabled = !this.meeting && this.lineIndex === 0;
+    this.$("wiNextBtn").textContent = !this.meeting && this.lineIndex === lines.length - 1 ? "去打个招呼 →" : "继续 →";
+    this.onLine(line);
+    this.replies.show(line);
+    if (this.replies.prompt) this.$("wiNextBtn").textContent = "先听下去 →";
+    this.positionTail();
+    requestAnimationFrame(() => this.$(finished ? "wiEnterBtn" : "wiNextBtn").focus({ preventScroll: true }));
+  }
+
+  positionTail() {
+    const actor = this.$("wiCast").querySelector(".speaking");
+    if (!actor || this.phase !== "welcome") return;
+    const rect = actor.getBoundingClientRect();
+    const bubble = this.$("wiSpeech").getBoundingClientRect();
+    const x = Math.max(24, Math.min(bubble.width - 36, rect.left + rect.width / 2 - bubble.left - 10));
+    this.$("wiSpeech").style.setProperty("--speech-tail-x", `${x}px`);
+  }
+
+  nextLine() {
+    if (this.lineIndex + 1 < this.lines().length) this.lineIndex += 1;
+    else if (!this.meeting) {
+      this.meeting = true;
+      this.lineIndex = 0;
+      this.setImage("wiRealmImage", this.data.encounter.background);
+    }
+    this.renderLine();
+  }
+
+  previousLine() {
+    if (this.lineIndex > 0) this.lineIndex -= 1;
+    else if (this.meeting) {
+      this.meeting = false;
+      this.lineIndex = this.lines().length - 1;
+      this.setImage("wiRealmImage", this.data.transition.realm_image);
+    }
+    this.renderLine();
   }
 
   renderParticles() {
@@ -152,8 +233,16 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
   }
 
   open({ returning = false } = {}) {
+    this.onOpen();
+    this.onStop();
+    this.replies.clear();
+    this.visitorAnswers.clear();
     this.serial += 1;
     this.returning = returning;
+    this.meeting = false;
+    this.lineIndex = 0;
+    this.root.dataset.encounter = "false";
+    this.setImage("wiRealmImage", this.data?.transition?.realm_image);
     this.setPhase("arrival");
     this.root.classList.add("active");
     this.root.setAttribute("aria-hidden", "false");
@@ -188,7 +277,7 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
       const elapsed = Math.round(performance.now() - started);
       this.root.dataset.loadingDuration = String(elapsed);
       this.setPhase("welcome");
-      window.requestAnimationFrame(() => this.$("wiEnterBtn")?.focus({ preventScroll: true }));
+      this.renderLine();
     });
   }
 
@@ -216,6 +305,10 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
   }
 
   showEnding() {
+    this.onStop();
+    this.replies.clear();
+    this.root.dataset.encounter = "false";
+    this.setImage("wiRealmImage", this.data?.transition?.realm_image);
     this.serial += 1;
     this.setPhase("ending");
     this.root.classList.add("active");
@@ -225,6 +318,8 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
   }
 
   dismiss() {
+    this.onStop();
+    this.replies.clear();
     this.serial += 1;
     if (!this.root) return;
     this.root.classList.remove("active");
@@ -233,6 +328,8 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
   }
 
   close({ enter = false, replayReturn = false } = {}) {
+    this.onStop();
+    this.replies.clear();
     this.serial += 1;
     if (!this.root) return;
     this.root.classList.remove("active");

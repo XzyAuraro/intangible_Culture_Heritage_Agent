@@ -61,12 +61,13 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   let storyChoiceToken = 0;
 
   const $ = (id) => document.getElementById(id);
-  const screens = ["gateScreen", "liuguangScreen", "mapScreen", "deviceScreen", "galleryScreen", "detailScreen"];
+  const screens = ["gateScreen", "mapScreen", "deviceScreen", "galleryScreen", "detailScreen"];
   const spriteColumns = 6;
   const spriteRows = 3;
   const storyStage = new window.PalaceStoryStage({
     character: storyCharacter,
     apiBase: API_BASE,
+    onPresent: (line) => visitRoom.showVisitorReply(line),
     onLine(line) {
       appendStoryLine(line.character_id, line.text);
       renderStoryDialogue();
@@ -127,11 +128,16 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     card: (id, artifactId) => showNftPopup(id, artifactId),
     story: () => { openStory(); },
     openMemory: () => openMemoryBook(),
-    openStation: () => openLiuguangStation(),
     storyReply: (draft) => showLetterDraft(draft),
     retryStoryReply: (promptId, text) => showStoryReplyForm(promptId, text),
+    resumeStory: (beat) => renderStoryBeat(beat),
   });
   const worldIntro = new window.PalaceWorldIntro({
+    character: storyCharacter,
+    onOpen() { cancelActiveRequest(); },
+    onLine: (line) => worldLife.playAudio(line),
+    onStop: () => worldLife.stopAudio(),
+    onVisitorReply: (text) => updateWorldState({}, { type: "opening_visitor_reply", character_id: "visitor", text }),
     onEnter({ returning = false } = {}) {
       if (returning) setOverlayActive($("resumeDialogOverlay"), true);
       else showScreen("mapScreen");
@@ -145,14 +151,18 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     character: storyCharacter,
     apiBase: API_BASE,
     galleryName: (id) => galleries.find((gallery) => gallery.id === id)?.name || id,
+    onOpen() { cancelActiveRequest(); visitRoom.menuClose(); },
     onClose: () => {
-      const target = document.querySelector(".screen.active button, #storyOverlay.visit-room.active button");
+      const target = visitRoom.active ? $("roomQuestion") : $("memoryBookBtn");
       target?.focus?.({ preventScroll: true });
     },
   });
   window.worldLife = worldLife;
 
   function stopAllPlayback(reason = "interrupted") {
+    if (reason === "yielding_to_stackchan") window.worldIntro?.dismiss();
+    if (reason === "yielding_to_stackchan" && window.worldLife?.root.classList.contains("active")) window.worldLife.close();
+    else window.worldLife?.stopAudio();
     const hadActivePlayback = Boolean(activeRequestController) || storyActive
       || ["galleryAudio", "detailAudio", "deviceAudio"].some((id) => {
         const audio = $(id);
@@ -237,6 +247,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   }
 
   function showScreen(id) {
+    if (window.worldLife?.root.classList.contains("active")) window.worldLife.close();
     if (window.worldIntro?.isOpen() && id !== "gateScreen") window.worldIntro.dismiss();
     if (visitRoom.active) {
       visitRoom.active = false;
@@ -373,17 +384,13 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     worldLife.openMemory(worldState || {});
   }
 
-  function openLiuguangStation() {
-    worldLife.openStation({ worldState });
-  }
-
   function showStackchanThought(text) {
     const line = $("stackchanThoughtText");
     if (line && text) line.textContent = text;
   }
 
   function nextStackchanThought() {
-    const thoughts = palace?.world_life?.stackchan_thoughts || [];
+    const thoughts = palace?.world_intro?.companion_lines || [];
     if (!thoughts.length) return;
     worldLife.stackchanThoughtIndex = ((worldLife.stackchanThoughtIndex || 0) + 1) % thoughts.length;
     showStackchanThought(thoughts[worldLife.stackchanThoughtIndex]);
@@ -391,8 +398,8 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
 
   function setupStackchanConsciousness() {
     $("stackchanThoughtNext").onclick = nextStackchanThought;
-    $("stackchanCompanionBtn").onclick = () => openLiuguangStation();
-    const thoughts = palace?.world_life?.stackchan_thoughts || [];
+    $("stackchanCompanionBtn").onclick = nextStackchanThought;
+    const thoughts = palace?.world_intro?.companion_lines || [];
     if (thoughts.length) showStackchanThought(thoughts[0]);
     window.clearInterval(worldLife.thoughtTimer);
     worldLife.thoughtTimer = window.setInterval(() => {
@@ -1166,7 +1173,6 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     charactersById = palace.character_registry?.characters || {};
     worldIntro.configure(palace.world_intro || {});
     worldIntro.setDataReady();
-    worldLife.configure(palace.world_life || {});
     setupStackchanConsciousness();
     artifactOrder = galleries.flatMap((gallery) => gallery.artifacts.map((artifact) => artifact.id));
     $("mapTitle").innerText = palace.museum.title;
@@ -1267,11 +1273,11 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
 function showMapPlaceStatus(gallery) {
   const card = $("mapPlaceStatus");
   if (!card || !gallery) return;
-  $("mapPlaceType").textContent = "展馆 · 故人当前动态";
+  $("mapPlaceType").textContent = "展馆 · 同行人物";
   $("mapPlaceName").textContent = gallery.name;
   $("mapPlaceSummary").textContent = gallery.summary || gallery.zone || "";
   const mount = $("mapPlaceCharacters");
-  const statuses = palace?.world_life?.gallery_status?.[gallery.id] || [];
+  const statuses = [{ character_id: palace?.world_local_actors?.[gallery.id] || "display_officer" }, { character_id: "qianlong" }];
   mount.replaceChildren(...statuses.slice(0, 2).map((entry) => {
     const person = storyCharacter(entry.character_id);
     const item = document.createElement("div");
@@ -1283,7 +1289,7 @@ function showMapPlaceStatus(gallery) {
     const name = document.createElement("strong");
     name.textContent = person.name || entry.character_id;
     const status = document.createElement("span");
-    status.textContent = entry.status || "正在此处。";
+    status.textContent = entry.character_id === "qianlong" ? "宫廷使用与审美" : "本馆专题人物";
     copy.append(name, status);
     item.append(image, copy);
     return item;
@@ -1841,23 +1847,6 @@ setInterval(updateHeatLevels, 4000);
     $("storyChoices").replaceChildren(panel);
   }
 
-  async function showHumanBook() {
-    await loadWorldState();
-    const entries = worldState?.human_book?.entries || [];
-    $("humanBookPages").replaceChildren();
-    if (!entries.length) $("humanBookPages").textContent = "这一册，还在等今客写下第一封回信。";
-    entries.forEach((entry) => {
-      const section = document.createElement("section");
-      const title = document.createElement("h3"); title.textContent = "一器两心 · 今客来信";
-      const text = document.createElement("p"); text.textContent = entry.text;
-      const date = document.createElement("small"); date.textContent = `${new Date(entry.confirmed_at).toLocaleString()} · 今客原话，已确认留信`;
-      section.append(title, text, date); $("humanBookPages").append(section);
-    });
-    setOverlayActive($("humanBookOverlay"), true);
-  }
-  $("humanBookBtn").onclick = () => showHumanBook().catch(() => showPwaStatus("暂未接通《人间书》，请稍后重试。"));
-  $("roomHumanBookBtn").onclick = $("humanBookBtn").onclick;
-  $("humanBookClose").onclick = () => setOverlayActive($("humanBookOverlay"), false);
 
   function closeStory(keepBeat = false) {
     if (visitRoom.active) { visitRoom.leave(); return; }
@@ -3482,17 +3471,9 @@ function renderRelatedArtifacts() {
     event.preventDefault();
     openDeviceMode();
   };
-  $("worldLifeBtn").onclick = (event) => {
-    event.preventDefault();
-    worldLife.openHub({ worldState });
-  };
   $("memoryBookBtn").onclick = (event) => {
     event.preventDefault();
     openMemoryBook();
-  };
-  $("liuguangStationBtn").onclick = (event) => {
-    event.preventDefault();
-    openLiuguangStation();
   };
   $("backGateBtn").onclick = (event) => {
     event.preventDefault();
@@ -3696,7 +3677,6 @@ function renderRelatedArtifacts() {
       $("worldHostLine").innerText = lastEvent?.text || "朕在宫城各处都听得见。来客可随时叫住朕。";
     }
     startStackchanSync();
-    $("storyEntryBtn").disabled = false;
     $("entryStatus").textContent = "";
   }).catch(() => {
     worldIntro.setDataReady({ error: true });
@@ -3917,42 +3897,6 @@ $("gateIntroReplayBtn").addEventListener("click", (event) => {
   showScreen("mapScreen");
   worldIntro.open({ returning: false });
 });
-let prologueIndex = 0;
-function showPrologue(index) {
-  const narrative = palace.world_story_templates.narrative;
-  prologueIndex = Math.max(0, Math.min(index, narrative.prologue.length));
-  const passage = prologueIndex === narrative.prologue.length;
-  $("liuguangScreen").dataset.passage = String(passage);
-  const line = narrative.prologue[prologueIndex];
-  $("liuguangBackdrop").src = passage ? narrative.passage_image : narrative.entry_image;
-  $("liuguangBackdrop").alt = passage ? "光流与器物相连的两界通道，艺术化转场" : "云山宫阙间的留光境，艺术化序章";
-  $("liuguangSpeaker").textContent = passage ? "赴约 · 武英殿" : line.speaker;
-  $("liuguangLine").textContent = passage ? "信物已至。走吧，故人在等你。" : line.text;
-  $("liuguangProgress").textContent = passage ? "一器两心，窑火千年" : `序章 ${prologueIndex + 1}/${narrative.prologue.length}`;
-  $("liuguangNext").textContent = passage ? "叩门赴约 →" : "继续 →";
-  $("liuguangSkip").hidden = passage;
-  showScreen("liuguangScreen");
-  updateWorldState({ story_progress: { "liuguang-prologue": String(prologueIndex) } });
-  $("liuguangNext").focus();
-}
-function enterCeramicChapter() {
-  showScreen("mapScreen");
-  openGallery("ceramics");
-  setStoryArtifact("qing_imperial_porcelain");
-  visitRoom.cancel();
-  visitRoom.chapter = true;
-  visitRoom.mode("talk");
-  openStory();
-  visitRoom.heading();
-}
-$("storyEntryBtn").onclick = () => showPrologue(Number(worldState?.story_progress?.["liuguang-prologue"]) || 0);
-$("liuguangNext").onclick = () => {
-  if (prologueIndex >= palace.world_story_templates.narrative.prologue.length) enterCeramicChapter();
-  else showPrologue(prologueIndex + 1);
-};
-$("liuguangSkip").onclick = () => showPrologue(palace.world_story_templates.narrative.prologue.length);
-$("liuguangBack").onclick = () => prologueIndex > 0 ? showPrologue(prologueIndex - 1) : showScreen("gateScreen");
-$("liuguangBrowse").onclick = () => showScreen("mapScreen");
 
 $("resumeYesBtn").addEventListener("click", () => {
   setOverlayActive($("resumeDialogOverlay"), false);
@@ -3969,7 +3913,7 @@ $("resumeNoBtn").addEventListener("click", () => {
 });
 
 function activeDialog() {
-  if ($("humanBookOverlay").classList.contains("active")) return $("humanBookOverlay");
+  if (worldLife.root.classList.contains("active")) return worldLife.root;
   if ($("nftOverlay").classList.contains("active")) return $("nftOverlay");
   if (visitRoom.active && !$("roomInspector").hidden) return $("roomInspector");
   return document.querySelector('[role="dialog"].active');

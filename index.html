@@ -12,11 +12,12 @@
   <title>故人有约 · 故宫跨时空数字人</title>
   <link rel="stylesheet" href="/web/styles.css?v=20261206-character-integration-v30">
   <link rel="stylesheet" href="/web/story-stage.css?v=20261210-original-proportions-v1">
-  <link rel="stylesheet" href="/web/visit-room.css?v=20261210-original-proportions-v1">
-  <link rel="stylesheet" href="/web/world-intro.css?v=20261211-world-v1">
-  <link rel="stylesheet" href="/web/game-world.css?v=20261211-game-world-v1">
-  <link rel="stylesheet" href="/web/world-life.css?v=20261211-world-life-v1">
+  <link rel="stylesheet" href="/web/visit-room.css?v=20261211-visitor-replies-v2">
+  <link rel="stylesheet" href="/web/world-intro.css?v=20261211-shared-visit-v2">
+  <link rel="stylesheet" href="/web/game-world.css?v=20261211-shared-visit-v2">
+  <link rel="stylesheet" href="/web/world-life.css?v=20261211-shared-visit-v2">
   <link rel="stylesheet" href="/web/liuguang.css?v=20261211-demo-v1">
+  <link rel="stylesheet" href="/web/visitor-replies.css?v=20261211-visitor-replies-v3">
 </head>
 <body data-screen="gateScreen">
 <section id="gateScreen" class="screen gate active">
@@ -35,28 +36,9 @@
     <div class="gate-actions">
       <button type="button" class="primary-btn" id="enterBtn">今客，赴约</button>
       <button type="button" class="ghost-btn gate-replay-btn" id="gateIntroReplayBtn">重温两界来路</button>
-      <button type="button" class="ghost-btn" id="storyEntryBtn" disabled>进入陶瓷首章</button>
       <button type="button" class="text-btn" id="deviceModeBtn">讲解器模拟</button>
     </div>
     <p id="entryStatus" role="status">正在连接留光境…</p>
-  </div>
-</section>
-
-<section id="liuguangScreen" class="screen liuguang-scene" aria-label="故人有约序章">
-  <img id="liuguangBackdrop" class="liuguang-backdrop" src="/assets/liuguang-entry.jpg" alt="留光境序章画面">
-  <div class="liuguang-dialogue">
-    <div class="liuguang-heading"><strong id="liuguangSpeaker">StackChan</strong><span id="liuguangProgress"></span></div>
-    <p id="liuguangLine" aria-live="polite"></p>
-    <div class="liuguang-actions">
-      <button type="button" id="liuguangBack" class="text-btn">← 返回</button>
-      <button type="button" id="liuguangBrowse" class="text-btn">直接参观故宫</button>
-      <button type="button" id="liuguangSkip" class="text-btn">跳过序章</button>
-      <button type="button" id="liuguangNext" class="primary-btn">继续 →</button>
-    </div>
-  </div>
-  <div class="gate-signature">
-    <span>一封未寄出的信</span>
-    <strong>等一位来自今日的人</strong>
   </div>
 </section>
 
@@ -97,26 +79,21 @@
     <small id="wiTransitionText">让一封未寄出的信，替你叩开留光境的门。</small>
   </section>
 
-  <section class="wi-card wi-welcome" id="wiWelcome" hidden>
-    <div class="wi-speaker">
-      <img src="/assets/characters/stackchan-approved.webp" alt="StackChan 两界信使">
-      <div>
-        <span id="wiSpeakerRole">留光境 · 两界信使</span>
-        <strong id="wiSpeakerName">StackChan</strong>
+  <section class="wi-encounter" id="wiWelcome" hidden aria-label="与故人相遇">
+    <p class="wi-ambient" id="wiAmbient"></p>
+    <div class="wi-cast" id="wiCast"></div>
+    <div class="wi-conversation">
+      <div class="wi-speech" id="wiSpeech">
+        <div class="wi-speech-heading"><strong id="wiSpeakerName">StackChan</strong><span id="wiLineProgress"></span></div>
+        <p id="wiDialogue" aria-live="polite"></p>
       </div>
-    </div>
-    <div class="wi-dialogue" id="wiDialogue"></div>
-    <div class="wi-world-status">
-      <div>
-        <span>主线信物</span>
-        <strong id="wiQuestTitle">未寄出的人间书</strong>
+      <div class="visitor-replies" id="wiVisitorReplies" hidden></div>
+      <div class="wi-encounter-actions">
+        <button type="button" class="wi-text-action" id="wiPrevBtn" aria-label="上一句">←</button>
+        <button type="button" class="primary-btn" id="wiNextBtn">继续 →</button>
+        <button type="button" class="primary-btn" id="wiEnterBtn" hidden>一起进宫 →</button>
+        <button type="button" class="wi-text-action" id="wiReturnBtn">先选一座展馆</button>
       </div>
-      <p id="wiQuestSummary">游客每一次观察、提问与选择，都可能成为《人间书》中新的一页。</p>
-    </div>
-    <div class="wi-places" id="wiPlaces" aria-label="故人近况"></div>
-    <div class="wi-actions">
-      <button type="button" class="primary-btn" id="wiEnterBtn">随我去见见他们</button>
-      <button type="button" class="wi-text-action" id="wiReturnBtn">回到故宫地图</button>
     </div>
   </section>
 
@@ -145,7 +122,7 @@
     <div class="map-place-status-head"><span id="mapPlaceType">展馆</span><strong id="mapPlaceName"></strong></div>
     <p id="mapPlaceSummary"></p>
     <div id="mapPlaceCharacters"></div>
-    <small>点击可进入 · 这里显示故人的当前状态</small>
+    <small>入馆与他们一起观物</small>
   </aside>
   <div class="map-topbar">
     <div class="map-title">
@@ -160,12 +137,9 @@
       <p id="mapOpening">点击地图中的展馆入口，进入展馆内部。</p>
     </div>
     <div class="map-actions">
-      <button type="button" class="ghost-btn" id="worldLifeBtn">故人小院</button>
       <button type="button" class="ghost-btn" id="memoryBookBtn">人间书</button>
-      <button type="button" class="ghost-btn" id="liuguangStationBtn">留光驿</button>
       <button type="button" class="ghost-btn" id="itineraryBtn">路线奏折</button>
       <details class="map-menu"><summary class="ghost-btn">更多</summary><div class="map-menu-items">
-        <button type="button" class="ghost-btn" id="humanBookBtn">人间书</button>
         <button type="button" class="ghost-btn" id="arNavBtn">AR 导览</button>
         <div id="mapFontSlot"></div>
         <button type="button" class="text-btn" id="backGateBtn">退出</button>
@@ -196,12 +170,12 @@
     <span id="routeNoteText">地图为教学 Demo 示意，不是精确测绘图。</span>
   </div>
   <aside class="stackchan-companion" id="stackchanCompanion" aria-live="polite">
-    <button type="button" class="stackchan-companion-avatar" id="stackchanCompanionBtn" aria-label="前往留光驿">
+    <button type="button" class="stackchan-companion-avatar" id="stackchanCompanionBtn" aria-label="听 StackChan 说话">
       <img src="/assets/characters/stackchan-approved.webp" alt="StackChan">
     </button>
     <div class="stackchan-companion-bubble">
       <div><strong>StackChan</strong><button type="button" id="stackchanThoughtNext" aria-label="听下一句">···</button></div>
-      <p id="stackchanThoughtText">陛下昨天又在一幅画上题诗了，我劝了半天都没劝住……</p>
+      <p id="stackchanThoughtText">想先看哪一馆？我和你一起去。</p>
     </div>
   </aside>
 </section>
@@ -529,61 +503,17 @@
     <div class="world-life-glow" aria-hidden="true"></div>
     <header class="world-life-header">
       <div>
-        <span id="worldLifeEyebrow">留光境 · 故人居所</span>
-        <h2 id="worldLifeTitle">故人小院</h2>
-        <p id="worldLifeSubtitle">居所是故人生活的地方；展馆则是他们谈论器物的场所。</p>
+        <span id="worldLifeEyebrow">这一程的见闻</span>
+        <h2 id="worldLifeTitle">人间书</h2>
+        <p id="worldLifeSubtitle">与故人说过的话，都留在这一页。</p>
       </div>
       <div class="world-life-header-actions">
-        <button type="button" class="story-tool" id="worldLifeBackBtn" hidden>返回小院</button>
         <button type="button" class="story-close" id="worldLifeCloseBtn" aria-label="返回地图">×</button>
       </div>
     </header>
 
-    <section class="world-life-view world-life-hub" id="worldLifeHubView">
-      <div class="residence-grid" id="residenceGrid"></div>
-      <button type="button" class="world-life-memory-card" id="hubMemoryBtn">
-        <span>《人间书》</span>
-        <strong id="hubMemoryCount">还没有记录</strong>
-        <small>查看此前展馆中的真实提问、回答与到访顺序</small>
-      </button>
-    </section>
-
-    <section class="world-life-view world-life-story" id="worldLifeStoryView" hidden>
-      <div class="world-life-story-place" id="worldLifeStoryPlace">御赏斋</div>
-      <div class="world-life-story-actor">
-        <img id="worldLifeStoryPortrait" src="/assets/characters/qianlong-approved.webp" alt="">
-        <strong id="worldLifeStorySpeaker">乾隆皇帝</strong>
-      </div>
-      <article class="world-life-dialogue-card">
-        <p id="worldLifeAmbient"></p>
-        <blockquote id="worldLifeLine"></blockquote>
-        <div class="world-life-story-choices" id="worldLifeStoryChoices"></div>
-        <div class="world-life-story-controls">
-          <span id="worldLifeStoryProgress"></span>
-          <button type="button" class="primary-btn" id="worldLifeNextBtn">下一句</button>
-        </div>
-      </article>
-      <audio id="worldLifeAudio" preload="auto" hidden></audio>
-    </section>
-
-    <section class="world-life-view world-life-station" id="worldLifeStationView" hidden>
-      <div class="station-speaker">
-        <img src="/assets/characters/stackchan-approved.webp" alt="StackChan">
-        <div><span>留光境 · 两界信使</span><strong>StackChan</strong></div>
-      </div>
-      <p class="station-greeting">这里是留光驿。故人的来信、你走过的展馆和说过的话，都由我保管。</p>
-      <div class="station-letters" id="stationLetters"></div>
-      <div class="station-actions">
-        <button type="button" class="primary-btn" id="stationStoryBtn">听 StackChan 讲讲今日见闻</button>
-        <button type="button" class="ghost-btn" id="stationMemoryBtn">打开《人间书》</button>
-      </div>
-    </section>
-
-    <section class="world-life-view world-life-memory" id="worldLifeMemoryView" hidden>
-      <div class="world-life-memory-heading">
-        <div><span>当前会话 · 可追溯</span><h3>《人间书》</h3></div>
-        <small>只记录真实发生的参观、提问与回答，不跨游客共享。</small>
-      </div>
+    <audio id="worldLifeAudio" preload="auto" hidden></audio>
+    <section class="world-life-view world-life-memory" id="worldLifeMemoryView" tabindex="-1">
       <div class="world-life-memory-list" id="worldLifeMemoryList"></div>
     </section>
   </div>
@@ -634,7 +564,6 @@
       <div class="story-header-actions">
         <div class="room-modes" role="group" aria-label="参观重心">
           <button type="button" class="story-tool" id="roomBrowseBtn" aria-pressed="true">看文物</button>
-          <button type="button" class="story-tool" id="roomExploreBtn" aria-pressed="false">探索场景</button>
           <button type="button" class="story-tool" id="roomTalkBtn" aria-pressed="false" aria-label="与人物交流">交谈</button>
         </div>
         <button type="button" class="story-tool" id="roomInfoBtn" disabled>资料</button>
@@ -643,8 +572,7 @@
           <button type="button" class="story-tool" id="roomIntroBtn">重播接待</button>
           <button type="button" class="story-tool" id="roomCouncilBtn">听不同看法</button>
           <button type="button" class="story-tool" id="roomCameraBtn" title="实物观察"><img src="/assets/icons/camera.svg" alt="" width="18" height="18">实物观察</button>
-          <button type="button" class="story-tool" id="roomStoryBtn">继续参观故事</button>
-          <button type="button" class="story-tool" id="roomHumanBookBtn">人间书</button>
+          <button type="button" class="story-tool" id="roomStoryBtn">本馆故事</button>
           <button type="button" class="story-tool" id="roomCardBtn">本馆参观赠礼</button>
           <button type="button" class="story-tool" id="storyFullscreenBtn">浏览器全屏</button>
           <div class="room-directives" id="roomDirectives" role="group" aria-label="互动方式">
@@ -653,7 +581,6 @@
             <button type="button" class="story-tool" id="roomUnresolvedBtn">继续上次问题</button>
             <button type="button" class="story-tool" id="roomBuildingHistoryBtn">本殿古用途</button>
             <button type="button" class="story-tool" id="roomMemoryBookBtn">人间书</button>
-            <button type="button" class="story-tool" id="roomStationBtn">回留光驿</button>
           </div>
           <div class="room-scene-actions" id="roomSceneActions"></div>
           <div class="room-voice-status" id="roomVoiceStatus" role="status"></div>
@@ -689,6 +616,7 @@
       <div class="story-dialogue" id="storyDialogue" role="log" aria-live="off"></div>
     </aside>
     <div class="story-choice-panel">
+      <div class="visitor-replies" id="roomVisitorReplies" hidden></div>
       <form class="room-question" id="roomQuestionForm">
         <label class="room-target-label">点名<select id="roomTarget" aria-label="点名交谈对象"></select></label>
         <input id="roomQuestion" aria-label="围绕当前展馆或文物提问" placeholder="你想了解什么？" maxlength="600" autocomplete="off">
@@ -776,17 +704,13 @@
 </div>
 
 
-  <script src="/web/world-intro.js?v=20261211-integrated-v1" defer></script>
-  <script src="/web/world-life.js?v=20261211-integrated-v1" defer></script>
-  <script src="/web/story-stage.js?v=20261211-integrated-v1" defer></script>
+  <script src="/web/visitor-replies.js?v=20261211-visitor-replies-v2" defer></script>
+  <script src="/web/world-intro.js?v=20261211-visitor-replies-v2" defer></script>
+  <script src="/web/world-life.js?v=20261211-visitor-replies-v2" defer></script>
+  <script src="/web/story-stage.js?v=20261211-visitor-replies-v2" defer></script>
   <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
   <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>
-  <script src="/web/visit-room.js?v=20261211-integrated-v1" defer></script>
-  <script src="/web/app.js?v=20261211-integrated-v1" defer></script>
-<div class="human-book" id="humanBookOverlay" role="dialog" aria-modal="true" aria-labelledby="humanBookTitle" aria-hidden="true">
-  <article><header><h2 id="humanBookTitle">人间书</h2><button type="button" id="humanBookClose" aria-label="关闭人间书" title="关闭">×</button></header>
-    <div id="humanBookPages"></div>
-  </article>
-</div>
+  <script src="/web/visit-room.js?v=20261211-speaker-summons-v1" defer></script>
+  <script src="/web/app.js?v=20261211-visitor-replies-v2" defer></script>
 </body>
 </html>

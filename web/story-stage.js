@@ -1,7 +1,9 @@
 /* A cancellable, single-channel scene player. All motion is browser-only. */
 window.PalaceStoryStage = class PalaceStoryStage {
-  constructor({ character, apiBase, onLine, onPlayback, onComplete }) {
+  constructor({ character, apiBase, onLine, onPlayback, onComplete, onPresent = () => false }) {
     Object.assign(this, { character, apiBase, onLine, onPlayback, onComplete });
+    this.onPresent = onPresent;
+    this.awaitingReply = false;
     this.audio = document.getElementById('storyAudio');
     this.root = document.getElementById('storyActors');
     this.entered = new Set(['stackchan', 'visitor']);
@@ -17,6 +19,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.walkActors = new Set();
     this.actorPositions = new Map();
     this.walkTimers = new Map();
+    this.speechMotionFrame = 0;
     this.speechResize = new ResizeObserver(() => this.fitSpeech());
     this.speechResize.observe(document.getElementById('storyScene'));
     this.speechFonts = new MutationObserver(() => this.fitSpeech());
@@ -42,6 +45,8 @@ window.PalaceStoryStage = class PalaceStoryStage {
     clearTimeout(this.timer);
     this.walkTimers.forEach((timer) => clearTimeout(timer));
     this.walkTimers.clear();
+    if (this.speechMotionFrame) cancelAnimationFrame(this.speechMotionFrame);
+    this.speechMotionFrame = 0;
     this.audio.onended = this.audio.onerror = this.audio.onplay = this.audio.onpause = null;
     this.audio.oncanplay = null;
     this.audio.pause();
@@ -164,11 +169,17 @@ window.PalaceStoryStage = class PalaceStoryStage {
     const portrait = parseFloat(getComputedStyle(actor.querySelector('img')).height) || 0;
     const gap = parseFloat(getComputedStyle(actor).rowGap) || 0;
     const fixed = actor.querySelector('.story-actor-name').getBoundingClientRect().height + gap * 2;
-    const minimumPortrait = Math.min(portrait, 110, this.root.clientHeight * .25);
-    const budget = this.root.clientHeight - fixed - minimumPortrait;
+    const clearance = parseFloat(getComputedStyle(bubble).marginBottom) || 0;
+    const availableHeight = this.autoStage ? this.root.clientHeight * .88 - 12 - clearance : this.root.clientHeight;
     navigation.hidden = true;
     text.textContent = this.speechText;
     this.speechPages = [this.speechText];
+    const fullHeight = bubble.getBoundingClientRect().height;
+    const lineHeight = parseFloat(getComputedStyle(text).lineHeight) || 24;
+    const readableBubble = Math.min(fullHeight, fullHeight - text.getBoundingClientRect().height + lineHeight * 2 + 40);
+    const minimumPortrait = Math.min(portrait, 110, this.root.clientHeight * .25,
+      Math.max(0, availableHeight - fixed - readableBubble));
+    const budget = availableHeight - fixed - minimumPortrait;
     // Measure actual text at the selected font size; long lines page without scrolling or changing audio.
     if (bubble.getBoundingClientRect().height > budget + 1) {
       navigation.hidden = false;
@@ -194,9 +205,10 @@ window.PalaceStoryStage = class PalaceStoryStage {
       }
     }
     this.showSpeechPage(Math.min(this.speechPageIndex || 0, this.speechPages.length - 1));
-    const available = this.root.clientHeight - fixed - bubble.getBoundingClientRect().height;
+    const available = availableHeight - fixed - bubble.getBoundingClientRect().height;
     const autoLimit = this.autoStage ? this.root.clientHeight * .46 : available;
     this.root.style.setProperty('--fitted-portrait-height', `${Math.max(0, Math.min(portrait, available, autoLimit))}px`);
+    if (this.autoStage) this.positionSpeech();
     if (this.autoStage) requestAnimationFrame(() => this.clampActorToStage(actor));
   }
 
@@ -210,6 +222,28 @@ window.PalaceStoryStage = class PalaceStoryStage {
     navigation.querySelector('span').textContent = `${index + 1}/${this.speechPages.length}`;
     navigation.firstElementChild.disabled = index === 0;
     navigation.lastElementChild.disabled = index === this.speechPages.length - 1;
+  }
+
+  positionSpeech() {
+    const actor = this.root.querySelector('.speaking');
+    if (!actor || !this.autoStage || !this.root.clientWidth) return;
+    const bubble = actor.querySelector('.story-speech');
+    const root = this.root.getBoundingClientRect();
+    const rect = actor.getBoundingClientRect();
+    const width = bubble.getBoundingClientRect().width;
+    const center = rect.left + rect.width / 2 - root.left;
+    const bounded = Math.max(width / 2 + 8, Math.min(root.width - width / 2 - 8, center));
+    bubble.style.setProperty('--speech-offset-x', `${bounded - center}px`);
+  }
+
+  trackSpeechMotion() {
+    if (this.speechMotionFrame) return;
+    const tick = () => {
+      this.speechMotionFrame = 0;
+      this.positionSpeech();
+      if (this.walkTimers.size) this.speechMotionFrame = requestAnimationFrame(tick);
+    };
+    this.speechMotionFrame = requestAnimationFrame(tick);
   }
 
   ensureActor(characterId) {
@@ -284,16 +318,15 @@ window.PalaceStoryStage = class PalaceStoryStage {
   autoPositionFor(characterId, line) {
     const speaker = line.character_id;
     const speakerRight = speaker !== "visitor" && speaker !== "stackchan";
-    const compact = window.innerWidth <= 760;
     if (characterId === speaker) {
       return {
         x: speaker === "visitor" ? 28 : speaker === "stackchan" ? 22 : 72,
-        y: compact ? 94 : speaker === "stackchan" ? 53 : 54,
+        y: 88,
       };
     }
     return {
       x: speakerRight ? 28 : 72,
-      y: compact ? 95 : characterId === "stackchan" ? 54 : 55,
+      y: 90,
     };
   }
 
@@ -319,6 +352,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
         actor.classList.remove("is-walking");
         this.walkTimers.delete(actor.dataset.characterId);
       }, 820));
+      this.trackSpeechMotion();
     }
     actor.style.setProperty("--actor-x", `${safeX}%`);
     actor.style.setProperty("--actor-y", `${safeY}%`);
@@ -377,6 +411,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.finished = false;
     const line = this.lines[index];
     this.render(line);
+    this.awaitingReply = Boolean(this.onPresent(line));
     this.onPlayback('displayed', line);
     if (record) this.onLine(line);
     const name = this.character(line.character_id).name;
@@ -414,7 +449,8 @@ window.PalaceStoryStage = class PalaceStoryStage {
       if (!current()) return;
       this.root.querySelector('.speaking')?.classList.remove('voicing');
       this.onPlayback('completed', line);
-      if (index < this.lines.length - 1) {
+      if (this.awaitingReply) this.status('轮到你接话');
+      else if (index < this.lines.length - 1) {
         this.status('对方正在接话……');
         this.timer = setTimeout(() => { if (current() && !this.paused) this.next(); }, 650);
       } else this.complete();
@@ -422,7 +458,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     if (this.paused) this.status('已暂停');
     else {
       const ready = await this.waitUntilPlayable(current);
-      if (!current()) return;
+      if (!current() || this.paused) return;
       if (!ready) {
         this.status('语音准备超时，可阅读气泡或点击重听');
         this.onPlayback('failed', line);
@@ -461,6 +497,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     const epoch = this.epoch;
     const token = this.lineToken;
     current ||= () => epoch === this.epoch && token === this.lineToken;
+    if (!current() || this.paused) return;
     try {
       await this.audio.play();
     } catch {
@@ -471,6 +508,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
   }
 
   complete() {
+    if (this.awaitingReply) { this.status('轮到你接话'); return; }
     this.finished = true;
     this.status('轮到来客作选择');
     this.onComplete();

@@ -10,7 +10,10 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     const cases = [{ width: 1272, height: 668, scale: 1 }, { width: 1272, height: 668, scale: 1.4 },
       { width: 2544, height: 1336, scale: 1 }, { width: 1024, height: 576, scale: 1.4 },
       { width: 390, height: 844, scale: 1.4 }, { width: 320, height: 740, scale: 1.4 }, { width: 844, height: 390, scale: 1 }];
-    for (const viewport of process.env.ROOM_LAYOUT_FIRST_CASE ? cases.slice(0, 1) : cases) {
+    const selected = process.env.ROOM_LAYOUT_FIRST_CASE ? cases.slice(0, 1)
+      : process.env.ROOM_LAYOUT_WIDTH ? cases.filter((item) => item.width === Number(process.env.ROOM_LAYOUT_WIDTH)) : cases;
+    assert(selected.length > 0, 'No matching layout viewport');
+    for (const viewport of selected) {
       const page = await browser.newPage({ viewport, serviceWorkers: 'block' });
       let voices = 0;
       await page.addInitScript((scale) => localStorage.setItem('palaceAgentFontScale', String(scale)), viewport.scale);
@@ -97,6 +100,14 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
         if (speech.scroll) problems.push('long_speech_scroll');
         if (speech.bubble.top < speech.scene.top - 1 || speech.bubble.bottom > speech.scene.bottom + 1 || speech.name.top < speech.scene.top - 1 || speech.text.top < speech.scene.top - 1) problems.push('speech_under_header');
         if (speech.bubble.left < -1 || speech.bubble.right > viewport.width + 1) problems.push('speech_horizontal_overflow');
+        const castContained = await page.evaluate(() => {
+          const scene = document.querySelector('#storyScene').getBoundingClientRect();
+          return [...document.querySelectorAll('#storyActors .story-actor img, #storyActors .story-actor-name')].every((node) => {
+            const rect = node.getBoundingClientRect();
+            return rect.top >= scene.top - 1 && rect.bottom <= scene.bottom + 1 && rect.left >= -1 && rect.right <= innerWidth + 1;
+          });
+        });
+        if (!castContained) problems.push('actor_or_name_clipped');
         const paged = await page.evaluate(() => {
           const full = storyStage.speechPages.join('');
           let contained = true;
