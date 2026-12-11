@@ -1,0 +1,235 @@
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+import app as application
+from palace_services.living_world import (
+    advance_living_world,
+    fallback_living_utterance,
+    initialize_living_world,
+    living_snapshot,
+    temporal_action_violation,
+)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+START_MS = 1_800_000_000_000
+
+
+class LivingWorldEngineTests(unittest.TestCase):
+    def setUp(self):
+        self.config = json.loads(
+            (ROOT / "data" / "living_world.json").read_text(encoding="utf-8")
+        )
+        self.characters = application.load_character_registry()["characters"]
+
+    def test_time_changes_activity_without_story_beats(self):
+        living = initialize_living_world(
+            "living-engine",
+            self.config,
+            self.characters,
+            START_MS,
+        )
+        before = copy.deepcopy(living["actors"])
+        self.assertNotIn("story_beat", living)
+        self.assertNotIn("stories", living)
+        advance_living_world(
+            living,
+            self.config,
+            self.characters,
+            START_MS + 600_000,
+        )
+        after = living["actors"]
+        self.assertGreater(living["sim_minute"], 490)
+        self.assertTrue(
+            any(
+                before[actor_id]["activity_id"] != actor["activity_id"]
+                for actor_id, actor in after.items()
+            )
+            or any(event["type"] in {"activity", "move", "encounter"} for event in living["events"])
+        )
+        self.assertTrue(living["events"])
+        self.assertGreater(len(living["letters"]), 2)
+
+    def test_each_session_develops_its_own_state(self):
+        left = initialize_living_world("independent-left", self.config, self.characters, START_MS)
+        right = initialize_living_world("independent-right", self.config, self.characters, START_MS)
+        advance_living_world(left, self.config, self.characters, START_MS + 180_000)
+        advance_living_world(right, self.config, self.characters, START_MS + 180_000)
+        left_state = {
+            actor_id: (actor["location_id"], actor["activity_id"])
+            for actor_id, actor in left["actors"].items()
+        }
+        right_state = {
+            actor_id: (actor["location_id"], actor["activity_id"])
+            for actor_id, actor in right["actors"].items()
+        }
+        self.assertNotEqual(left_state, right_state)
+        self.assertEqual(living_snapshot(left, self.config, self.characters)["session_id"], "independent-left")
+
+    def test_appearance_question_uses_project_costume_description(self):
+        living = initialize_living_world("appearance", self.config, self.characters, START_MS)
+        appearance = {
+            actor_id: actor.get("appearance") or {}
+            for actor_id, actor in self.characters.items()
+        }
+        text = fallback_living_utterance(
+            living,
+            self.characters,
+            appearance,
+            actor_id="qianlong",
+            location_id="yushang_zhai",
+            user_text="为什么穿这件衣服？",
+            trigger="residence_question",
+        )
+        self.assertIn("项目形象", text)
+        self.assertIn("明黄", text)
+
+    def test_historical_people_cannot_perform_modern_actions(self):
+        self.assertEqual(
+            temporal_action_violation(
+                self.config,
+                "qianlong",
+                "朕刚拿起手机看了看，又自拍了一张。",
+            ),
+            "拿起手机",
+        )
+        self.assertIsNone(
+            temporal_action_violation(
+                self.config,
+                "qianlong",
+                "朕不知手机为何物，也不会拍照。",
+            )
+        )
+        self.assertIsNone(
+            temporal_action_violation(
+                self.config,
+                "stackchan",
+                "我整理了一条设备记录。",
+            )
+        )
+        for actor_id, actor in self.config["actors"].items():
+            for activity in actor["activities"]:
+                self.assertIsNone(
+                    temporal_action_violation(
+                        self.config,
+                        actor_id,
+                        activity["label"],
+                    ),
+                    activity,
+                )
+
+
+class LivingWorldApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.original_db = application.STATE_DB_PATH
+        application.STATE_DB_PATH = Path(self.temp.name) / "state.db"
+        application.init_state_db()
+        self.client = TestClient(application.app)
+
+    def tearDown(self):
+        application.STATE_DB_PATH = self.original_db
+        self.temp.cleanup()
+
+    def test_snapshot_advances_and_actions_generate_situated_dialogue(self):
+        with patch.object(application.ai_service, "api_key", ""):
+            first = self.client.get("/api/world/living?session_id=living-api")
+            self.assertEqual(first.status_code, 200, first.text)
+            payload = first.json()
+            self.assertEqual(len(payload["actors"]), 12)
+            self.assertTrue(payload["clock"]["label"])
+            self.assertTrue(payload["letters"])
+            qianlong_location = payload["actors"]["qianlong"]["location_id"]
+            letter_id = payload["letters"][0]["id"]
+            opened = self.client.post(
+                "/api/world/living/action",
+                json={
+                    "session_id": "living-api",
+                    "action": "read_letter",
+                    "letter_id": letter_id,
+                },
+            )
+            self.assertEqual(opened.status_code, 200, opened.text)
+            self.assertTrue(next(item for item in opened.json()["living"]["letters"] if item["id"] == letter_id)["read"])
+            acted = self.client.post(
+                "/api/world/living/action",
+                json={
+                    "session_id": "living-api",
+                    "action": "ask",
+                    "location_id": qianlong_location,
+                    "character_id": "qianlong",
+                    "text": "为什么穿这件衣服？",
+                    "trigger": "residence_question",
+                },
+            )
+            self.assertEqual(acted.status_code, 200, acted.text)
+            body = acted.json()
+            self.assertEqual(body["utterance"]["actor_id"], "qianlong")
+            self.assertEqual(body["utterance"]["source"], "simulation")
+            self.assertIn("项目形象", body["utterance"]["text"])
+            state = application.read_world_state("living-api")
+            self.assertFalse(state["story_progress"])
+            self.assertEqual(state["living_world"]["visitor"]["location_id"], qianlong_location)
+            self.assertTrue(
+                any(event["type"] == "living_dialogue" for event in state["memory_events"])
+            )
+
+    def test_wait_advances_the_clock(self):
+        before = self.client.get("/api/world/living?session_id=living-wait").json()
+        after = self.client.post(
+            "/api/world/living/action",
+            json={
+                "session_id": "living-wait",
+                "action": "wait",
+                "location_id": "guren_ting",
+            },
+        )
+        self.assertEqual(after.status_code, 200, after.text)
+        self.assertGreater(
+            after.json()["living"]["clock"]["day"] * 1440
+            + after.json()["living"]["clock"]["minute_of_day"],
+            before["clock"]["day"] * 1440 + before["clock"]["minute_of_day"],
+        )
+
+    def test_model_output_with_anachronistic_action_is_rejected(self):
+        with patch.object(application.ai_service, "api_key", "test-key"):
+            first = self.client.get("/api/world/living?session_id=period-guard").json()
+            location = first["actors"]["qianlong"]["location_id"]
+
+            async def fake_complete(*_args, **_kwargs):
+                return SimpleNamespace(
+                    choices=[
+                        SimpleNamespace(
+                            message=SimpleNamespace(
+                                content="朕刚拿起手机看了看，又自拍了一张。"
+                            )
+                        )
+                    ]
+                )
+
+            with patch.object(application.ai_service, "complete", new=fake_complete):
+                response = self.client.post(
+                    "/api/world/living/action",
+                    json={
+                        "session_id": "period-guard",
+                        "action": "observe",
+                        "location_id": location,
+                        "character_id": "qianlong",
+                    },
+                )
+        self.assertEqual(response.status_code, 200, response.text)
+        utterance = response.json()["utterance"]
+        self.assertEqual(utterance["source"], "period_guard")
+        self.assertNotIn("手机", utterance["text"])
+        self.assertNotIn("自拍", utterance["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()

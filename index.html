@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/web/visit-room.css?v=20261211-visitor-replies-v2">
   <link rel="stylesheet" href="/web/world-intro.css?v=20261211-shared-visit-v2">
   <link rel="stylesheet" href="/web/game-world.css?v=20261211-shared-visit-v2">
-  <link rel="stylesheet" href="/web/world-life.css?v=20261212-readability-voice-v2">
+  <link rel="stylesheet" href="/web/world-life.css?v=20261212-living-world-observer-v1">
   <link rel="stylesheet" href="/web/liuguang.css?v=20261211-approved-gameplay-v1">
   <link rel="stylesheet" href="/web/visitor-replies.css?v=20261211-visitor-replies-v3">
 </head>
@@ -516,7 +516,12 @@
     </header>
 
     <section class="world-life-view world-life-hub" id="worldLifeHubView">
+      <div class="world-life-clock" aria-live="polite">
+        <span id="worldLifeClock">留光历 · 正在读取</span>
+        <small id="worldLifeClockNote">人物会自行移动、停留和改变手头的事</small>
+      </div>
       <div class="residence-grid" id="residenceGrid"></div>
+      <div class="world-life-feed" id="worldLifeFeed" aria-live="polite"></div>
       <button type="button" class="world-life-memory-card" id="hubMemoryBtn">
         <span>《人间书》</span>
         <strong id="hubMemoryCount">还没有记录</strong>
@@ -533,10 +538,11 @@
       <article class="world-life-dialogue-card">
         <p id="worldLifeAmbient"></p>
         <blockquote id="worldLifeLine"></blockquote>
-        <div class="world-life-story-choices" id="worldLifeStoryChoices"></div>
+        <div class="world-life-room-cast" id="worldLifeRoomCast" aria-label="此刻在屋内的人物"></div>
+        <p class="world-life-observer-note">只观察 · 人物自行活动与说话，不需要你推进剧情</p>
         <div class="world-life-story-controls">
           <span id="worldLifeStoryProgress"></span>
-          <button type="button" class="primary-btn" id="worldLifeNextBtn">下一句</button>
+          <button type="button" class="primary-btn" id="worldLifeNextBtn">继续观察</button>
         </div>
       </article>
     </section>
@@ -546,10 +552,12 @@
         <img src="/assets/characters/stackchan-approved.webp" alt="StackChan">
         <div><span>留光境 · 两界信使</span><strong>StackChan</strong></div>
       </div>
-      <p class="station-greeting">这里是留光驿。故人的来信、你走过的展馆和说过的话，都由我保管。</p>
+      <p class="station-greeting" id="stationGreeting">这里是留光驿。故人的来信、你走过的展馆和说过的话，都由我保管。</p>
       <div class="station-letters" id="stationLetters"></div>
+      <div class="station-timeline" id="stationTimeline" aria-live="polite"></div>
       <div class="station-actions">
-        <button type="button" class="primary-btn" id="stationStoryBtn">听 StackChan 讲讲今日见闻</button>
+        <button type="button" class="primary-btn" id="stationStoryBtn">问问 StackChan 刚才发生了什么</button>
+        <button type="button" class="ghost-btn" id="stationWaitBtn">让时间走一会儿</button>
         <button type="button" class="ghost-btn" id="stationMemoryBtn">打开《人间书》</button>
       </div>
     </section>
@@ -750,11 +758,11 @@
 
   <script src="/web/visitor-replies.js?v=20261211-visitor-replies-v2" defer></script>
   <script src="/web/world-intro.js?v=20261211-visitor-replies-v2" defer></script>
-  <script src="/web/world-life.js?v=20261211-visitor-replies-v2" defer></script>
+  <script src="/web/world-life.js?v=20261212-living-world-observer-v1" defer></script>
   <script src="/web/story-stage.js?v=20261212-readability-voice-v2" defer></script>
   <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
   <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>
   <script src="/web/visit-room.js?v=20261211-approved-gameplay-v1" defer></script>
-  <script src="/web/app.js?v=20261211-approved-gameplay-v1" defer></script>
+  <script src="/web/app.js?v=20261212-living-world-observer-v1" defer></script>
 </body>
 </html>

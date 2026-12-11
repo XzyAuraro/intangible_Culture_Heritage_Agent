@@ -152,6 +152,7 @@
 
 .map-status-character strong { display: block; color: #f3d38d; font-size: 14px; }
 .map-status-character span { color: #d2ddd4; font-size: 13px; line-height: 1.55; }
+.map-status-empty { margin: 10px 0 0; color: #c4d1c7; font-size: 13px; line-height: 1.6; }
 
 .stackchan-companion {
   position: absolute;
@@ -270,6 +271,22 @@
 
 .world-life-view[hidden] { display: none; }
 
+.world-life-clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1040px;
+  margin-bottom: 14px;
+  padding: 10px 13px;
+  color: #f0d79b;
+  border: 1px solid rgba(231, 200, 134, .28);
+  background: rgba(12, 32, 26, .72);
+}
+
+.world-life-clock span { font-size: 16px; letter-spacing: .04em; }
+.world-life-clock small { color: #c7d7ca; font-size: 12px; line-height: 1.5; }
+
 .residence-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -332,6 +349,22 @@
 .world-life-memory-card small { display: block; font-size: 12px; line-height: 1.6; }
 .world-life-memory-card strong { display: block; margin: 3px 0; color: #efd08c; font-size: 18px; }
 
+.world-life-feed {
+  display: grid;
+  gap: 6px;
+  max-width: 1040px;
+  margin-top: 16px;
+  padding: 13px 16px;
+  color: #e9dec4;
+  border: 1px solid rgba(231, 200, 134, .24);
+  background: rgba(12, 32, 26, .72);
+}
+
+.world-life-feed:empty { display: none; }
+.world-life-feed-item { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.world-life-feed-item span { color: #d9bf83; font-size: 12px; }
+.world-life-feed-item p { margin: 0; font-size: 14px; line-height: 1.65; }
+
 .world-life-story {
   display: grid;
   grid-template-columns: minmax(220px, 34%) minmax(0, 1fr);
@@ -391,6 +424,11 @@
 .world-life-dialogue-card blockquote { min-height: 90px; margin: 0 0 18px; color: #2f4940; font-size: clamp(16px, 2vw, 21px); line-height: 1.8; }
 .world-life-story-choices { display: grid; gap: 7px; margin-bottom: 14px; }
 .world-life-story-choices button { padding: 11px 13px; color: #7f3c30; border: 1px solid rgba(133, 93, 45, .32); background: rgba(245, 234, 205, .78); font-size: 15px; text-align: left; }
+.world-life-room-cast { display: flex; flex-wrap: wrap; gap: 7px; margin: 4px 0 12px; }
+.world-life-room-person { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 4px 9px 4px 5px; color: #4c5c53; border: 1px solid rgba(108, 125, 108, .24); border-radius: 20px; background: rgba(245, 239, 218, .72); font-size: 13px; text-align: left; }
+.world-life-room-person.active { color: #71372d; border-color: rgba(142, 63, 52, .48); background: rgba(249, 232, 196, .92); }
+.world-life-room-person img { width: 28px; height: 32px; object-fit: contain; object-position: bottom; }
+.world-life-observer-note { margin: 0 0 12px; color: #718078; font-size: 13px; line-height: 1.6; }
 .world-life-story-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .world-life-story-controls span { color: #8a6f46; font-size: 12px; }
 
@@ -412,6 +450,15 @@
 .station-letter span { color: #8d3f34; font-size: 13px; }
 .station-letter strong { display: block; margin: 5px 0 8px; font-size: 18px; }
 .station-letter p { margin: 0; color: #56645e; font-size: 16px; line-height: 1.8; }
+.station-letter.is-unread { border-color: rgba(142, 63, 52, .46); box-shadow: inset 3px 0 #9a4f34; }
+.station-letter-actions { margin-top: 8px; text-align: right; }
+.station-letter-actions button { color: #7c392f; font-size: 13px; }
+.station-empty { color: #66766d; font-size: 14px; line-height: 1.7; }
+.station-timeline { display: grid; gap: 7px; margin: 16px 0; padding: 12px 14px; border: 1px solid rgba(116, 88, 47, .18); background: rgba(255, 252, 240, .66); }
+.station-timeline:empty { display: none; }
+.station-timeline-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 9px; align-items: baseline; }
+.station-timeline-row span { color: #8d3f34; font-size: 12px; }
+.station-timeline-row p { margin: 0; color: #40564c; font-size: 14px; line-height: 1.6; }
 .station-actions { display: flex; flex-wrap: wrap; gap: 9px; }
 .station-actions button { font-size: 15px; }
 
@@ -446,6 +493,7 @@
   .world-life-header { padding: 16px 14px; }
   .world-life-header p { display: none; }
   .world-life-view { inset: 88px 12px 16px; }
+  .world-life-clock { align-items: flex-start; flex-direction: column; gap: 3px; }
   .residence-grid { grid-template-columns: 1fr; }
   .residence-card { min-height: 150px; padding: 14px; }
   .residence-card img { width: 85px; height: 120px; }
@@ -455,6 +503,8 @@
   .world-life-story-actor img { height: 42vh; opacity: .72; }
   .world-life-story-actor strong { display: none; }
   .world-life-dialogue-card { z-index: 2; margin: 0; }
+  .world-life-room-cast { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .world-life-room-person { width: 100%; border-radius: 5px; }
   .station-letters { grid-template-columns: 1fr; }
   .memory-entry { grid-template-columns: 1fr; gap: 4px; }
 }

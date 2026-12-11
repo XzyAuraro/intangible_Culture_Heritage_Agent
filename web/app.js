@@ -41,6 +41,9 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   let evidenceItems = { visible: [], documented: [], uncertain: [] };
   let charactersById = {};
   let worldState = null;
+  let livingWorld = null;
+  let livingPollTimer = null;
+  let lastLivingEventId = null;
   let storyActive = false;
   let storyInitiativeTimer = null;
   let storyDialogue = [];
@@ -52,7 +55,6 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   let worldTurnHistory = [];
   let lastWorldLocationId = null;
   let lastWorldArtifactId = null;
-  let worldIdleTimer = null;
   let worldSpeechToken = 0;
   let worldPetDrag = null;
   let worldPetReactionIndex = 0;
@@ -151,6 +153,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   const worldLife = new window.PalaceWorldLife({
     character: storyCharacter,
     apiBase: API_BASE,
+    sessionId,
     galleryName: (id) => galleries.find((gallery) => gallery.id === id)?.name || id,
     onOpen() { cancelActiveRequest(); visitRoom.menuClose(); },
     onClose: () => {
@@ -385,7 +388,8 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     worldLife.openMemory(worldState || {});
   }
 
-  function openLiuguangStation() {
+  async function openLiuguangStation() {
+    await loadLivingWorld();
     worldLife.openStation({ worldState });
   }
 
@@ -394,24 +398,53 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     if (line && text) line.textContent = text;
   }
 
-  function nextStackchanThought() {
-    const thoughts = palace?.world_life?.stackchan_thoughts || palace?.world_intro?.companion_lines || [];
-    if (!thoughts.length) return;
-    worldLife.stackchanThoughtIndex = ((worldLife.stackchanThoughtIndex || 0) + 1) % thoughts.length;
-    showStackchanThought(thoughts[worldLife.stackchanThoughtIndex]);
+  async function loadLivingWorld({ announce = false } = {}) {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/world/living?session_id=${encodeURIComponent(sessionId)}`,
+        { cache: "no-store" }
+      );
+      if (!response.ok) return livingWorld;
+      const next = await response.json();
+      livingWorld = next;
+      worldLife.updateLiving(next);
+      const latestId = next.stackchan?.latest_event_id || null;
+      const changed = latestId && latestId !== lastLivingEventId;
+      if (changed) lastLivingEventId = latestId;
+      if (announce && changed && activeScreenId() === "mapScreen"
+        && !worldLife.root.classList.contains("active")
+        && next.stackchan?.latest_observation) {
+        showStackchanThought(next.stackchan.latest_observation);
+      }
+    } catch (err) {
+      // The living world is an enhancement; the map and galleries stay usable without it.
+    }
+    return livingWorld;
+  }
+
+  async function askLivingStackchan() {
+    const button = $("stackchanThoughtNext");
+    if (button) button.disabled = true;
+    const result = await worldLife.livingAction("companion", {
+      locationId: "map",
+      characterId: "stackchan",
+      trigger: "map_companion_click",
+    });
+    if (button) button.disabled = false;
+    if (result?.utterance?.text) {
+      showStackchanThought(result.utterance.text);
+      worldLife.playAudio({ character_id: "stackchan", text: result.utterance.text });
+    }
   }
 
   function setupStackchanConsciousness() {
-    $("stackchanThoughtNext").onclick = nextStackchanThought;
-    $("stackchanCompanionBtn").onclick = nextStackchanThought;
-    const thoughts = palace?.world_life?.stackchan_thoughts || palace?.world_intro?.companion_lines || [];
-    if (thoughts.length) showStackchanThought(thoughts[0]);
-    window.clearInterval(worldLife.thoughtTimer);
-    worldLife.thoughtTimer = window.setInterval(() => {
-      if (activeScreenId() === "mapScreen" && !worldLife.root.classList.contains("active")) {
-        nextStackchanThought();
-      }
-    }, 18000);
+    $("stackchanThoughtNext").onclick = askLivingStackchan;
+    $("stackchanCompanionBtn").onclick = askLivingStackchan;
+    showStackchanThought("留光境里的时间正在往前走。我会记下真正发生的事。");
+    window.clearInterval(livingPollTimer);
+    livingPollTimer = window.setInterval(() => {
+      if (!document.hidden) loadLivingWorld({ announce: true });
+    }, 12000);
   }
 
   async function updateWorldState(patch = {}, event = null) {
@@ -550,14 +583,6 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     } catch (err) {
       return null;
     }
-  }
-
-  function scheduleWorldIdlePrompt() {
-    window.clearTimeout(worldIdleTimer);
-    worldIdleTimer = window.setTimeout(() => {
-      if (storyActive || activeScreenId() === "gateScreen") return;
-      triggerWorldEvent("idle_prompt");
-    }, 18000);
   }
 
   function clampWorldPetPosition(left, top) {
@@ -1283,11 +1308,17 @@ function showMapPlaceStatus(gallery) {
   $("mapPlaceName").textContent = gallery.name;
   $("mapPlaceSummary").textContent = gallery.summary || gallery.zone || "";
   const mount = $("mapPlaceCharacters");
-  const statuses = palace?.world_life?.gallery_status?.[gallery.id] || [
-    { character_id: palace?.world_local_actors?.[gallery.id] || "display_officer", status: "本馆专题人物" },
-    { character_id: "qianlong", status: "宫廷使用与审美" },
-  ];
-  mount.replaceChildren(...statuses.slice(0, 2).map((entry) => {
+  const liveLocation = livingWorld?.locations?.[gallery.id];
+  const present = liveLocation?.actors || [];
+  if (!present.length) {
+    const empty = document.createElement("p");
+    empty.className = "map-status-empty";
+    empty.textContent = "此刻没有人物停留，馆内展物仍可参观。";
+    mount.replaceChildren(empty);
+    card.hidden = false;
+    return;
+  }
+  mount.replaceChildren(...present.slice(0, 3).map((entry) => {
     const person = storyCharacter(entry.character_id);
     const item = document.createElement("div");
     item.className = "map-status-character";
@@ -1298,7 +1329,7 @@ function showMapPlaceStatus(gallery) {
     const name = document.createElement("strong");
     name.textContent = person.name || entry.character_id;
     const status = document.createElement("span");
-    status.textContent = entry.status || (entry.character_id === "qianlong" ? "宫廷使用与审美" : "本馆专题人物");
+    status.textContent = `${entry.activity_label || "做着自己的事"} · ${entry.mood || "平静"}`;
     copy.append(name, status);
     item.append(image, copy);
     return item;
@@ -2538,6 +2569,10 @@ function updatePinVisitedState() {
     prepareGalleryView(galleryId);
     cancelNftReveal();
     visitRoom.enter(activeGallery, options);
+    worldLife.livingAction("hover", {
+      locationId: galleryId,
+      trigger: "gallery_enter",
+    });
   }
 
   function prepareGalleryView(galleryId) {
@@ -2867,7 +2902,6 @@ function renderRelatedArtifacts() {
       triggerWorldEvent("artifact_select");
     }
     lastWorldArtifactId = activeArtifact.id;
-    scheduleWorldIdlePrompt();
   }
 
   function applyStackchanState(state) {
@@ -3484,8 +3518,9 @@ function renderRelatedArtifacts() {
     event.preventDefault();
     openMemoryBook();
   };
-  $("worldLifeBtn").onclick = (event) => {
+  $("worldLifeBtn").onclick = async (event) => {
     event.preventDefault();
+    await loadLivingWorld();
     worldLife.openHub({ worldState });
   };
   $("liuguangStationBtn").onclick = (event) => {
@@ -3680,6 +3715,7 @@ function renderRelatedArtifacts() {
   loadPublicConfig();
   loadPalaceWithRetry().then(async () => {
     await loadWorldState();
+    await loadLivingWorld();
     if (!worldState?.active) {
       await triggerWorldEvent("enter_palace");
     } else {

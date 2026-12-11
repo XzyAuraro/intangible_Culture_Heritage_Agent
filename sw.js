@@ -1,11 +1,11 @@
-const CACHE_NAME = "palace-v80-readability-voice-sync";
+const CACHE_NAME = "palace-v81-living-world-observer";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
   "./",
   "./index.html",
   "./web/styles.css?v=20261206-character-integration-v30",
-  "./web/app.js?v=20261211-approved-gameplay-v1",
+  "./web/app.js?v=20261212-living-world-observer-v1",
   "./web/visitor-replies.js?v=20261211-visitor-replies-v2",
   "./web/visitor-replies.css?v=20261211-visitor-replies-v3",
   "./web/liuguang.css?v=20261211-approved-gameplay-v1",
@@ -18,8 +18,8 @@ const CRITICAL_ASSETS = [
   "./web/world-intro.js?v=20261211-visitor-replies-v2",
   "./web/world-intro.css?v=20261211-shared-visit-v2",
   "./web/game-world.css?v=20261211-shared-visit-v2",
-  "./web/world-life.js?v=20261211-approved-gameplay-v1",
-  "./web/world-life.css?v=20261212-readability-voice-v2",
+  "./web/world-life.js?v=20261212-living-world-observer-v1",
+  "./web/world-life.css?v=20261212-living-world-observer-v1",
   "./assets/intro/palace-night.webp",
   "./assets/intro/liuguang-realm.webp",
   "./assets/intro/between-worlds.webp",

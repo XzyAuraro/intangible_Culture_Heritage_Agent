@@ -258,3 +258,24 @@ def test_world_life_separates_residences_stories_station_and_memory():
             assert beat["lines"]
     assert len(life["letters"]) >= 3
     assert any("陛下昨天又在一幅画上题诗" in item for item in life["stackchan_thoughts"])
+
+
+def test_living_world_has_time_actors_locations_and_activity_space():
+    living = json.loads(
+        (ROOT / "data" / "living_world.json").read_text(encoding="utf-8")
+    )
+    registry = json.loads(
+        (ROOT / "data" / "character_registry.json").read_text(encoding="utf-8")
+    )
+    assert living["status"] == "implemented"
+    assert living["clock"]["minutes_per_real_second"] > 0
+    assert {"qianlong", "tang_ying", "stackchan"} <= set(living["actors"])
+    for actor_id, actor in living["actors"].items():
+        assert actor_id in registry["characters"]
+        assert actor["period"] in living["period_rules"]
+        assert actor["home_id"] in living["locations"]
+        assert len(actor["activities"]) >= 3
+        for activity in actor["activities"]:
+            assert activity["location_id"] in living["locations"]
+            assert activity["label"]
+            assert activity["duration"][0] <= activity["duration"][1]

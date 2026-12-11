@@ -275,7 +275,7 @@ class PalaceAppTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         state = response.json()
-        self.assertEqual(state["version"], 5)
+        self.assertEqual(state["version"], application.WORLD_STATE_VERSION)
         self.assertEqual(state["story_progress"]["clocks-chapter"], "briefing")
         self.assertEqual(
             state["story_progress"]["calligraphy-chapter"],
@@ -1258,7 +1258,7 @@ class PalaceAppTests(unittest.TestCase):
             "/api/world/state",
             params={"session_id": "memory-stream"},
         ).json()
-        self.assertEqual(state["version"], 5)
+        self.assertEqual(state["version"], application.WORLD_STATE_VERSION)
         self.assertEqual(
             state["user_preferences"]["explanation_depth"],
             "simple",

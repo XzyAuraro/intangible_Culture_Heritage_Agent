@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "status": "implemented",
+  "clock": {
+    "start_minute": 490,
+    "minutes_per_real_second": 1.0,
+    "step_minutes": 5,
+    "max_catchup_steps": 144
+  },
+  "period_rules": {
+    "historical": {
+      "label": "清代宫廷人物",
+      "behavior_scope": "活动、手势与说话方式须符合清代宫廷身份；可与未来来客及 StackChan 交谈、看见新物件，但不得把未来器物变成自己的日常经验。",
+      "forbidden_actions": [
+        "玩手机",
+        "刷手机",
+        "看手机",
+        "用手机",
+        "拿起手机",
+        "拿着手机",
+        "操作手机",
+        "点开手机",
+        "手机支付",
+        "自拍",
+        "拍照",
+        "开电脑",
+        "使用平板",
+        "扫码",
+        "刷二维码",
+        "发朋友圈",
+        "开直播",
+        "上网",
+        "充电",
+        "开汽车",
+        "乘飞机"
+      ],
+      "allowed_anomalies": [
+        "看见身穿现代服装的游客",
+        "看见并听见 StackChan",
+        "通过留光境这一设定获得跨时代交谈的机会"
+      ]
+    },
+    "future_machine": {
+      "label": "未来讲解机器人",
+      "behavior_scope": "可整理数字记录、音频与设备状态，但不得虚构摄像头画面、硬件动作或代替游客表态。",
+      "forbidden_actions": [
+        "声称看见未发生的画面",
+        "声称完成未经回执的硬件动作"
+      ],
+      "allowed_anomalies": [
+        "进入留光境",
+        "与清代人物交谈",
+        "使用自身设备能力"
+      ]
+    }
+  },
+  "locations": {
+    "map": {
+      "name": "留光境",
+      "type": "world",
+      "summary": "时间被放慢、又被允许继续流动的宫城。"
+    },
+    "yushang_zhai": {
+      "name": "御赏斋",
+      "type": "residence",
+      "summary": "乾隆在留光境中的私人赏鉴空间，灯下常有未干的书画题识。"
+    },
+    "yaohuo_ju": {
+      "name": "窑火居",
+      "type": "residence",
+      "summary": "唐英试釉、记工序和等待开窑的小院，案上总留着未写完的纸。"
+    },
+    "guren_ting": {
+      "name": "故人庭",
+      "type": "residence",
+      "summary": "不同身份的人偶然遇见、喝茶和争论的地方，没有固定的会面时间。"
+    },
+    "liuguang_yi": {
+      "name": "留光驿",
+      "type": "residence",
+      "summary": "StackChan 的居所，也是人物来信、游客足迹和未说完话题的归档处。"
+    },
+    "architecture": {
+      "name": "古建馆",
+      "type": "gallery",
+      "summary": "宫殿营造的制度、图档、尺度与施工管理。"
+    },
+    "clocks": {
+      "name": "钟表馆",
+      "type": "gallery",
+      "summary": "动力、传动、报时与清宫钟表改造。"
+    },
+    "treasures": {
+      "name": "珍宝馆",
+      "type": "gallery",
+      "summary": "珍藏来源、材质工艺、陈设与礼制。"
+    },
+    "ceramics": {
+      "name": "陶瓷馆",
+      "type": "gallery",
+      "summary": "从早期陶器、宋瓷到御窑制度的工艺谱系。"
+    },
+    "calligraphy": {
+      "name": "书画馆",
+      "type": "gallery",
+      "summary": "笔墨、纸绢、题跋、印章与递藏证据。"
+    },
+    "sculpture": {
+      "name": "雕塑馆",
+      "type": "gallery",
+      "summary": "石料、刀法、衣纹、体量与保存状态。"
+    },
+    "bronzes": {
+      "name": "青铜器馆",
+      "type": "gallery",
+      "summary": "器形、纹饰、铭文与宫廷著录。"
+    },
+    "furniture": {
+      "name": "家具馆",
+      "type": "gallery",
+      "summary": "家具尺度、陈设位置与身体动作之间的关系。"
+    },
+    "original_display": {
+      "name": "原状陈列",
+      "type": "gallery",
+      "summary": "以空间秩序还原宫廷里的典礼与日常。"
+    }
+  },
+  "actors": {
+    "qianlong": {
+      "period": "historical",
+      "home_id": "yushang_zhai",
+      "private_intent": "想看看数百年后的来客会如何理解收藏、题识与宫廷空间。",
+      "activities": [
+        {"id": "read_colophon", "label": "在灯下辨认一幅画的题跋", "location_id": "yushang_zhai", "drive": "curiosity", "duration": [24, 48], "effect": {"curiosity": -9, "energy": -2}, "mood": "专注"},
+        {"id": "write_note", "label": "停笔斟酌一段新题识", "location_id": "yushang_zhai", "drive": "expression", "duration": [18, 38], "effect": {"expression": -12, "energy": -3}, "mood": "沉思"},
+        {"id": "visit_treasures", "label": "去看一件新入库的珍宝", "location_id": "treasures", "drive": "curiosity", "duration": [22, 46], "effect": {"curiosity": -11, "social": 3}, "mood": "好奇"},
+        {"id": "visit_calligraphy", "label": "沿书画馆看题跋与印章", "location_id": "calligraphy", "drive": "curiosity", "duration": [20, 42], "effect": {"curiosity": -8}, "mood": "审看"},
+        {"id": "tea_courtyard", "label": "在故人庭等茶凉", "location_id": "guren_ting", "drive": "social", "duration": [20, 48], "effect": {"social": -14, "energy": 4}, "mood": "松弛"},
+        {"id": "check_furniture", "label": "核对书斋陈设与器物比例", "location_id": "furniture", "drive": "expression", "duration": [22, 52], "effect": {"expression": -9, "curiosity": -3}, "mood": "挑剔"}
+      ]
+    },
+    "tang_ying": {
+      "period": "historical",
+      "home_id": "yaohuo_ju",
+      "private_intent": "想继续把一器背后的工种和无名者的手记下来。",
+      "activities": [
+        {"id": "test_glaze", "label": "把新调的釉色移到灯下比较", "location_id": "yaohuo_ju", "drive": "curiosity", "duration": [25, 55], "effect": {"curiosity": -9, "energy": -4}, "mood": "专注"},
+        {"id": "record_process", "label": "补写今天各工种的交接", "location_id": "yaohuo_ju", "drive": "expression", "duration": [20, 42], "effect": {"expression": -13, "energy": -2}, "mood": "郑重"},
+        {"id": "watch_kiln", "label": "守在窑边听火声", "location_id": "yaohuo_ju", "drive": "duty", "duration": [18, 38], "effect": {"duty": -10, "energy": -3}, "mood": "警觉"},
+        {"id": "ceramics_round", "label": "在陶瓷馆核对胎釉与说明", "location_id": "ceramics", "drive": "duty", "duration": [22, 48], "effect": {"duty": -12, "social": 3}, "mood": "务实"},
+        {"id": "tea_courtyard", "label": "在故人庭坐一会儿", "location_id": "guren_ting", "drive": "social", "duration": [22, 50], "effect": {"social": -13, "energy": 5}, "mood": "舒缓"}
+      ]
+    },
+    "stackchan": {
+      "period": "future_machine",
+      "home_id": "liuguang_yi",
+      "private_intent": "替游客留意这一刻发生的事，但不替任何人编造经历或替游客作答。",
+      "activities": [
+        {"id": "sort_letters", "label": "按人物和日期整理来信", "location_id": "liuguang_yi", "drive": "duty", "duration": [14, 30], "effect": {"duty": -9, "energy": -1}, "mood": "忙碌"},
+        {"id": "watch_map", "label": "在留光境地图上巡看人物位置", "location_id": "map", "drive": "curiosity", "duration": [12, 28], "effect": {"curiosity": -7}, "mood": "机敏"},
+        {"id": "visit_people", "label": "去找一位故人看看近况", "location_id": "guren_ting", "drive": "social", "duration": [18, 36], "effect": {"social": -13}, "mood": "友善"},
+        {"id": "check_ceramics", "label": "在陶瓷馆记录窑火居的新动静", "location_id": "ceramics", "drive": "duty", "duration": [15, 32], "effect": {"duty": -8, "curiosity": -3}, "mood": "认真"},
+        {"id": "recharge", "label": "在驿站角落低功耗待机", "location_id": "liuguang_yi", "drive": "energy", "duration": [12, 26], "effect": {"energy": 16}, "mood": "安静"}
+      ]
+    },
+    "yangshi_lei_craftsman": {
+      "period": "historical",
+      "home_id": "architecture",
+      "private_intent": "手上的图样还没核完，也想去故人庭听听别人怎么理解一座殿。",
+      "activities": [
+        {"id": "check_frame", "label": "核对转角屋架的图样", "location_id": "architecture", "drive": "duty", "duration": [26, 54], "effect": {"duty": -11, "energy": -3}, "mood": "严谨"},
+        {"id": "measure_room", "label": "用尺复核殿内尺度", "location_id": "architecture", "drive": "curiosity", "duration": [20, 42], "effect": {"curiosity": -8, "energy": -2}, "mood": "专注"},
+        {"id": "tea_courtyard", "label": "带着图纸去故人庭坐坐", "location_id": "guren_ting", "drive": "social", "duration": [20, 46], "effect": {"social": -14, "energy": 4}, "mood": "放松"}
+      ]
+    },
+    "clockmaker": {
+      "period": "historical",
+      "home_id": "clocks",
+      "private_intent": "想知道机械报时被今天的人听见时，会不会仍觉得时间有了声音。",
+      "activities": [
+        {"id": "listen_clock", "label": "听一座活动钟的报时", "location_id": "clocks", "drive": "curiosity", "duration": [18, 36], "effect": {"curiosity": -8}, "mood": "入神"},
+        {"id": "adjust_gear", "label": "拆看一组卡住的齿轮", "location_id": "clocks", "drive": "duty", "duration": [25, 52], "effect": {"duty": -12, "energy": -4}, "mood": "谨慎"},
+        {"id": "tea_courtyard", "label": "把工具收好，去庭中歇手", "location_id": "guren_ting", "drive": "social", "duration": [18, 40], "effect": {"social": -13, "energy": 5}, "mood": "轻快"}
+      ]
+    },
+    "treasure_keeper": {
+      "period": "historical",
+      "home_id": "treasures",
+      "private_intent": "有一件贡品的来路还差一页记录，不想让猜测混进登记。",
+      "activities": [
+        {"id": "register_entry", "label": "登记一件贡品的来历", "location_id": "treasures", "drive": "duty", "duration": [24, 50], "effect": {"duty": -12, "energy": -2}, "mood": "审慎"},
+        {"id": "compare_materials", "label": "比较两种材质的保存痕迹", "location_id": "treasures", "drive": "curiosity", "duration": [22, 45], "effect": {"curiosity": -9}, "mood": "细察"},
+        {"id": "tea_courtyard", "label": "带登记册去故人庭透气", "location_id": "guren_ting", "drive": "social", "duration": [20, 44], "effect": {"social": -14, "energy": 3}, "mood": "平和"}
+      ]
+    },
+    "calligrapher_editor": {
+      "period": "historical",
+      "home_id": "calligraphy",
+      "private_intent": "想把题跋、印记和后世著录排成一条能核对的时间线。",
+      "activities": [
+        {"id": "compare_inscriptions", "label": "对读题跋与著录", "location_id": "calligraphy", "drive": "curiosity", "duration": [24, 52], "effect": {"curiosity": -10, "energy": -2}, "mood": "专注"},
+        {"id": "repair_note", "label": "补记纸绢与装裱状态", "location_id": "calligraphy", "drive": "duty", "duration": [18, 38], "effect": {"duty": -10}, "mood": "克制"},
+        {"id": "tea_courtyard", "label": "离开案卷，到庭中看一会儿光", "location_id": "guren_ting", "drive": "social", "duration": [18, 40], "effect": {"social": -12, "energy": 5}, "mood": "放松"}
+      ]
+    },
+    "sculptor": {
+      "period": "historical",
+      "home_id": "sculpture",
+      "private_intent": "还在想那尊造像侧面的衣纹为何比正面更显重量。",
+      "activities": [
+        {"id": "circle_statue", "label": "绕到造像侧面看衣纹", "location_id": "sculpture", "drive": "curiosity", "duration": [20, 42], "effect": {"curiosity": -9}, "mood": "凝神"},
+        {"id": "check_stone", "label": "检查白石表面的旧痕", "location_id": "sculpture", "drive": "duty", "duration": [24, 50], "effect": {"duty": -11, "energy": -3}, "mood": "细致"},
+        {"id": "tea_courtyard", "label": "把手上的石粉拍净再去庭中", "location_id": "guren_ting", "drive": "social", "duration": [18, 42], "effect": {"social": -13, "energy": 3}, "mood": "爽朗"}
+      ]
+    },
+    "bronze_editor": {
+      "period": "historical",
+      "home_id": "bronzes",
+      "private_intent": "一段铭文和《西清古鉴》的摹绘有一处细微差异，还没决定怎样解释。",
+      "activities": [
+        {"id": "read_inscription", "label": "逐字核对青铜铭文", "location_id": "bronzes", "drive": "curiosity", "duration": [25, 54], "effect": {"curiosity": -11, "energy": -2}, "mood": "专注"},
+        {"id": "compare_catalog", "label": "将器形与旧图录对读", "location_id": "bronzes", "drive": "duty", "duration": [22, 46], "effect": {"duty": -10}, "mood": "审慎"},
+        {"id": "tea_courtyard", "label": "合上图录去故人庭议论", "location_id": "guren_ting", "drive": "social", "duration": [20, 44], "effect": {"social": -14, "energy": 3}, "mood": "温和"}
+      ]
+    },
+    "display_officer": {
+      "period": "historical",
+      "home_id": "furniture",
+      "private_intent": "在复核一件桌案的尺度是否会改变人在殿中的行走方式。",
+      "activities": [
+        {"id": "measure_furniture", "label": "拿尺核对桌案与陈设图", "location_id": "furniture", "drive": "duty", "duration": [24, 48], "effect": {"duty": -12, "energy": -3}, "mood": "严谨"},
+        {"id": "walk_axis", "label": "沿中轴检查各殿的功能差别", "location_id": "original_display", "drive": "curiosity", "duration": [22, 46], "effect": {"curiosity": -8, "energy": -2}, "mood": "留心"},
+        {"id": "tea_courtyard", "label": "暂时离开陈设图，去庭中歇脚", "location_id": "guren_ting", "drive": "social", "duration": [20, 44], "effect": {"social": -13, "energy": 4}, "mood": "平静"}
+      ]
+    },
+    "zaobanchu_officer": {
+      "period": "historical",
+      "home_id": "treasures",
+      "private_intent": "要把旨意、样稿、分工和验收的顺序重新排清。",
+      "activities": [
+        {"id": "review_order", "label": "核对一张造办旨意", "location_id": "treasures", "drive": "duty", "duration": [24, 50], "effect": {"duty": -12, "energy": -3}, "mood": "严谨"},
+        {"id": "inspect_clock_paperwork", "label": "比对钟表验收记录", "location_id": "clocks", "drive": "duty", "duration": [20, 42], "effect": {"duty": -9}, "mood": "忙碌"},
+        {"id": "tea_courtyard", "label": "把公文合上，去庭中站一会儿", "location_id": "guren_ting", "drive": "social", "duration": [18, 42], "effect": {"social": -12, "energy": 4}, "mood": "放松"}
+      ]
+    },
+    "neiwufu_manager": {
+      "period": "historical",
+      "home_id": "treasures",
+      "private_intent": "想确认一件器物的承办者、陈设位置和验收记录是否能彼此对上。",
+      "activities": [
+        {"id": "check_registry", "label": "在登记册上补一处承办记录", "location_id": "treasures", "drive": "duty", "duration": [22, 48], "effect": {"duty": -11, "energy": -2}, "mood": "审慎"},
+        {"id": "inspect_furniture", "label": "核对一件家具的陈设位置", "location_id": "furniture", "drive": "curiosity", "duration": [20, 42], "effect": {"curiosity": -8}, "mood": "仔细"},
+        {"id": "tea_courtyard", "label": "去故人庭听听各方意见", "location_id": "guren_ting", "drive": "social", "duration": [20, 44], "effect": {"social": -14, "energy": 3}, "mood": "从容"}
+      ]
+    }
+  }
+}

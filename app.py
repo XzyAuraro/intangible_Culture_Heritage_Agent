@@ -43,6 +43,16 @@ from palace_services.director import (
     validate_scene_action,
 )
 from palace_services.facts import fact_card_for, ground_with_fact_card, load_fact_cards
+from palace_services.living_world import (
+    advance_living_world,
+    choose_living_actor,
+    fallback_living_utterance,
+    initialize_living_world,
+    living_prompt_context,
+    living_snapshot,
+    record_living_action,
+    temporal_action_violation,
+)
 from palace_services.memory import (
     apply_memory_events,
     character_memory_brief,
@@ -74,6 +84,7 @@ BUILDING_HISTORY_PATH = DATA_DIR / "building_history.json"
 GALLERY_GAMEPLAY_PATH = DATA_DIR / "gallery_gameplay.json"
 CHARACTER_APPEARANCE_PATH = DATA_DIR / "character_appearance.json"
 WORLD_LIFE_PATH = DATA_DIR / "world_life.json"
+LIVING_WORLD_PATH = DATA_DIR / "living_world.json"
 SOURCE_MANIFEST_PATH = DATA_DIR / "source_manifest.json"
 FACT_CARDS_PATH = DATA_DIR / "palace_fact_cards.json"
 STATE_DB_PATH = Path(os.getenv("PALACE_STATE_DB_PATH") or DATA_DIR / "palace_state.db")
@@ -353,7 +364,7 @@ def publish_web_state(payload: dict[str, Any], session_id: str | None = None) ->
         return publish_persisted_state("web_state", "updated_at", {**payload, "context_id": context_id or uuid.uuid4().hex}, session_id)
 
 
-WORLD_STATE_VERSION = 5
+WORLD_STATE_VERSION = 6
 
 
 def default_world_state(session_id: str | None = None) -> dict[str, Any]:
@@ -392,6 +403,7 @@ def default_world_state(session_id: str | None = None) -> dict[str, Any]:
         "director_actions": [],
         "agent_proposals": [],
         "world_clock": {"tick": 0, "updated_at": None},
+        "living_world": None,
         "event_queue": [],
         "active_actions": [],
         "triggered_events": [],
@@ -976,6 +988,164 @@ def load_world_life() -> dict[str, Any]:
             "stories": {},
         },
     )
+
+
+def load_living_world_config() -> dict[str, Any]:
+    return load_json_data(
+        LIVING_WORLD_PATH,
+        {
+            "version": 0,
+            "status": "fallback",
+            "clock": {},
+            "locations": {},
+            "actors": {},
+        },
+    )
+
+
+def living_character_data() -> tuple[dict[str, Any], dict[str, Any]]:
+    characters = load_character_registry().get("characters", {})
+    appearance = {
+        character_id: character.get("appearance") or {}
+        for character_id, character in characters.items()
+    }
+    return characters, appearance
+
+
+def advance_living_state(
+    session_id: str | None,
+    *,
+    force_minutes: float = 0,
+    now_ms: int | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Advance and persist one session's independent living-world clock."""
+    config = load_living_world_config()
+    characters, _appearance = living_character_data()
+    session = normalize_session_id(session_id)
+    current_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+    with _state_lock:
+        state = read_world_state(session)
+        living = state.get("living_world")
+        initialized = not isinstance(living, dict) or not living.get("actors")
+        if initialized:
+            living = initialize_living_world(session, config, characters, current_ms)
+            state["living_world"] = living
+        else:
+            state["living_world"] = living
+        for actor_id, actor_state in (living.get("actors") or {}).items():
+            profile = (config.get("actors") or {}).get(actor_id) or {}
+            period = profile.get("period") or "historical"
+            actor_state.setdefault("period", period)
+            actor_state.setdefault(
+                "period_label",
+                (
+                    (config.get("period_rules") or {}).get(period) or {}
+                ).get("label", "时代边界待定"),
+            )
+        changed = advance_living_world(
+            living,
+            config,
+            characters,
+            current_ms,
+            force_minutes=force_minutes,
+        )
+        if initialized or changed or not state.get("active"):
+            state["active"] = True
+            state = publish_persisted_state(
+                "world_state",
+                "updated_at",
+                state,
+                session,
+            )
+        return state, config
+
+
+async def generate_living_utterance(
+    state: dict[str, Any],
+    config: dict[str, Any],
+    *,
+    actor_id: str,
+    location_id: str | None,
+    user_text: str,
+    trigger: str,
+) -> dict[str, Any]:
+    characters, appearance = living_character_data()
+    living = state["living_world"]
+    context = living_prompt_context(
+        living,
+        config,
+        characters,
+        appearance,
+        actor_id=actor_id,
+        location_id=location_id,
+        user_text=user_text,
+        trigger=trigger,
+    )
+    fallback = fallback_living_utterance(
+        living,
+        characters,
+        appearance,
+        actor_id=actor_id,
+        location_id=location_id,
+        user_text=user_text,
+        trigger=trigger,
+    )
+    text = ""
+    source = "simulation"
+    if ai_service.api_key:
+        persona = characters.get(actor_id) or {}
+        role = persona.get("name") or actor_id
+        system = (
+            f"你正在一个持续运行的数字生命模拟中扮演{role}。"
+            f"身份：{persona.get('role', '')}。语气：{persona.get('voice', '')}。"
+            "只依据提供的当前状态、最近事件和外观资料说一句自然的话。"
+            "不要按固定剧情、关卡或菜单推进，不要邀请用户选择路线，不要解释自己在扮演。"
+            "不要编造未记录的事件、文物参数、私人经历或摄像头画面。"
+            "若是乾隆可用朕自称；其他人保持各自身份。只输出一句中文台词，不加角色名。"
+        )
+        if actor_id == "stackchan":
+            system += (
+                "你是游客的同行伙伴，可以针对刚刚真实发生的一件事轻轻吐槽或提醒，"
+                "但不能替故人编故事，也不能替游客表态。"
+            )
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+        ]
+        try:
+            completion = await asyncio.wait_for(
+                ai_service.complete(
+                    messages,
+                    temperature=0.78,
+                    thinking=False,
+                    max_tokens=120,
+                ),
+                timeout=max(2.0, float(os.getenv("LIVING_WORLD_AI_TIMEOUT_SECONDS", "7"))),
+            )
+            text = str(completion.choices[0].message.content or "").strip()
+            text = re.sub(rf"^\s*{re.escape(role)}\s*[：:]\s*", "", text)
+            text = re.sub(r"\s+", " ", text).strip().strip("\"'“”")
+            if text and text[-1] not in "。！？!?":
+                text += "。"
+            text = text[:160]
+            violation = temporal_action_violation(config, actor_id, text)
+            if violation:
+                text = ""
+                source = "period_guard"
+            else:
+                source = "ai"
+        except Exception:
+            text = ""
+    if not text:
+        text = fallback
+    return {
+        "actor_id": actor_id,
+        "name": (characters.get(actor_id) or {}).get("name", actor_id),
+        "text": text,
+        "emotion": context.get("心情") or "平静",
+        "source": source,
+        "context": context,
+    }
 
 
 def merge_persona(base: dict[str, Any], update: dict[str, Any] | None) -> dict[str, Any]:
@@ -2166,6 +2336,25 @@ class WorldStateRequest(BaseModel):
     interrupt: bool = False
 
 
+class LivingWorldActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str | None = Field(default=None, max_length=80)
+    action: Literal[
+        "observe",
+        "ask",
+        "companion",
+        "hover",
+        "wait",
+        "remember",
+        "read_letter",
+    ] = "observe"
+    location_id: str | None = Field(default=None, max_length=80)
+    character_id: str | None = Field(default=None, max_length=80)
+    text: str = Field(default="", max_length=600)
+    trigger: str = Field(default="visitor_action", max_length=80)
+    letter_id: str | None = Field(default=None, max_length=80)
+
+
 class WorldDeliveryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(min_length=1, max_length=80)
@@ -2279,6 +2468,7 @@ async def rate_limit_middleware(request: Request, call_next):
         "/api/stackchan/guide",
         "/api/stackchan/camera/upload",
         "/api/world/camera/upload",
+        "/api/world/living/action",
     }:
         retry_after = enforce_rate_limit(
             request,
@@ -2527,6 +2717,132 @@ async def world_state(session_id: str | None = Query(default=None, max_length=80
     )
 
 
+@app.get("/api/world/living")
+async def living_world_state(session_id: str | None = Query(default=None, max_length=80)):
+    state, config = advance_living_state(session_id)
+    characters, _appearance = living_character_data()
+    return JSONResponse(
+        living_snapshot(state["living_world"], config, characters),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/world/living/action")
+async def living_world_action(payload: LivingWorldActionRequest):
+    config = load_living_world_config()
+    if payload.location_id and payload.location_id not in (config.get("locations") or {}):
+        raise HTTPException(status_code=404, detail="未知留光境地点。")
+    force_minutes = 15 if payload.action == "wait" else 0
+    state, config = advance_living_state(
+        payload.session_id,
+        force_minutes=force_minutes,
+    )
+    with _state_lock:
+        living = state["living_world"]
+        if payload.action == "read_letter":
+            letter = next(
+                (
+                    item
+                    for item in living.get("letters") or []
+                    if item.get("id") == payload.letter_id
+                ),
+                None,
+            )
+            if not letter:
+                raise HTTPException(status_code=404, detail="这封信不在当前会话中。")
+            letter["read"] = True
+            state = publish_persisted_state(
+                "world_state",
+                "updated_at",
+                state,
+                payload.session_id,
+            )
+            characters, _appearance = living_character_data()
+            return {
+                "living": living_snapshot(state["living_world"], config, characters),
+                "utterance": None,
+            }
+        outcome = None
+        if payload.action in {"observe", "ask", "companion", "remember", "hover"}:
+            outcome = record_living_action(
+                living,
+                config,
+                action=payload.action,
+                location_id=payload.location_id,
+                character_id=payload.character_id,
+                text=payload.text,
+                trigger=payload.trigger,
+            )
+        state = publish_persisted_state(
+            "world_state",
+            "updated_at",
+            state,
+            payload.session_id,
+        )
+        actor_id = (outcome or {}).get("actor_id") or choose_living_actor(
+            living,
+            payload.location_id,
+            payload.character_id,
+        ) or "stackchan"
+    utterance = None
+    if payload.action in {"observe", "ask", "companion", "remember"}:
+        utterance = await generate_living_utterance(
+            state,
+            config,
+            actor_id=actor_id,
+            location_id=payload.location_id,
+            user_text=payload.text,
+            trigger=payload.trigger,
+        )
+        with _state_lock:
+            latest = read_world_state(payload.session_id)
+            latest_living = latest.get("living_world")
+            if isinstance(latest_living, dict):
+                stored = {
+                    "id": uuid.uuid4().hex,
+                    "at_minute": latest_living.get("sim_minute"),
+                    "actor_id": actor_id,
+                    "text": utterance["text"],
+                    "trigger": payload.trigger,
+                    "source": utterance["source"],
+                }
+                latest_living.setdefault("utterances", []).append(stored)
+                latest_living["utterances"] = latest_living["utterances"][-40:]
+                location_kind = (
+                    (config.get("locations", {}).get(payload.location_id) or {}).get("type")
+                    if payload.location_id
+                    else None
+                )
+                gallery_id = payload.location_id if location_kind == "gallery" else None
+                apply_memory_events(
+                    latest,
+                    [
+                        {
+                            "type": "living_dialogue",
+                            "actor_id": actor_id,
+                            "known_by": [actor_id, "stackchan"],
+                            "text": utterance["text"],
+                            "gallery_id": gallery_id,
+                            "artifact_id": None,
+                            "topic": payload.trigger,
+                            "importance": 2,
+                        }
+                    ],
+                )
+                latest["living_world"] = latest_living
+                state = publish_persisted_state(
+                    "world_state",
+                    "updated_at",
+                    latest,
+                    payload.session_id,
+                )
+    characters, _appearance = living_character_data()
+    return {
+        "living": living_snapshot(state["living_world"], config, characters),
+        "utterance": utterance,
+    }
+
+
 @app.post("/api/world/state")
 async def update_world_state_endpoint(payload: WorldStateRequest):
     if payload.gallery_id:
@@ -2686,6 +3002,8 @@ def clean_world_dialogue(text: str, speaker_id: str, *, partial: bool = False) -
     if speaker_id != "qianlong" and re.match(r"^朕[，、乃是看以要不]", text):
         return ""
     if re.search(r"(?:朕|我|臣)(?:当年|曾经|幼时|儿时|亲历|亲眼|亲手制|亲手做)", text):
+        return ""
+    if temporal_action_violation(load_living_world_config(), speaker_id, text):
         return ""
     return text.strip()
 
