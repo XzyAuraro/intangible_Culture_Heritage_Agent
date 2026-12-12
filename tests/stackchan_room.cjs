@@ -6,8 +6,9 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROME_PATH, headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
-    const session = `hardware-browser-${Date.now()}`;
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const session = 'public-demo';
     const errors = [];
     let localVoices = 0;
     page.on('pageerror', (error) => errors.push(error.message));
@@ -16,9 +17,17 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
       return route.fulfill({ json: { turns: [] } });
     });
     await page.goto(`${base}/?session=${session}`, { waitUntil: 'networkidle' });
-    await page.click('#enterBtn');
-    await page.waitForSelector('.map-pin');
-    await page.evaluate(() => { storyStage.voice = false; openGallery('ceramics'); });
+    const ordinary = await page.context().newPage();
+    await ordinary.goto(base, { waitUntil: 'domcontentloaded' });
+    await ordinary.waitForFunction(() => typeof sessionId !== 'undefined');
+    assert.notEqual(await ordinary.evaluate(() => sessionId), session);
+    await page.evaluate(() => { storyStage.voice = false; });
+    await speak('小智，带我参观故宫吧');
+    await page.waitForFunction(() => worldIntro.phase === 'welcome' && worldIntro.deviceLines?.length);
+    await speak('带我参观陶瓷馆');
+    await page.waitForFunction(() => visitRoom.active && visitRoom.gallery.id === 'ceramics');
+    assert.equal(await ordinary.evaluate(() => visitRoom.active || worldIntro.isOpen()), false);
+    await ordinary.close();
     await page.waitForFunction(async (sessionId) => {
       const response = await fetch(`/api/web/state?session_id=${encodeURIComponent(sessionId)}`);
       const state = await response.json();
@@ -88,9 +97,12 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     await page.waitForFunction(() => storyStage.root.dataset.speaker === 'sculptor');
     assert.equal(await page.locator('#roomTarget').inputValue(), 'sculptor');
     assert.equal(localVoices, voices, 'MCP sequence stays silent in browser');
-    await speak('我想去钟表馆');
+    const destination = await speak('我想去钟表馆');
     await page.waitForFunction(() => visitRoom.gallery.id === 'clocks');
     await page.waitForFunction(() => storyStage.root.dataset.speaker === 'clockmaker');
+    const synced = await (await page.request.get(`${base}/api/stackchan/state?session_id=${session}`)).json();
+    assert.equal(synced.event_id, destination.event_id);
+    assert.equal(synced.active, true);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ status: 'passed', backend: 'real', hardware: 'simulated', noDuplicateBrowserVoice: true, playbackReceipt: true, stopRequest: true }));
   } finally { await browser.close(); }

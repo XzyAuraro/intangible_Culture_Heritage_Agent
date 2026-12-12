@@ -8,6 +8,8 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   let storedSessionId = "";
   try {
     storedSessionId = localStorage.getItem(SESSION_STORAGE_KEY) || "";
+    // Older pairing links overwrote the independent visitor session.
+    if (storedSessionId === "public-demo") storedSessionId = "";
   } catch (err) {
     storedSessionId = "";
   }
@@ -17,7 +19,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
       : `session-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   )).replace(/[^a-zA-Z0-9_.:-]/g, "_").slice(0, 80);
   try {
-    localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
+    if (sessionId !== "public-demo") localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
   } catch (err) {
     // Private browsing may disable persistent storage.
   }
@@ -231,9 +233,10 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     }).catch(() => {});
   }
 
+  let applyingDeviceEvent = false;
   function cancelActiveRequest() {
     requestSerial += 1;
-    stopAllPlayback("interrupted");
+    stopAllPlayback(applyingDeviceEvent ? "yielding_to_stackchan" : "interrupted");
     if (activeRequestController) {
       activeRequestController.abort();
       activeRequestController = null;
@@ -2919,6 +2922,7 @@ function renderRelatedArtifacts() {
   function applyStackchanState(state) {
     if (!state?.active || !state.event_id || !galleries.length) return;
     if (state.schema_version === 2) {
+      if (state.event_id === skippedStackchanEventId) return;
       if (state.event_id === lastStackchanEventId) {
         if (state.scene_action === 'map') return;
         if (state.intro) worldIntro.receiveDevice(state);
@@ -2950,8 +2954,13 @@ function renderRelatedArtifacts() {
       if (state.scene_action === 'travel' && visitRoom.active && visitRoom.gallery.id !== gallery.id) {
         visitRoom.depart(state, () => {
           if (lastStackchanEventId !== state.event_id) return;
-          openGallery(gallery.id, { external: true });
-          visitRoom.receive(state, true);
+          applyingDeviceEvent = true;
+          try {
+            openGallery(gallery.id, { external: true });
+            visitRoom.receive(state, true);
+          } finally {
+            applyingDeviceEvent = false;
+          }
         });
         return;
       }
@@ -3017,32 +3026,47 @@ function renderRelatedArtifacts() {
     reportPlayback("submitted", state.event_id, persona.character_id);
   }
 
+  let pollingDevice = false;
+  let skippedStackchanEventId = null;
   async function pollStackchanState() {
-    if (!galleries.length) return;
+    if (!galleries.length || pollingDevice) return;
+    pollingDevice = true;
     try {
       const res = await fetch(
         `${API_BASE}/api/stackchan/state?session_id=${encodeURIComponent(sessionId)}&t=${Date.now()}`,
-        { cache: "no-store" }
+        { cache: "no-store", signal: AbortSignal.timeout(8000) }
       );
       if (!res.ok) return;
       const state = await res.json();
+      const firstPoll = !stackchanSyncInitialized;
+      stackchanSyncInitialized = true;
       if (!state?.active || !state.event_id) return;
-      if (!stackchanSyncInitialized) {
-        stackchanSyncInitialized = true;
-        const isFresh = state.created_at && Date.now() - state.created_at < 30000;
-        if (!isFresh) {
-          lastStackchanEventId = state.event_id;
-          return;
-        }
+      const serverNow = Date.parse(res.headers.get('Date')) || Date.now();
+      if (firstPoll && (!state.created_at || serverNow - state.created_at > 30000)) {
+        skippedStackchanEventId = state.event_id;
+        return;
+      }
+      applyingDeviceEvent = true;
+      if (state.event_id !== lastStackchanEventId && $('resumeDialogOverlay').classList.contains('active')) {
+        setOverlayActive($('resumeDialogOverlay'), false);
       }
       applyStackchanState(state);
     } catch (err) {
-      // StackChan sync is optional; keep the museum UI usable if polling fails.
+      if (applyingDeviceEvent) {
+        lastStackchanEventId = null;
+        console.warn('StackChan scene could not be displayed', err);
+      }
+    } finally {
+      applyingDeviceEvent = false;
+      pollingDevice = false;
     }
   }
 
   function startStackchanSync() {
     pollStackchanState();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) pollStackchanState();
+    });
     window.setInterval(pollStackchanState, 2000);
   }
 
@@ -3745,6 +3769,7 @@ function renderRelatedArtifacts() {
   setupVoice();
   loadPublicConfig();
   loadPalaceWithRetry().then(async () => {
+    startStackchanSync();
     await loadWorldState();
     await loadLivingWorld();
     if (!worldState?.active) {
@@ -3760,7 +3785,6 @@ function renderRelatedArtifacts() {
         ));
       $("worldHostLine").innerText = lastEvent?.text || "朕在宫城各处都听得见。来客可随时叫住朕。";
     }
-    startStackchanSync();
     $("entryStatus").textContent = "";
   }).catch(() => {
     worldIntro.setDataReady({ error: true });

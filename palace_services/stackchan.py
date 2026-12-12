@@ -8,7 +8,8 @@ from palace_services.visit_context import query_intent
 
 def travel_destination(text, galleries):
     value = re.sub(r"[\s，,。？！?!、～~]", "", text)
-    value = re.sub(r"^(乾隆皇帝|乾隆|皇上|陛下|唐英|唐先生|StackChan)", "", value, flags=re.I)
+    value = re.sub(r"^(乾隆皇帝|乾隆|皇上|陛下|唐英|唐先生|StackChan|小智)", "", value, flags=re.I)
+    value = re.sub(r"^(?:能不能|可以|请)?你?带(?:我们|我)?(?:去|到|参观|看看|逛逛)?", "去", value)
     match = re.fullmatch(
         r"(?:好啊|好的|好|那|接下来|下一站)?(?:我们|咱们|我)?(?:能不能|可以|能|想要|想|要|请|麻烦)?"
         r"(?:您|你)?(?:带我们|带我|陪我|一起)?(?:再|先)?(?:去|到|前往|转到|换到|切换到|回到|返回|参观|进入|逛逛)"
@@ -27,7 +28,8 @@ def device_scene(text, previous, intro, aliases):
         return "activity", [{"speaker_id": "stackchan", "text": "来，看看大家这会儿都在忙些什么。"}]
     if value in {"本馆留念", "领取赠礼", "收下赠礼", "查看赠礼", "本馆赠礼"}:
         return "gift", [{"speaker_id": "qianlong", "text": "这张观物凭笺，赠你这位未来来客，留作纪念。"}]
-    if re.fullmatch(r"(?:请)?(?:带我|带我们|我想|开始|一起)?(?:去|来)?(?:参观|游览|逛逛|进入|打开|重温|播放)(?:一下)?(?:故宫|留光境|序章|开场动画)吧?", value):
+    value = re.sub(r"^(?:StackChan|小智)", "", value, flags=re.I)
+    if re.fullmatch(r"(?:请|能不能|可以)?你?(?:带我|带我们|我想|开始|一起)?(?:去|来)?(?:参观|游览|逛逛|进入|打开|重温|播放|看看)(?:一下)?(?:北京)?(?:故宫|留光境|序章|开场动画)(?:博物院)?(?:吧|吗|好吗)?", value) or re.fullmatch(r"(?:请)?带我(?:们)?去故宫(?:参观|看看|逛逛)?吧?", value):
         return "opening", [
             {"speaker_id": "stackchan", "text": line, "intro_index": i}
             for i, line in enumerate(intro["opening"]["lines"])

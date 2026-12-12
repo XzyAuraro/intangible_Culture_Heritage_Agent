@@ -74,6 +74,11 @@ function wav() {
     await page.evaluate(() => worldIntro.skip());
     await page.locator('.map-pin').filter({ hasText: '陶瓷馆' }).click();
     await page.waitForSelector('#storyOverlay.visit-room.active');
+    // Measure independent synthesis, not the invitation and walk-in of an absent actor.
+    await page.evaluate(() => {
+      visitRoom.host('tang_ying');
+      visitRoom.host('qianlong');
+    });
     await page.fill('#roomQuestion', '延迟测试');
     ttsRequests.length = 0;
     await page.evaluate(() => {

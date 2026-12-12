@@ -1,11 +1,11 @@
-const CACHE_NAME = "palace-v93-mcp";
+const CACHE_NAME = "palace-v94-sync";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
   "./",
   "./index.html",
   "./web/styles.css?v=20261206-character-integration-v30",
-  "./web/app.js?v=20261212-mcp-v1",
+  "./web/app.js?v=20261212-sync-v2",
   "./web/visitor-replies.js?v=20261211-visitor-replies-v2",
   "./web/visitor-replies.css?v=20261211-visitor-replies-v3",
   "./web/liuguang.css?v=20261211-approved-gameplay-v1",
