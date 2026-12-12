@@ -595,9 +595,54 @@
   .map-actions { max-width: 210px; justify-content: flex-end; }
   .map-actions .ghost-btn { padding: 7px 10px; font-size: 11px; }
   .map-place-status { top: 120px; right: 10px; }
-  .stackchan-companion { right: 10px; bottom: 90px; }
-  .stackchan-companion-avatar { width: 54px; height: 54px; }
-  .stackchan-companion-bubble { width: min(245px, calc(100vw - 80px)); }
+  .stackchan-companion {
+    position: fixed;
+    right: 10px;
+    bottom: 90px;
+    width: 54px;
+    height: 54px;
+    display: block;
+    touch-action: none;
+  }
+  .stackchan-companion.is-dragging { cursor: grabbing; }
+  .stackchan-companion-avatar {
+    position: relative;
+    z-index: 2;
+    width: 54px;
+    height: 54px;
+    cursor: grab;
+    touch-action: none;
+  }
+  .stackchan-companion-avatar img { pointer-events: none; }
+  .stackchan-companion-bubble {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    display: none;
+    width: min(245px, calc(100vw - 70px));
+    max-height: min(34vh, 220px);
+    margin: 0;
+    overflow: auto;
+    pointer-events: auto;
+  }
+  .stackchan-companion.is-bubble-open .stackchan-companion-bubble {
+    display: block;
+    animation: stackchanBubbleIn 160ms ease both;
+  }
+  .stackchan-companion .stackchan-companion-bubble::after {
+    right: auto;
+    left: calc(var(--bubble-tail-x, 16px) - 7px);
+    bottom: -7px;
+    transform: rotate(45deg);
+  }
+  .stackchan-companion .stackchan-companion-bubble[data-placement="below"]::after {
+    top: -7px;
+    bottom: auto;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 1px solid rgba(190, 164, 102, .52);
+    border-top: 1px solid rgba(190, 164, 102, .52);
+  }
   .world-life-header { padding: 12px 14px; gap: 8px; }
   .world-life-header > div:first-child { min-width: 0; flex: 1; }
   .world-life-header span { font-size: 10px; letter-spacing: 0; }
@@ -630,6 +675,11 @@
   .world-life-history-actor li { grid-template-columns: 1fr; gap: 3px; }
   .world-life-archive-event { grid-template-columns: 1fr; gap: 2px; }
   .memory-entry { grid-template-columns: 1fr; gap: 4px; }
+}
+
+@keyframes stackchanBubbleIn {
+  from { opacity: 0; transform: translateY(4px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (max-height: 540px) {

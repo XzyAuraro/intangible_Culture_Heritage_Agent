@@ -35,6 +35,7 @@ class PalaceAppTests(unittest.TestCase):
         application.init_state_db()
         self.saved_tts_locks = application._tts_locks.copy()
         application._tts_locks.clear()
+        application._tts_semaphore = None
         application.reset_palace_cache()
         application.reset_ai_circuit_breaker()
         self.client = TestClient(application.app)
@@ -44,6 +45,7 @@ class PalaceAppTests(unittest.TestCase):
         application.reset_palace_cache()
         application._tts_locks.clear()
         application._tts_locks.update(self.saved_tts_locks)
+        application._tts_semaphore = None
         application.reset_ai_circuit_breaker()
         self.temp_dir.cleanup()
 
@@ -89,7 +91,7 @@ class PalaceAppTests(unittest.TestCase):
         self.assertEqual(palace.json()["world_intro"]["world_name"], "留光境")
         self.assertEqual(
             palace.json()["world_intro"]["transition"]["realm_image"],
-            "assets/intro/liuguang-realm.webp",
+            "assets/intro/liuguang-realm-fast.webp",
         )
         self.assertEqual(
             palace.json()["character_registry"]["characters"]["treasure_keeper"]["appearance"]["portrait_version"],
@@ -131,6 +133,43 @@ class PalaceAppTests(unittest.TestCase):
             self.assertEqual(response.headers.get("Cache-Control"), "no-store")
         self.assertNotEqual(self.client.get("https://museum.example/web/app.js").headers.get("Cache-Control"), "no-store")
 
+    def test_production_static_assets_are_cacheable_at_the_cdn(self):
+        frontend = self.client.get("https://museum.example/web/app.js")
+        self.assertIn("public", frontend.headers["Cache-Control"])
+        self.assertEqual(frontend.headers["CDN-Cache-Control"], frontend.headers["Cache-Control"])
+
+        image = self.client.get("https://museum.example/assets/palace-map-generated.webp")
+        self.assertEqual(image.status_code, 200)
+        self.assertIn("max-age=604800", image.headers["Cache-Control"])
+        self.assertIn("stale-while-revalidate=86400", image.headers["Cache-Control"])
+
+        worker = self.client.get("https://museum.example/sw.js")
+        self.assertEqual(worker.headers["Cache-Control"], "no-cache, must-revalidate")
+        missing = self.client.get("https://museum.example/assets/not-a-packaged-image.webp")
+        self.assertEqual(missing.status_code, 404)
+        self.assertNotIn("CDN-Cache-Control", missing.headers)
+
+    def test_shared_network_devices_rate_limit_by_session(self):
+        with patch.dict(os.environ, {"STATE_RATE_LIMIT_PER_MINUTE": "1"}):
+            first = self.client.post(
+                "/api/world/state",
+                headers={"X-Session-ID": "visitor-a"},
+                json={"session_id": "visitor-a", "gallery_id": "ceramics"},
+            )
+            second = self.client.post(
+                "/api/world/state",
+                headers={"X-Session-ID": "visitor-b"},
+                json={"session_id": "visitor-b", "gallery_id": "clocks"},
+            )
+            repeat = self.client.post(
+                "/api/world/state",
+                headers={"X-Session-ID": "visitor-a"},
+                json={"session_id": "visitor-a", "gallery_id": "treasures"},
+            )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(repeat.status_code, 429)
+
     def test_story_opening_accepts_four_audio_lines_but_stays_bounded(self):
         turns = [{"speaker_id": "stackchan", "text": "我们到了。"},
                  {"speaker_id": "qianlong", "text": "这是何物？"}] * 2
@@ -140,6 +179,41 @@ class PalaceAppTests(unittest.TestCase):
         self.assertEqual(response.json()["status"], "ready")
         self.assertEqual(speech.await_count, 4)
         self.assertEqual(self.client.post("/api/world/tts", json={"turns": turns + turns[:1]}).status_code, 422)
+
+    def test_shared_network_rate_limit_retains_an_aggregate_ceiling(self):
+        with patch.dict(os.environ, {"STATE_RATE_LIMIT_PER_MINUTE": "1"}):
+            statuses = [
+                self.client.post("/api/world/state", headers={"X-Session-ID": f"visitor-{i}"},
+                                 json={"session_id": f"visitor-{i}", "gallery_id": "ceramics"}).status_code
+                for i in range(21)
+            ]
+        self.assertEqual(statuses, [200] * 20 + [429])
+
+    def test_edge_tts_transient_failure_is_retried(self):
+        attempts = 0
+
+        class FakeCommunicate:
+            def __init__(self, text, voice):
+                self.text = text
+                self.voice = voice
+
+            async def save(self, path):
+                nonlocal attempts
+                attempts += 1
+                if attempts == 1:
+                    raise RuntimeError("temporary edge failure")
+                Path(path).write_bytes(b"ID3-retry-fixture")
+
+        audio_dir = Path(self.temp_dir.name) / "audio"
+        audio_dir.mkdir()
+        with (
+            patch.object(application, "AUDIO_DIR", audio_dir),
+            patch.object(application.edge_tts, "Communicate", FakeCommunicate),
+            patch.dict(os.environ, {"TTS_SYNTHESIS_RETRIES": "2"}),
+        ):
+            result = asyncio.run(application.synthesize("重试测试", "zh-CN-YunxiNeural"))
+        self.assertEqual(attempts, 2)
+        self.assertTrue(result.startswith("/static/response_"))
 
     def test_unknown_ids_return_404(self):
         state = self.client.post(

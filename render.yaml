@@ -48,13 +48,21 @@ services:
       - key: AI_CIRCUIT_FAILURE_THRESHOLD
         value: 2
       - key: TTS_TIMEOUT_SECONDS
-        value: 25
+        value: 60
+      - key: TTS_MAX_CONCURRENCY
+        value: 6
+      - key: TTS_SYNTHESIS_RETRIES
+        value: 2
       - key: INTERJECTION_TIMEOUT_SECONDS
         value: 1.8
       - key: SPEAKER_INTERJECTION_COOLDOWN_SECONDS
         value: 12
       - key: AI_RATE_LIMIT_PER_MINUTE
         value: 12
+      - key: TTS_RATE_LIMIT_PER_MINUTE
+        value: 240
+      - key: STATE_RATE_LIMIT_PER_MINUTE
+        value: 600
       - key: RATE_LIMIT_PER_MINUTE
         value: 60
       - key: TRUST_PROXY_HEADERS

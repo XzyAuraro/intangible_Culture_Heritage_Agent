@@ -16,7 +16,7 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     await page.waitForSelector('.map-pin');
     await page.evaluate(async () => {
       storyStage.voice = false;
-      const session_id = localStorage.getItem('palaceAgentSessionId');
+      const session_id = sessionId;
       await fetch('/api/world/state', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_id, actor: {
@@ -58,7 +58,7 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
       const done = await ask(gallery.guide, '\u8bf7\u4ecb\u7ecd\u672c\u9986\u7684\u91cd\u70b9');
       assert.equal(done.speaker_id, gallery.guide);
       const state = await page.evaluate(async () => (
-        await fetch(`/api/web/state?session_id=${localStorage.getItem('palaceAgentSessionId')}`)
+        await fetch(`/api/web/state?session_id=${sessionId}`)
       ).json());
       assert.equal(state.gallery_id, gallery.id);
       assert.equal(state.artifact_id, null);

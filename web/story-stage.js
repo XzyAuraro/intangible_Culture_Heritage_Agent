@@ -45,6 +45,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     if (!this.finished && this.index >= 0) this.onPlayback('interrupted', this.lines[this.index]);
     this.epoch += 1;
     this.lineToken += 1;
+    this.cancelBuffering?.();
     this.controller?.abort();
     clearTimeout(this.timer);
     this.walkTimers.forEach((timer) => clearTimeout(timer));
@@ -104,21 +105,33 @@ window.PalaceStoryStage = class PalaceStoryStage {
   async loadVoiceForLine(line, index, signal) {
     if (!this.allowVoice() || line.character_id === 'visitor') return '';
     const epoch = this.epoch;
-    try {
-      const response = await fetch(`${this.apiBase}/api/world/tts`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
-        body: JSON.stringify({
-          turns: [{ speaker_id: line.character_id, text: line.text }],
-        }),
-      });
-      if (!response.ok) return '';
-      const data = await response.json();
-      const url = data.turns?.[0]?.audio_url || '';
-      if (epoch === this.epoch) this.urls[index] = url;
-      return url;
-    } catch {
-      return '';
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const response = await fetch(`${this.apiBase}/api/world/tts`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+          body: JSON.stringify({
+            turns: [{ speaker_id: line.character_id, text: line.text }],
+          }),
+        });
+        if (response.ok) {
+          const data = await response.json();
+          const url = data.turns?.[0]?.audio_url || '';
+          if (url) {
+            if (epoch === this.epoch) this.urls[index] = url;
+            return url;
+          }
+        } else if (![429, 500, 502, 503, 504].includes(response.status)) {
+          return '';
+        }
+      } catch {
+        if (signal?.aborted) return '';
+      }
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+        if (signal?.aborted || epoch !== this.epoch) return '';
+      }
     }
+    return '';
   }
 
   async voiceUrl(index, current) {
@@ -424,6 +437,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     if (index < 0 || index >= this.lines.length) return;
     const epoch = this.epoch;
     const token = ++this.lineToken;
+    this.cancelBuffering?.();
     clearTimeout(this.timer);
     this.audio.onended = this.audio.onerror = this.audio.onplay = this.audio.onpause = null;
     this.audio.oncanplay = null;
@@ -454,7 +468,10 @@ window.PalaceStoryStage = class PalaceStoryStage {
       if (!line.onAdvance && index === this.lines.length - 1) this.complete();
       return;
     }
-    this.holdSpeechForVoice();
+    // Text is always available immediately. Audio requests and media buffering
+    // may take longer on a congested connection, but that must never hide the
+    // dialogue or stop the visitor from reading and choosing the next action.
+    this.revealSpeech();
     this.status(`${name} · 正在准备语音`);
     const url = await this.voiceUrl(index, current);
     if (!current()) return;
@@ -501,7 +518,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
       if (!current() || this.paused) return;
       if (!ready) {
         this.revealSpeech();
-        this.status('语音准备超时，可阅读气泡或点击重听');
+        this.status('本句语音暂时无法加载，可阅读气泡或点击重听');
         this.advanceAfterReading(line, current);
         this.onPlayback('failed', line);
         return;
@@ -522,15 +539,17 @@ window.PalaceStoryStage = class PalaceStoryStage {
       const finish = (ready) => {
         if (finished) return;
         finished = true;
-        clearTimeout(timer);
         this.audio.removeEventListener("canplay", onReady);
+        this.audio.removeEventListener("loadeddata", onReady);
         this.audio.removeEventListener("error", onError);
+        if (this.cancelBuffering === onError) this.cancelBuffering = null;
         resolve(Boolean(ready) && current());
       };
       const onReady = () => finish(true);
       const onError = () => finish(false);
-      const timer = setTimeout(() => finish(false), 5000);
+      this.cancelBuffering = onError;
       this.audio.addEventListener("canplay", onReady, { once: true });
+      this.audio.addEventListener("loadeddata", onReady, { once: true });
       this.audio.addEventListener("error", onError, { once: true });
     });
   }

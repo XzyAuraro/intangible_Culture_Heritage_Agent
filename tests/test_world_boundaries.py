@@ -176,9 +176,11 @@ class WorldBoundaryTests(unittest.TestCase):
 
     def test_receipts_do_not_use_the_chat_write_rate_budget(self):
         events, _ = self.chat()
-        with patch.dict(os.environ, {"RATE_LIMIT_PER_MINUTE": "1"}):
-            response = self.client.post("/api/world/state", json={"session_id": "boundary"})
-            self.assertEqual(response.status_code, 429)
+        with patch.dict(os.environ, {"STATE_RATE_LIMIT_PER_MINUTE": "1"}):
+            first = self.client.post("/api/world/state", json={"session_id": "boundary"})
+            self.assertEqual(first.status_code, 200)
+            repeat = self.client.post("/api/world/state", json={"session_id": "boundary"})
+            self.assertEqual(repeat.status_code, 429)
             self.assertEqual(self.ack(events["done"]["turns"][0], "displayed").status_code, 200)
 
     def test_unrelated_or_other_gallery_answers_do_not_close_a_thread(self):

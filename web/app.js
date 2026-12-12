@@ -5,6 +5,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   const SESSION_STORAGE_KEY = "palaceAgentSessionId";
   const STACKCHAN_ENTRY_KEY = "palaceStackchanEntry";
   const WORLD_PET_POSITION_KEY = "palaceAgentWorldPetPosition";
+  const STACKCHAN_COMPANION_POSITION_KEY = "palaceAgentStackchanCompanionPosition";
   const sessionFromUrl = new URLSearchParams(window.location.search).get("session") || "";
   const launchFromUrl = new URLSearchParams(window.location.search).get("tour") || "";
   let pairedEntrySession = "";
@@ -27,6 +28,15 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   } catch (err) {
     // Private browsing may disable persistent storage.
   }
+  const nativeFetch = window.fetch.bind(window);
+  const apiOrigin = new URL(API_BASE, location.href).origin;
+  window.fetch = (input, init = {}) => {
+    const inputUrl = new URL(input instanceof Request ? input.url : String(input), location.href);
+    if (!inputUrl.pathname.startsWith("/api/") || inputUrl.origin !== apiOrigin) return nativeFetch(input, init);
+    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : {}));
+    headers.set("X-Session-ID", sessionId);
+    return nativeFetch(input, { ...init, headers });
+  };
   let palace = null;
   let galleries = [];
   let activeGallery = null;
@@ -66,11 +76,31 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   let worldSpeechToken = 0;
   let worldPetDrag = null;
   let worldPetReactionIndex = 0;
+  let suppressStackchanCompanionClick = false;
   let worldChatHistory = [];
   const storyHistories = new Map();
   let storyChoiceToken = 0;
 
   const $ = (id) => document.getElementById(id);
+  function mobileAsset(source) {
+    if (!source || window.innerWidth > 760) return source;
+    // Map pin coordinates are calibrated against the full map composition.
+    // Always keep the same map ratio on phones instead of swapping in a
+    // differently scaled background.
+    if (source.includes("palace-map-generated")) return source;
+    return source.replace(/-fast\.webp$/i, "-mobile.webp");
+  }
+
+  function portraitThumbnail(source) {
+    if (!source || !/\.webp$/i.test(source)) return source;
+    return source.replace(/\.webp$/i, "-thumb.webp");
+  }
+
+  const gateBackdrop = document.querySelector("#gateScreen .liuguang-backdrop");
+  if (window.innerWidth > 760 && gateBackdrop?.dataset.desktopSrc) {
+    gateBackdrop.src = gateBackdrop.dataset.desktopSrc;
+  }
+
   const screens = ["gateScreen", "mapScreen", "deviceScreen", "galleryScreen", "detailScreen"];
   const spriteColumns = 6;
   const spriteRows = 3;
@@ -449,6 +479,170 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     if (line && text) line.textContent = text;
   }
 
+  function stackchanPetIsMobile() {
+    return window.matchMedia("(max-width: 760px)").matches;
+  }
+
+  function setStackchanBubbleOpen(open) {
+    const companion = $("stackchanCompanion");
+    const button = $("stackchanCompanionBtn");
+    if (!companion || !button) return;
+    companion.classList.toggle("is-bubble-open", Boolean(open) && stackchanPetIsMobile());
+    button.setAttribute("aria-expanded", String(stackchanPetIsMobile() ? Boolean(open) : true));
+    if (open) requestAnimationFrame(positionStackchanBubble);
+  }
+
+  function positionStackchanBubble() {
+    const companion = $("stackchanCompanion");
+    const bubble = $("stackchanCompanionBubble");
+    if (!companion || !bubble || !stackchanPetIsMobile()
+      || !companion.classList.contains("is-bubble-open")) return;
+    const rect = companion.getBoundingClientRect();
+    const margin = 8;
+    const width = Math.min(245, window.innerWidth - margin * 2);
+    const height = bubble.offsetHeight || 0;
+    bubble.style.width = `${width}px`;
+    const center = rect.left + rect.width / 2;
+    const left = Math.min(window.innerWidth - width - margin, Math.max(margin, center - width / 2));
+    const aboveTop = rect.top - 10 - height;
+    const belowTop = rect.bottom + 10;
+    const placeBelow = aboveTop < margin && belowTop + height <= window.innerHeight - margin;
+    const top = Math.min(
+      window.innerHeight - height - margin,
+      Math.max(margin, placeBelow ? belowTop : aboveTop),
+    );
+    bubble.style.left = `${left - rect.left}px`;
+    bubble.style.top = `${top - rect.top}px`;
+    bubble.style.right = "auto";
+    bubble.style.bottom = "auto";
+    bubble.style.setProperty("--bubble-tail-x", `${Math.min(width - 18, Math.max(18, center - left))}px`);
+    bubble.dataset.placement = placeBelow ? "below" : "above";
+  }
+
+  function applyStackchanPetPosition(left, top, { persist = false } = {}) {
+    const companion = $("stackchanCompanion");
+    if (!companion || !stackchanPetIsMobile()) return;
+    const size = companion.offsetWidth || 54;
+    const minX = 8;
+    const maxX = Math.max(minX, window.innerWidth - size - 8);
+    const minY = 72;
+    const maxY = Math.max(minY, window.innerHeight - size - 72);
+    const nextLeft = Math.min(maxX, Math.max(minX, Number(left) || minX));
+    const nextTop = Math.min(maxY, Math.max(minY, Number(top) || maxY));
+    companion.style.left = `${nextLeft}px`;
+    companion.style.top = `${nextTop}px`;
+    companion.style.right = "auto";
+    companion.style.bottom = "auto";
+    positionStackchanBubble();
+    if (persist) {
+      try {
+        localStorage.setItem(STACKCHAN_COMPANION_POSITION_KEY, JSON.stringify({
+          left: nextLeft / window.innerWidth,
+          top: nextTop / window.innerHeight,
+        }));
+      } catch (err) {
+        // Dragging still works when storage is unavailable.
+      }
+    }
+  }
+
+  function restoreStackchanPetPosition() {
+    const companion = $("stackchanCompanion");
+    if (!companion) return;
+    if (!stackchanPetIsMobile()) {
+      companion.classList.remove("is-bubble-open", "is-dragging");
+      companion.style.removeProperty("left");
+      companion.style.removeProperty("top");
+      companion.style.removeProperty("right");
+      companion.style.removeProperty("bottom");
+      $("stackchanCompanionBtn")?.setAttribute("aria-expanded", "true");
+      return;
+    }
+    setStackchanBubbleOpen(false);
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(STACKCHAN_COMPANION_POSITION_KEY) || "null");
+    } catch (err) {
+      saved = null;
+    }
+    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+      applyStackchanPetPosition(saved.left * window.innerWidth, saved.top * window.innerHeight);
+    } else {
+      companion.style.removeProperty("left");
+      companion.style.removeProperty("top");
+      companion.style.removeProperty("right");
+      companion.style.removeProperty("bottom");
+      requestAnimationFrame(positionStackchanBubble);
+    }
+  }
+
+  function setupStackchanCompanionPet() {
+    const companion = $("stackchanCompanion");
+    const avatar = $("stackchanCompanionBtn");
+    if (!companion || !avatar) return;
+    let dragging = false;
+    let dragged = false;
+    let startX = 0;
+    let startY = 0;
+    let initialLeft = 0;
+    let initialTop = 0;
+    const finishDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      companion.classList.remove("is-dragging");
+      if (dragged) {
+        applyStackchanPetPosition(
+          parseFloat(companion.style.left),
+          parseFloat(companion.style.top),
+          { persist: true },
+        );
+        suppressStackchanCompanionClick = true;
+        setTimeout(() => { suppressStackchanCompanionClick = false; }, 0);
+      }
+    };
+    avatar.addEventListener("pointerdown", (event) => {
+      if (!stackchanPetIsMobile() || event.button > 0) return;
+      const rect = companion.getBoundingClientRect();
+      dragging = true;
+      dragged = false;
+      startX = event.clientX;
+      startY = event.clientY;
+      initialLeft = rect.left;
+      initialTop = rect.top;
+      companion.classList.add("is-dragging");
+      avatar.setPointerCapture?.(event.pointerId);
+    });
+    avatar.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+      if (!dragged && Math.hypot(dx, dy) < 7) return;
+      dragged = true;
+      setStackchanBubbleOpen(false);
+      event.preventDefault();
+      applyStackchanPetPosition(initialLeft + dx, initialTop + dy);
+    });
+    avatar.addEventListener("pointerup", finishDrag);
+    avatar.addEventListener("pointercancel", finishDrag);
+    document.addEventListener("pointerdown", (event) => {
+      if (!stackchanPetIsMobile() || !companion.classList.contains("is-bubble-open")) return;
+      if (!companion.contains(event.target)) setStackchanBubbleOpen(false);
+    });
+    window.addEventListener("resize", () => {
+      if (!stackchanPetIsMobile()) restoreStackchanPetPosition();
+      else if (companion.style.left) {
+        applyStackchanPetPosition(parseFloat(companion.style.left), parseFloat(companion.style.top));
+      } else positionStackchanBubble();
+    });
+    const mobileQuery = window.matchMedia("(max-width: 760px)");
+    mobileQuery.addEventListener?.("change", restoreStackchanPetPosition);
+    const mapScreen = $("mapScreen");
+    if (mapScreen && "ResizeObserver" in window) {
+      new ResizeObserver(() => requestAnimationFrame(positionStackchanBubble)).observe(mapScreen);
+    }
+    restoreStackchanPetPosition();
+  }
+
   async function loadLivingWorld({ announce = false } = {}) {
     try {
       const response = await fetch(
@@ -490,7 +684,16 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
 
   function setupStackchanConsciousness() {
     $("stackchanThoughtNext").onclick = askLivingStackchan;
-    $("stackchanCompanionBtn").onclick = askLivingStackchan;
+    $("stackchanCompanionBtn").onclick = (event) => {
+      if (!stackchanPetIsMobile()) {
+        askLivingStackchan();
+        return;
+      }
+      event.preventDefault();
+      if (suppressStackchanCompanionClick) return;
+      setStackchanBubbleOpen(!$("stackchanCompanion").classList.contains("is-bubble-open"));
+    };
+    setupStackchanCompanionPet();
     showStackchanThought("留光境里的时间正在往前走。我会记下真正发生的事。");
     window.clearInterval(livingPollTimer);
     livingPollTimer = window.setInterval(() => {
@@ -787,7 +990,8 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     const sceneImage = gallery.image
       || galleryCardVisuals?.[gallery.id]?.[0]
       || "/assets/palace-map-generated.webp";
-    const sceneUrl = sceneImage.startsWith("/") ? sceneImage : `/${sceneImage}`;
+    const scenePath = mobileAsset(sceneImage);
+    const sceneUrl = scenePath.startsWith("/") ? scenePath : `/${scenePath}`;
     document.querySelector(".world-ask-panel").style.setProperty(
       "--world-ask-scene-image",
       `url("${sceneUrl}")`
@@ -835,7 +1039,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     if (!characterId) return;
     const character = storyCharacter(characterId);
     item.dataset.characterId = characterId;
-    const source = character.portrait;
+    const source = portraitThumbnail(character.portrait);
     if (!source) return;
     let portrait = item.querySelector(".world-message-portrait");
     if (!portrait) {
@@ -854,7 +1058,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     $("worldHostName").innerText = name || character.name;
     $("worldHostLine").innerText = text;
     if (character.portrait) {
-      $("worldPetPortrait").src = character.portrait;
+      $("worldPetPortrait").src = portraitThumbnail(character.portrait);
       $("worldPetPortrait").alt = name || character.name;
     }
   }
@@ -1374,7 +1578,7 @@ function showMapPlaceStatus(gallery) {
     const item = document.createElement("div");
     item.className = "map-status-character";
     const image = document.createElement("img");
-    image.src = person.portrait || "";
+    image.src = portraitThumbnail(person.portrait);
     image.alt = person.name || "";
     const copy = document.createElement("div");
     const name = document.createElement("strong");
@@ -1843,7 +2047,7 @@ setInterval(updateHeatLevels, 4000);
     document.querySelector("#storyOverlay .story-header .eyebrow").innerText = chapter.eyebrow;
     const roomScene = activeGallery.visit_scene;
     const backdrop = $("roomBackdrop");
-    backdrop.src = new URL(roomScene?.image || "/assets/palace-story-room-v1.webp", document.baseURI).href;
+    backdrop.src = new URL(mobileAsset(roomScene?.image || "/assets/palace-story-room-v1-fast.webp"), document.baseURI).href;
     backdrop.alt = `${activeGallery.name}的艺术化完整场景`;
     const sceneImage = `url("${backdrop.src}")`;
     $("storyScene").style.setProperty("--scene-aspect", roomScene?.aspect_ratio || 2);
@@ -2640,7 +2844,7 @@ function updatePinVisitedState() {
     galleryHero.style.setProperty(
       "--gallery-image",
       activeGallery.image
-        ? `url("${activeGallery.image}")`
+        ? `url("${mobileAsset(activeGallery.image)}")`
         : 'url("/assets/palace-map-generated.webp")'
     );
     $("galleryHeroCredit").innerText = activeGallery.image_credit
@@ -3813,7 +4017,10 @@ function renderRelatedArtifacts() {
       const url = new URL(window.location.href);
       url.searchParams.delete("tour");
       window.history.replaceState(null, "", url);
-      if (launchFromUrl === "stackchan" && !browserVoiceAllowed()) showScreen("mapScreen");
+      if (launchFromUrl === "stackchan" && !browserVoiceAllowed()) {
+        showScreen("mapScreen");
+        worldIntro.open();
+      }
       else if (launchFromUrl === "ordinary" || launchFromUrl === "replay") enterOrdinary(launchFromUrl === "replay");
     }
     startStackchanSync();
@@ -4436,7 +4643,13 @@ window.addEventListener("online", updatePwaConnectivityStatus);
 window.addEventListener("offline", updatePwaConnectivityStatus);
 updatePwaConnectivityStatus();
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", registerServiceWorker);
+  // Register after the shell is parsed, not after every screenshot and image
+  // has loaded. The worker only precaches small code assets during install.
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", registerServiceWorker, { once: true });
+  } else {
+    registerServiceWorker();
+  }
 }
 
 function setupDraggableGuide() {

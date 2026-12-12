@@ -7,9 +7,9 @@
   "tagline": "物有千年，故人未远。",
   "lead": "这座虚拟故宫，名为留光境。跟着 StackChan，遇见旧日的故人，一同看看流传到今天的器物。",
   "transition": {
-    "palace_image": "assets/intro/palace-night.webp",
-    "realm_image": "assets/intro/liuguang-realm.webp",
-    "passage_image": "assets/intro/between-worlds.webp",
+    "palace_image": "assets/intro/palace-night-fast.webp",
+    "realm_image": "assets/intro/liuguang-realm-fast.webp",
+    "passage_image": "assets/intro/between-worlds-fast.webp",
     "duration_ms": 2800,
     "label": "两界之间 · 循光而行",
     "loading_text": "让一封未寄出的信，替你叩开留光境的门。"
@@ -51,7 +51,7 @@
   ],
   "places": [],
   "encounter": {
-    "background": "assets/palace-story-room-v1.webp",
+    "background": "assets/palace-story-room-v1-fast.webp",
     "ambient": "案前展开一幅画，唐英正整理器物旁的手记，钟表匠与书画编修官在旁交谈。",
     "cast": [
       {"id": "qianlong", "activity": "观画"},

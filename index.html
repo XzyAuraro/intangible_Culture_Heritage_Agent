@@ -4,25 +4,24 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="manifest" href="manifest.json">
-  <link rel="preload" as="image" href="/assets/characters/arrival.png">
   <meta name="theme-color" content="#8E2F28">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
 
   <title>故人有约 · 故宫跨时空数字人</title>
-  <link rel="stylesheet" href="/web/styles.css?v=20261206-character-integration-v30">
-  <link rel="stylesheet" href="/web/story-stage.css?v=20261212-arrival-v1">
+  <link rel="stylesheet" href="/web/styles.css?v=20261213-production-map-v1">
+  <link rel="stylesheet" href="/web/story-stage.css?v=20261213-performance-v2">
   <link rel="stylesheet" href="/web/visit-room.css?v=20261211-visitor-replies-v2">
-  <link rel="stylesheet" href="/web/world-intro.css?v=20261211-shared-visit-v2">
+  <link rel="stylesheet" href="/web/world-intro.css?v=20261213-performance-v2">
   <link rel="stylesheet" href="/web/game-world.css?v=20261212-demo-v1">
-  <link rel="stylesheet" href="/web/world-life.css?v=20261212-nine-v1">
+  <link rel="stylesheet" href="/web/world-life.css?v=20261213-mobile-pet-v2">
   <link rel="stylesheet" href="/web/liuguang.css?v=20261211-approved-gameplay-v1">
   <link rel="stylesheet" href="/web/visitor-replies.css?v=20261211-visitor-replies-v3">
 </head>
 <body data-screen="gateScreen">
 <section id="gateScreen" class="screen gate active">
-  <img class="liuguang-backdrop" src="/assets/liuguang-entry.jpg" alt="云山与宫阙间，灯火照亮故人相聚之处">
+  <img class="liuguang-backdrop" src="/assets/liuguang-entry-mobile.webp" data-desktop-src="/assets/liuguang-entry-fast.webp" alt="云山与宫阙间，灯火照亮故人相聚之处" decoding="async" fetchpriority="high">
   <div class="gate-vignette" aria-hidden="true"></div>
   <div class="gate-panel">
     <div class="eyebrow">Palace Beyond Time · 故人有约</div>
@@ -45,9 +44,9 @@
 
 <div class="world-intro" id="worldIntroOverlay" role="dialog" aria-modal="true" aria-labelledby="wiTitle" aria-hidden="true">
   <div class="wi-visuals" aria-hidden="true">
-    <div class="wi-image wi-palace"><img id="wiPalaceImage" src="/assets/intro/palace-night.webp" alt="" draggable="false"></div>
-    <div class="wi-image wi-realm"><img id="wiRealmImage" src="/assets/intro/liuguang-realm.webp" alt="" draggable="false"></div>
-    <div class="wi-image wi-passage"><img id="wiPassageImage" src="/assets/intro/between-worlds.webp" alt="" draggable="false"></div>
+    <div class="wi-image wi-palace"><img id="wiPalaceImage" data-asset="assets/intro/palace-night-fast.webp" alt="" draggable="false" decoding="async"></div>
+    <div class="wi-image wi-realm"><img id="wiRealmImage" data-asset="assets/intro/liuguang-realm-fast.webp" alt="" draggable="false" decoding="async"></div>
+    <div class="wi-image wi-passage"><img id="wiPassageImage" data-asset="assets/intro/between-worlds-fast.webp" alt="" draggable="false" decoding="async"></div>
     <div class="wi-lunar-glow"></div>
     <div class="wi-light-veil"></div>
     <div class="wi-particles" id="wiParticles"></div>
@@ -172,10 +171,10 @@
     <span id="routeNoteText">地图为教学 Demo 示意，不是精确测绘图。</span>
   </div>
   <aside class="stackchan-companion" id="stackchanCompanion" aria-live="polite">
-    <button type="button" class="stackchan-companion-avatar" id="stackchanCompanionBtn" aria-label="听 StackChan 说话">
-      <img src="/assets/characters/stackchan-approved.webp" alt="StackChan">
+    <button type="button" class="stackchan-companion-avatar" id="stackchanCompanionBtn" aria-label="听 StackChan 说话" aria-controls="stackchanCompanionBubble" aria-expanded="true">
+      <img src="/assets/characters/stackchan-approved-thumb.webp" alt="StackChan">
     </button>
-    <div class="stackchan-companion-bubble">
+    <div class="stackchan-companion-bubble" id="stackchanCompanionBubble">
       <div><strong>StackChan</strong><button type="button" id="stackchanThoughtNext" aria-label="听下一句">···</button></div>
       <p id="stackchanThoughtText">想先看哪一馆？我和你一起去。</p>
     </div>
@@ -438,7 +437,7 @@
   <button type="button" class="world-pet-drag-handle" id="worldPetDragHandle" aria-label="拖动小世界桌宠">⋮⋮</button>
   <button type="button" class="world-pet-main" id="worldAskToggle" aria-label="打开故宫小世界对话">
     <span class="world-pet-avatar">
-      <img id="worldPetPortrait" src="/assets/characters/qianlong-approved.webp" alt="乾隆皇帝桌宠">
+      <img id="worldPetPortrait" src="/assets/characters/qianlong-approved-thumb.webp" alt="乾隆皇帝桌宠">
       <span class="world-pet-signal" aria-hidden="true"></span>
     </span>
     <span class="world-pet-copy">
@@ -501,7 +500,7 @@
 
 <div class="world-life-overlay" id="worldLifeOverlay" role="dialog" aria-modal="true" aria-labelledby="worldLifeTitle" aria-hidden="true">
   <div class="world-life-shell">
-    <img class="world-life-backdrop" id="worldLifeBackdrop" src="/assets/intro/liuguang-realm.webp" alt="" aria-hidden="true">
+    <img class="world-life-backdrop" id="worldLifeBackdrop" src="/assets/intro/liuguang-realm-mobile.webp" alt="" aria-hidden="true" decoding="async">
     <div class="world-life-glow" aria-hidden="true"></div>
     <header class="world-life-header">
       <div>
@@ -537,7 +536,7 @@
     <section class="world-life-view world-life-story" id="worldLifeStoryView" hidden>
       <div class="world-life-story-place" id="worldLifeStoryPlace">御赏斋</div>
       <div class="world-life-story-actor">
-        <img id="worldLifeStoryPortrait" src="/assets/characters/qianlong-approved.webp" alt="">
+        <img id="worldLifeStoryPortrait" src="/assets/characters/qianlong-approved-thumb.webp" alt="">
         <strong id="worldLifeStorySpeaker">乾隆皇帝</strong>
       </div>
       <article class="world-life-dialogue-card">
@@ -753,7 +752,7 @@
   <div class="nft-card" id="nftCard">
     <div class="nft-light"></div>
     <div class="nft-kicker">乾隆赠礼 · 未来来客观物纪念</div>
-    <div class="nft-gift-heading"><img src="/assets/characters/qianlong-approved.webp" alt="乾隆皇帝"><p id="nftGiftMessage">朕以此笺赠未来来客，留作今日观物之念。</p></div>
+    <div class="nft-gift-heading"><img src="/assets/characters/qianlong-approved-thumb.webp" alt="乾隆皇帝"><p id="nftGiftMessage">朕以此笺赠未来来客，留作今日观物之念。</p></div>
     <div class="nft-tag" id="nftTag">观物</div>
     <img src="" class="nft-img" id="nftImg" alt="">
     <div class="nft-glyph" id="nftGlyph" hidden aria-hidden="true"></div>
@@ -776,12 +775,12 @@
 
 
   <script src="/web/visitor-replies.js?v=20261211-visitor-replies-v2" defer></script>
-  <script src="/web/world-intro.js?v=20261213-visit-v1" defer></script>
-  <script src="/web/world-life.js?v=20261213-channels-v1" defer></script>
-  <script src="/web/story-stage.js?v=20261213-channels-v1" defer></script>
+  <script src="/web/world-intro.js?v=20261213-roadshow-v1" defer></script>
+  <script src="/web/world-life.js?v=20261213-roadshow-v1" defer></script>
+  <script src="/web/story-stage.js?v=20261213-roadshow-v1" defer></script>
   <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
   <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>
   <script src="/web/visit-room.js?v=20261213-context-v1" defer></script>
-  <script src="/web/app.js?v=20261213-channels-v1" defer></script>
+  <script src="/web/app.js?v=20261213-roadshow-v1" defer></script>
 </body>
 </html>

@@ -88,7 +88,9 @@ const out = path.resolve('output/gallery-scenes'); fs.mkdirSync(out, { recursive
           sources.add(info.src);
           assert.equal(info.fit, 'contain'); assert.equal(info.position, '50% 0%');
           assert.equal(info.backgroundImage, 'none', 'Keep the original solid-color matte, without a second scene');
-          assert(info.width >= 1400 && info.height >= 700);
+          const mobile = viewport.width <= 760;
+          assert(info.src.endsWith(mobile ? '-mobile.webp' : '-fast.webp'), `${label}/${gallery.id}: wrong scene variant`);
+          assert(info.width >= (mobile ? 480 : 960) && info.height >= (mobile ? 240 : 450));
           assert(info.rendered.width <= info.parent.width + 1 && info.rendered.height <= info.parent.height + 1);
           assert(!/palace-map|\.jpg$/.test(info.src), `${gallery.id}: old artifact/map background`);
           assert(info.overflow <= 1, `${label}/${gallery.id}: horizontal overflow ${JSON.stringify(info)}`);

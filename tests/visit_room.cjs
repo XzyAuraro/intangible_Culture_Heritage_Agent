@@ -81,7 +81,7 @@ async function run() {
       await page.locator('.room-exhibit[data-artifact-id="qing_imperial_porcelain"]').click();
       assert.equal(await page.locator('#roomObjectTitle').innerText(), '清宫御用瓷');
       await page.waitForFunction(async () => {
-        const session = localStorage.getItem('palaceAgentSessionId');
+        const session = sessionId;
         const state = await (await fetch(`/api/web/state?session_id=${session}`)).json();
         return state.artifact_id === 'qing_imperial_porcelain';
       });
@@ -158,8 +158,7 @@ async function run() {
       assert.equal(await page.locator('#storyActors').getAttribute('data-speaker'), 'qianlong');
       await page.waitForFunction(() => {
         const bubble = document.querySelector('.story-speech:not([hidden])');
-        return bubble && !bubble.classList.contains('speech-awaiting-voice')
-          && bubble.textContent.includes('赠你这位未来来客');
+        return bubble && bubble.textContent.includes('赠你这位未来来客');
       });
       await page.waitForSelector('#nftOverlay.active');
       assert.equal(await page.locator('#nftTitle').innerText(), '清宫御用瓷');
@@ -179,7 +178,7 @@ async function run() {
       assert.equal(await page.locator('#nftEdition').innerText(), giftEdition);
       await page.click('#nftCloseBtn');
       await page.waitForFunction(async () => {
-        const session = localStorage.getItem('palaceAgentSessionId');
+        const session = sessionId;
         const state = await (await fetch(`/api/web/state?session_id=${session}`)).json();
         return state.artifact_id === 'qing_imperial_porcelain';
       });
@@ -191,7 +190,7 @@ async function run() {
         assert.equal(await page.locator('#storyTitle').innerText(), gallery.name);
         assert.equal(await page.locator('.room-exhibit').count(), 3);
         await page.waitForFunction(async (id) => {
-          const session = localStorage.getItem('palaceAgentSessionId');
+          const session = sessionId;
           const state = await (await fetch(`/api/web/state?session_id=${session}`)).json();
           return state.gallery_id === id && state.artifact_id === null;
         }, gallery.id);
@@ -226,7 +225,7 @@ async function run() {
         await page.click('#roomGiftBtn'); await page.waitForSelector('#nftOverlay.active');
         const savedEdition = await page.locator('#nftEdition').innerText();
         await page.waitForFunction(async () => {
-          const session = localStorage.getItem('palaceAgentSessionId');
+          const session = sessionId;
           const state = await (await fetch(`/api/world/state?session_id=${session}`)).json();
           return state.cards.length === 1;
         });

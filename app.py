@@ -176,7 +176,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins(),
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Cache-Control"],
+    allow_headers=["Content-Type", "Cache-Control", "X-Session-ID"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.mount("/static", StaticFiles(directory=AUDIO_DIR), name="static")
@@ -189,8 +189,34 @@ _audio_cleanup_task: asyncio.Task | None = None
 _state_lock = threading.RLock()
 _catalog_cache_lock = threading.Lock()
 _tts_locks: dict[str, asyncio.Lock] = {}
+_tts_semaphore: asyncio.Semaphore | None = None
 _palace_index_cache: dict[str, Any] | None = None
 APP_STARTED_AT = time.time()
+
+
+def public_cache_control(path: str) -> str | None:
+    """Return a CDN-friendly cache policy for immutable site resources."""
+    if path == "/sw.js":
+        return "no-cache, must-revalidate"
+    if path in {"/", "/index.html"}:
+        return "no-cache, must-revalidate"
+    if path.startswith("/static/"):
+        # Generated speech filenames contain a content digest.
+        return "public, max-age=2592000, immutable"
+    if path.startswith("/assets/"):
+        return "public, max-age=604800, stale-while-revalidate=86400"
+    if path.startswith("/web/"):
+        return "public, max-age=86400, stale-while-revalidate=604800"
+    return None
+
+
+def tts_semaphore() -> asyncio.Semaphore:
+    global _tts_semaphore
+    if _tts_semaphore is None:
+        _tts_semaphore = asyncio.Semaphore(
+            max(1, int(os.getenv("TTS_MAX_CONCURRENCY", "6")))
+        )
+    return _tts_semaphore
 
 
 def stackchan_mcp_enabled() -> bool:
@@ -2435,13 +2461,24 @@ async def synthesize(text: str, voice_id: str | None = None) -> str:
         if audio_path.exists():
             os.utime(audio_path)
             return f"/static/{audio_name}"
-        temp_path = AUDIO_DIR / f".{audio_name}.{uuid.uuid4().hex}.tmp"
-        try:
-            communicate = edge_tts.Communicate(clean_text, voice)
-            await communicate.save(str(temp_path))
-            temp_path.replace(audio_path)
-        finally:
-            temp_path.unlink(missing_ok=True)
+        # Identical lines are deduplicated by the digest lock above. Different
+        # lines are capped so a roomful of devices cannot open an unbounded
+        # number of simultaneous Edge TTS connections.
+        async with tts_semaphore():
+            retries = max(0, int(os.getenv("TTS_SYNTHESIS_RETRIES", "2")))
+            for attempt in range(retries + 1):
+                temp_path = AUDIO_DIR / f".{audio_name}.{uuid.uuid4().hex}.tmp"
+                try:
+                    communicate = edge_tts.Communicate(clean_text, voice)
+                    await communicate.save(str(temp_path))
+                    temp_path.replace(audio_path)
+                    break
+                except Exception:
+                    if attempt >= retries:
+                        raise
+                    await asyncio.sleep(0.4 * (attempt + 1))
+                finally:
+                    temp_path.unlink(missing_ok=True)
     return f"/static/{audio_name}"
 
 
@@ -2450,7 +2487,7 @@ async def synthesize_with_timeout(
     voice_id: str | None = None,
     timeout_seconds: float | None = None,
 ) -> str:
-    timeout = float(timeout_seconds or os.getenv("TTS_TIMEOUT_SECONDS", "25"))
+    timeout = float(timeout_seconds or os.getenv("TTS_TIMEOUT_SECONDS", "60"))
     return await asyncio.wait_for(synthesize(text, voice_id), timeout=timeout)
 
 
@@ -2714,28 +2751,30 @@ def enforce_rate_limit(request: Request, key: str, limit: int) -> int | None:
     """Record a request and return Retry-After seconds when the limit is hit."""
     now = time.time()
     window = 60.0
-    bucket_key = f"{key}:{request_client_id(request)}"
+    client = request_client_id(request)
+    session = request.headers.get("x-session-id", "").strip()
+    has_session = re.fullmatch(r"[a-zA-Z0-9_.:-]{1,80}", session) is not None
+    buckets = [(f"{key}:network:{client}", limit * 20)]
+    # A client-provided session partitions usage but never replaces the network ceiling.
+    buckets.append((f"{key}:session:{client}:{session}" if has_session else f"{key}:{client}", limit))
     with _state_lock:
         with state_connection() as conn:
             conn.execute("PRAGMA busy_timeout=5000")
             conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
-                "DELETE FROM rate_limit_events WHERE bucket_key = ? AND observed_at <= ?",
-                (bucket_key, now - window),
-            )
-            count, oldest = conn.execute(
-                """
-                SELECT COUNT(*), MIN(observed_at)
-                FROM rate_limit_events
-                WHERE bucket_key = ?
-                """,
-                (bucket_key,),
-            ).fetchone()
-            if count >= limit:
-                return max(1, int(window - (now - float(oldest or now))))
-            conn.execute(
+            for bucket_key, ceiling in buckets:
+                conn.execute(
+                    "DELETE FROM rate_limit_events WHERE bucket_key = ? AND observed_at <= ?",
+                    (bucket_key, now - window),
+                )
+                count, oldest = conn.execute(
+                    "SELECT COUNT(*), MIN(observed_at) FROM rate_limit_events WHERE bucket_key = ?",
+                    (bucket_key,),
+                ).fetchone()
+                if count >= ceiling:
+                    return max(1, int(window - (now - float(oldest or now))))
+            conn.executemany(
                 "INSERT INTO rate_limit_events (bucket_key, observed_at) VALUES (?, ?)",
-                (bucket_key, now),
+                [(bucket_key, now) for bucket_key, _ in buckets],
             )
     return None
 
@@ -2749,9 +2788,21 @@ async def rate_limit_middleware(request: Request, call_next):
         retry_after = enforce_rate_limit(
             request, "delivery", max(1, int(os.getenv("DELIVERY_RATE_LIMIT_PER_MINUTE", "240"))),
         )
+    elif request.method == "POST" and request.url.path == "/api/world/tts":
+        retry_after = enforce_rate_limit(
+            request, "tts", max(1, int(os.getenv("TTS_RATE_LIMIT_PER_MINUTE", "240"))),
+        )
+    elif request.method == "POST" and request.url.path in {
+        "/api/web/state",
+        "/api/world/state",
+    }:
+        retry_after = enforce_rate_limit(
+            request, "state", max(1, int(os.getenv("STATE_RATE_LIMIT_PER_MINUTE", "600"))),
+        )
     elif request.method == "POST" and request.url.path in {
         "/api/palace/chat",
         "/api/palace/scene-chat",
+        "/api/world/chat/stream",
         "/api/device/chat",
         "/api/stackchan/guide",
         "/api/stackchan/camera/upload",
@@ -2786,6 +2837,15 @@ async def security_headers_middleware(request: Request, call_next):
         request.url.path in {"/", "/index.html", "/sw.js"} or request.url.path.startswith("/web/")
     ):
         response.headers["Cache-Control"] = "no-store"
+    else:
+        cache_control = public_cache_control(request.url.path) if response.status_code < 400 else None
+        if cache_control:
+            response.headers["Cache-Control"] = cache_control
+            if cache_control.startswith("public"):
+                # CDN-Cache-Control lets Render/Cloudflare cache large media while
+                # ordinary API responses keep their endpoint-specific policies.
+                response.headers["CDN-Cache-Control"] = cache_control
+                response.headers["Cloudflare-CDN-Cache-Control"] = cache_control
     connect_sources = " ".join(["'self'", *allowed_origins()])
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
