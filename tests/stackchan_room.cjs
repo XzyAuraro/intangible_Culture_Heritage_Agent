@@ -19,13 +19,17 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     await page.click('#enterBtn');
     await page.waitForSelector('.map-pin');
     await page.evaluate(() => { storyStage.voice = false; openGallery('ceramics'); });
-    await page.waitForTimeout(500);
+    await page.waitForFunction(async (sessionId) => {
+      const response = await fetch(`/api/web/state?session_id=${encodeURIComponent(sessionId)}`);
+      const state = await response.json();
+      return state.active && state.gallery_id === 'ceramics';
+    }, session);
     const before = localVoices;
     const response = await page.request.post(`${base}/api/stackchan/guide`, {
       headers: { 'X-Device-Token': 'browser-hardware-fixture' },
       data: { session_id: session, text: 'Explain the current gallery', target_character_id: 'tang_ying' },
     });
-    assert.equal(response.status(), 200);
+    assert.equal(response.status(), 200, await response.text());
     const turn = await response.json();
     await page.waitForFunction((eventId) => visitRoom.deviceTurn?.event_id === eventId, turn.event_id, { timeout: 10000 });
     assert.equal(await page.locator('#storyOverlay').getAttribute('data-room-source'), 'stackchan');

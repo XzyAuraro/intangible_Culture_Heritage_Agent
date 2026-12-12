@@ -164,6 +164,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   window.worldLife = worldLife;
 
   function stopAllPlayback(reason = "interrupted") {
+    window.worldLife?.cancelPendingActions();
     if (reason === "yielding_to_stackchan") window.worldIntro?.dismiss();
     if (reason === "yielding_to_stackchan" && window.worldLife?.root.classList.contains("active")) window.worldLife.close();
     else window.worldLife?.stopAudio();

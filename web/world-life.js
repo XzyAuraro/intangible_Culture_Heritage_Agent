@@ -26,6 +26,8 @@ window.PalaceWorldLife = class PalaceWorldLife {
     this.lastRenderedEventId = null;
     this.historyWindowMinutes = 1440;
     this.askingLiving = false;
+    this.actionEpoch = 0;
+    this.actionControllers = new Set();
     this.audioToken = 0;
     this.audioController = null;
     document.getElementById('worldLifeCloseBtn').onclick = () => this.close();
@@ -112,9 +114,13 @@ window.PalaceWorldLife = class PalaceWorldLife {
   }
 
   async livingAction(action, options = {}) {
+    const epoch = this.actionEpoch;
+    const controller = new AbortController();
+    this.actionControllers.add(controller);
     try {
       const response = await fetch(`${this.apiBase}/api/world/living/action`, {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           session_id: this.sessionId,
@@ -129,14 +135,28 @@ window.PalaceWorldLife = class PalaceWorldLife {
       });
       if (!response.ok) return null;
       const result = await response.json();
+      if (epoch !== this.actionEpoch || controller.signal.aborted) return null;
       this.updateLiving(result.living);
       return result;
     } catch {
       return null;
+    } finally {
+      this.actionControllers.delete(controller);
     }
   }
 
+  cancelPendingActions() {
+    this.actionEpoch += 1;
+    this.actionControllers.forEach((controller) => controller.abort());
+    this.actionControllers.clear();
+    this.askingLiving = false;
+    this.$('worldLifeTalkBtn').disabled = false;
+    this.$('worldLifeTalkBtn').textContent = '直接问 TA';
+    this.$('worldLifeRelayBtn').disabled = false;
+  }
+
   showView(name) {
+    this.cancelPendingActions();
     Object.entries(this.views).forEach(([id, view]) => {
       if (view) view.hidden = id !== name;
     });
@@ -423,6 +443,8 @@ window.PalaceWorldLife = class PalaceWorldLife {
   }
 
   async focusResident(characterId) {
+    this.cancelPendingActions();
+    this.stopAudio();
     this.activeActorId = characterId;
     this.renderLiveMoment(false);
     const result = await this.livingAction('observe', {
@@ -482,6 +504,9 @@ window.PalaceWorldLife = class PalaceWorldLife {
     const input = this.$('worldLifeTalkInput');
     const text = String(input.value || '').trim();
     if (!text || !this.activeActorId) return;
+    this.cancelPendingActions();
+    this.stopAudio();
+    const epoch = this.actionEpoch;
     this.askingLiving = true;
     const direct = this.$('worldLifeTalkBtn');
     const relay = this.$('worldLifeRelayBtn');
@@ -496,6 +521,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
       trigger: viaStackchan ? 'stackchan_relay' : 'free_dialogue',
       viaStackchan,
     });
+    if (epoch !== this.actionEpoch) return;
     this.askingLiving = false;
     direct.disabled = false;
     relay.disabled = false;
@@ -687,6 +713,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
   }
 
   close() {
+    this.cancelPendingActions();
     this.stopAudio();
     this.setOverlay(false);
     this.onClose();

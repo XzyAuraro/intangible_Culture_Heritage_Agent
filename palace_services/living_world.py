@@ -659,7 +659,13 @@ def living_prompt_context(
                 "对谁说": item.get("to"),
                 "内容": item.get("text"),
             }
-            for item in (living.get("conversation") or [])[-8:]
+            for item in [
+                message for message in living.get("conversation") or []
+                if actor_id in (
+                    message["known_by"] if "known_by" in message
+                    else [message.get("speaker_id"), message.get("to"), "stackchan"]
+                )
+            ][-8:]
         ],
         "来客刚说": str(user_text or "")[:600],
         "触发": trigger,
