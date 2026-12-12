@@ -726,7 +726,7 @@ class PalaceAppTests(unittest.TestCase):
                     "session_id": "stream-session",
                     "gallery_id": "original_display",
                     "artifact_id": "taihe_hall",
-                    "text": "皇上，你听见了吗？",
+                    "text": "皇上，你听见刚才那个问题了吗？",
                     "history": [
                         {"role": "user", "text": "这里都有谁？"},
                         {
@@ -751,7 +751,29 @@ class PalaceAppTests(unittest.TestCase):
             "/api/world/state",
             params={"session_id": "stream-session"},
         ).json()
-        self.assertEqual(state["question_log"][-1]["text"], "皇上，你听见了吗？")
+        self.assertEqual(state["question_log"][-1]["text"], "皇上，你听见刚才那个问题了吗？")
+
+    def test_new_topics_do_not_reuse_old_dialogue_for_any_gallery_guide(self):
+        for gallery_id, speaker_id in application.WORLD_LOCAL_ACTORS.items():
+            with self.subTest(gallery=gallery_id, speaker=speaker_id):
+                gallery = application.find_gallery(gallery_id)
+                artifact = gallery["artifacts"][0]
+                state = application.default_world_state("prompt-fresh-topic")
+                apply_memory_events(state, build_answer_memory(
+                    visitor_text="旧问题：杯子的颜色",
+                    answer_text="旧回答：这只杯子有蓝色边缘。",
+                    speaker_id=speaker_id,
+                    gallery_id=gallery_id,
+                    artifact_id=None,
+                ))
+                payload = application.WorldChatStreamRequest(gallery_id=gallery_id, text="你最留意这个展馆的什么？")
+                fresh = application.build_world_chat_messages(payload, gallery, artifact, state, speaker_id)
+                prompt = json.dumps(fresh, ensure_ascii=False)
+                self.assertNotIn("旧问题：杯子的颜色", prompt)
+                self.assertNotIn("这只杯子有蓝色边缘", prompt)
+                followup = payload.model_copy(update={"text": "继续说刚才那个"})
+                continued = application.build_world_chat_messages(followup, gallery, artifact, state, speaker_id)
+                self.assertIn("这只杯子有蓝色边缘", json.dumps(continued, ensure_ascii=False))
 
     def test_fact_cards_correct_unsupported_claims_across_all_galleries(self):
         registry = application.load_palace_fact_cards()

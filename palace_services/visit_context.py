@@ -17,6 +17,16 @@ def query_intent(text: str) -> str:
     return "current"
 
 
+def is_followup(text: str) -> bool:
+    """Only explicit references to the conversation can bring dialogue history into a new turn."""
+    return bool(re.search(
+        r"继续(?:说|讲|聊|解释|介绍)|接着(?:说|讲|聊)|再说详细|再讲详细|"
+        r"(?:刚才|刚刚|上一句|上一轮|上次)(?:.{0,6})(?:那个|那件|说|讲|聊|问|回答|问题)|"
+        r"没听懂|听不懂|简单(?:一点|点)|通俗一点|换个说法",
+        text,
+    ))
+
+
 def visit_recall(state: dict[str, Any], character_id: str, text: str,
                  galleries: list[dict[str, Any]]) -> dict[str, Any]:
     targets = {g['id'] for g in galleries if any(

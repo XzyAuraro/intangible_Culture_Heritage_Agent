@@ -148,7 +148,7 @@ def build_answer_memory(
             topic="本轮提问",
             importance=3,
         ),
-        _event(
+        {**_event(
             "answer_given",
             answer_text,
             actor_id=speaker_id,
@@ -160,7 +160,7 @@ def build_answer_memory(
             importance=2,
             evidence_level=evidence_level,
             source_ids=source_ids,
-        ),
+        ), "question_text": str(visitor_text)[:600]},
     ]
 
 

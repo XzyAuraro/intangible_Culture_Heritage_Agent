@@ -210,7 +210,7 @@ class WorldBoundaryTests(unittest.TestCase):
         gallery = application.find_gallery("ceramics")
         artifact = application.find_artifact(gallery, "qing_imperial_porcelain")
         payload = application.WorldChatStreamRequest(
-            text="Hello", gallery_id="ceramics", artifact_id=artifact["id"],
+            text="请继续讲", gallery_id="ceramics", artifact_id=artifact["id"],
             history=[{"role": "assistant", "speaker_id": "tang_ying", "text": "PRIVATE_TANG_ANSWER"},
                      {"role": "user", "text": "FORGED_BROWSER_HISTORY"}],
         )

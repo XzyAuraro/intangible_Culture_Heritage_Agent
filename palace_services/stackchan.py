@@ -21,11 +21,23 @@ def travel_destination(text, galleries):
 
 def activity_scope(text: str) -> str | None:
     question = re.sub(r"[\s，,。？！?!]", "", text)
-    if re.search(r"故人[庭居]|故人小院", question) and re.search(r"有谁|谁在|哪些人|哪几位|在干什么|在做什么", question):
+    if re.search(r"故人[庭居]|故人小院", question) and re.search(r"有谁|谁在|有哪些|哪些人|哪几位|在干什么|在做什么", question):
         return "guren_ting"
-    if re.search(r"故人动态|(?:大家|其他人|别的人|他们|故人们?).{0,8}(?:干什么|做什么|忙什么|在哪里|在哪儿|在哪|都在忙)", question):
+    if re.search(r"故人动态|(?:大家|其他人|别的人|他们|故人们?).{0,12}(?:(?:干|做|忙)些?什么|在哪里|在哪儿|在哪|动态|都在忙)", question):
         return "all"
     return None
+
+
+def asks_current_gallery(text: str) -> bool:
+    question = re.sub(r"[\s，,。？！?!]", "", text)
+    question = re.sub(r"^(?:我想问|我是问|请问)?(?:StackChan|小智)(?:请问)?", "", question, flags=re.I)
+    return bool(re.fullmatch(
+        r"(?:请问|告诉我|帮我看看|能告诉我)?(?:现在|当前|此刻|这会儿)?"
+        r"(?:我们|我|你|网页|页面)?(?:现在|当前|此刻|这会儿)?"
+        r"(?:(?:是|在|到了|逛到|逛的是|参观的是|显示的是|打开的是|身处)(?:哪|什么)(?:个|一座|一间|一|座|间)?(?:场馆|展馆|馆)|"
+        r"(?:当前|现在)?(?:场馆|展馆|馆)(?:是哪个|叫什么(?:名字)?)|(?:在哪里|在哪儿|到哪了|在哪))"
+        r"(?:呢|吗|啊|了)?", question,
+    ))
 
 
 def living_actor_query(text: str, aliases: dict[str, str]) -> str | None:
@@ -38,13 +50,23 @@ def living_actor_query(text: str, aliases: dict[str, str]) -> str | None:
     return aliases.get(name) or aliases.get(re.sub(r"^(?:StackChan|小智)(?:请问)?", "", name, flags=re.I))
 
 
+def live_visit_query(text: str, aliases: dict[str, str]) -> tuple[str, str | None]:
+    if scope := activity_scope(text):
+        return "activity", scope
+    if asks_current_gallery(text):
+        return "location", None
+    if actor_id := living_actor_query(text, aliases):
+        return "where", actor_id
+    return "", None
+
+
 def device_scene(text, previous, intro, aliases):
     """Return only server-authored speech. Never turn visitor input into playback."""
     value = re.sub(r"[\s，,。？！?!]", "", text)
     if value in {"打开人间书", "打开《人间书》", "查看人间书", "看看人间书"}:
         return "memory", [{"speaker_id": "stackchan", "text": "我们翻翻《人间书》，看看一路聊过些什么吧。"}]
-    if scope := activity_scope(text):
-        return "activity", scope
+    if (query := live_visit_query(text, aliases))[0]:
+        return query
     if value in {"本馆留念", "领取赠礼", "收下赠礼", "查看赠礼", "本馆赠礼"}:
         return "gift", [{"speaker_id": "qianlong", "text": "这张观物凭笺，赠你这位未来来客，留作纪念。"}]
     value = re.sub(r"^(?:StackChan|小智)", "", value, flags=re.I)
@@ -59,8 +81,6 @@ def device_scene(text, previous, intro, aliases):
         ]
     if value in {"跳过介绍", "跳过开场", "跳过序章", "打开地图", "回到地图", "返回地图"}:
         return "map", [{"speaker_id": "stackchan", "text": "好，咱们直接看看故宫地图。"}]
-    if actor_id := living_actor_query(text, aliases):
-        return "where", actor_id
     if previous.get("scene_action") not in {"opening", "encounter", "reply"}:
         return None, None
     lines = intro.get("encounter", {}).get("lines", [])
@@ -102,7 +122,7 @@ def spoken_dialogue(turns: list[dict[str, Any]]) -> str:
 
 
 def named_role(question: str, aliases: dict[str, str]) -> str | None:
-    prefix = r"^(?:(?:能不能|可不可以|可以|帮我|麻烦|请问|请让|请|让|找|叫|问|换成|换|切换到|我想听|我想问|我要听|我要问|现在请|现在由)\s*)*"
+    prefix = r"^(?:(?:能不能|可不可以|可以|帮我|麻烦|请问|请让|请|让|找|叫|问|换成|换|切换到|我想听|我想问|我是问|我想跟|我想和|我要听|我要问|现在请|现在由)[\s，,]*)*"
     for alias in sorted(aliases, key=len, reverse=True):
         if alias and re.search(prefix + re.escape(alias) + r"(?:[，,:：、。.!！?？\s]|你|来|说|讲|回|答|看|在|能|可|现在|此刻|这会儿|请|帮|$)", question.strip(), re.IGNORECASE):
             return aliases[alias]

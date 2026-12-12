@@ -108,6 +108,11 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     const synced = await (await page.request.get(`${base}/api/stackchan/state?session_id=${session}`)).json();
     assert.equal(synced.event_id, destination.event_id);
     assert.equal(synced.active, true);
+    const location = await speak('StackChan，我们现在在哪个馆？');
+    assert.equal(location.speech_text, '我们现在在钟表馆。');
+    await page.waitForFunction(id => visitRoom.deviceTurn?.event_id === id, location.event_id);
+    assert.equal(await page.locator('#storyActors').getAttribute('data-speaker'), 'stackchan');
+    assert.equal(await page.locator('#roomTarget').inputValue(), 'clockmaker');
     await page.setViewportSize({ width: 1272, height: 668 });
     await page.evaluate(() => {
       visitRoom.cancel();

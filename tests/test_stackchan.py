@@ -177,11 +177,70 @@ class StackchanContractTests(unittest.TestCase):
 
     def test_status_questions_override_guide_and_use_courtyard_location(self):
         self.guide(text="乾隆皇帝呢")
-        for question in ("我想问StackChan现在其他人在干什么", "小智，唐英现在在哪里", "故人居中现在有谁"):
+        for question in ("我是问StackChan，帮我查一下其他人这会儿都在忙些什么", "小智，唐英现在在哪里", "故人居中现在有谁"):
             result = self.guide(text=question, target_character_id="qianlong").json()
             self.assertEqual(result["character_id"], "stackchan", result)
             self.assertIn(result["scene_action"], {"activity", "where"})
+            self.assertEqual(result["role_selection"], "live_context")
         self.assertIn("故人庭", result["speech_text"])
+
+    def test_current_gallery_is_live_and_never_guessed_from_tool_args(self):
+        self.guide(text="乾隆皇帝呢")
+        first = self.guide(text="StackChan，我们现在在哪个场馆？", target_character_id="qianlong").json()
+        self.assertEqual((first["scene_action"], first["character_id"], first["speech_text"]),
+                         ("location", "stackchan", "我们现在在陶瓷馆。"))
+        self.assertEqual(self.guide(text="你是谁？").json()["character_id"], "qianlong")
+        self.client.post("/api/web/state", json={"session_id": "hardware", "gallery_id": "clocks"})
+        second = self.guide(text="现在网页打开的是哪个馆？").json()
+        self.assertEqual(second["speech_text"], "我们现在在钟表馆。")
+        self.assertEqual(self.guide(text="你是谁？").json()["character_id"], "clockmaker")
+        self.client.post("/api/web/state", json={"session_id": "hardware", "view": "map"})
+        on_map = self.guide(text="现在在哪个馆？").json()
+        self.assertIsNone(on_map["gallery_id"])
+        self.assertIn("还没进入展馆", on_map["speech_text"])
+
+    def test_clock_question_does_not_replay_old_dynamic_question(self):
+        session = "hardware"
+        self.guide(text="带我去钟表馆")
+        state = application.read_world_state(session)
+        old = "乾隆，故人们现在在干什么？"
+        recent = "钟表的报时机关怎样运转？"
+        events = [
+            {"id": "clock-question", "text": recent, "type": "visitor_question", "at": 1},
+            {"id": "clock-answer", "text": "报时齿轮带动敲击。", "type": "answer_given", "question_text": recent, "at": 2},
+            {"id": "dynamic-question", "text": old, "type": "visitor_question", "at": 3},
+            {"id": "dynamic-answer", "text": "朕这里查不到他们现下的情形。", "type": "answer_given", "question_text": old, "at": 4},
+        ]
+        application.apply_memory_events(state, [
+            {**event, "gallery_id": "clocks", "artifact_id": None, "known_by": ["qianlong"], "actor_id": "qianlong"}
+            for event in events
+        ])
+        application.publish_persisted_state("world_state", "updated_at", state, session)
+
+        captured = []
+        async def stream(messages, temperature):
+            captured.extend(messages)
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="朕会先看报时是否清楚。"))])
+
+        def ask(text):
+            captured.clear()
+            with patch.object(application.ai_service, "stream", new=stream):
+                response = self.client.post("/api/stackchan/guide", headers=self.headers, json={
+                    "session_id": session, "text": text,
+                })
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["character_id"], "qianlong")
+            return json.dumps(captured, ensure_ascii=False)
+
+        context = ask("乾隆，继续讲")
+        self.assertIn(recent, context)
+        self.assertIn("报时齿轮带动敲击", context)
+        self.assertNotIn(old, context)
+        self.assertNotIn("朕这里查不到他们现下的情形", context)
+        context = ask("乾隆，你最喜欢哪类钟表？")
+        self.assertNotIn(old, context)
+        self.assertNotIn(recent, context)
+        self.assertNotIn("朕这里查不到他们现下的情形", context)
 
     def test_cross_gallery_guest_defers_professional_question(self):
         result = self.guide(text="能不能让唐英讲讲这件的材质", gallery_id="treasures").json()

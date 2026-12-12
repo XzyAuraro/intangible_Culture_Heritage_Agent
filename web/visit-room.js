@@ -888,7 +888,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     if (state.schema_version === 2) {
       this.deviceTurn = state;
       this.deviceReceipt = null;
-      this.selectSpeaker(state.active_role_id);
+      if (state.role_selection !== 'live_context') this.selectSpeaker(state.active_role_id);
       this.stage.clear();
       for (const turn of state.turns || []) {
         if (departed && turn.kind === 'departure') continue;
