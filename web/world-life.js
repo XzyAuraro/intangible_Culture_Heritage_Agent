@@ -1,9 +1,10 @@
 /* A continuously advancing living world, its records, and a cancellable voice channel. */
 window.PalaceWorldLife = class PalaceWorldLife {
-  constructor({ character, apiBase, sessionId, galleryName, onOpen, onClose } = {}) {
+  constructor({ character, apiBase, sessionId, galleryName, onOpen, onClose, allowVoice = () => true } = {}) {
     this.character = character;
     this.apiBase = apiBase || '';
     this.sessionId = sessionId;
+    this.allowVoice = allowVoice;
     this.galleryName = galleryName;
     this.onOpen = onOpen || (() => {});
     this.onClose = onClose || (() => {});
@@ -573,7 +574,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
 
   async playAudio(line) {
     this.stopAudio();
-    if (!line?.text || line.character_id === 'visitor') return;
+    if (!this.allowVoice() || !line?.text || line.character_id === 'visitor') return;
     const token = this.audioToken;
     const controller = new AbortController();
     this.audioController = controller;
@@ -606,7 +607,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
         controller.signal.addEventListener('abort', failed, { once: true });
         if (controller.signal.aborted) failed();
       });
-      if (ready && token === this.audioToken) await audio.play();
+      if (ready && token === this.audioToken && this.allowVoice()) await audio.play();
     } catch {
       // The current line remains readable if voice synthesis or playback fails.
     }

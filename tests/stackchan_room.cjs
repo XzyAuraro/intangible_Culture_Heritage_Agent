@@ -16,12 +16,15 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
       localVoices += 1;
       return route.fulfill({ json: { turns: [] } });
     });
-    await page.goto(`${base}/?session=${session}`, { waitUntil: 'networkidle' });
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.click('#stackchanEnterBtn');
+    await page.waitForFunction(id => typeof sessionId !== 'undefined' && sessionId === id && document.body.dataset.screen === 'mapScreen', session);
+    assert.equal(new URL(page.url()).search, '');
+    assert.equal(await page.locator('#storyVoiceBtn').isEnabled(), false);
     const ordinary = await page.context().newPage();
     await ordinary.goto(base, { waitUntil: 'domcontentloaded' });
     await ordinary.waitForFunction(() => typeof sessionId !== 'undefined');
     assert.notEqual(await ordinary.evaluate(() => sessionId), session);
-    await page.evaluate(() => { storyStage.voice = false; });
     const first = await speak('小智，带我参观故宫吧');
     assert.equal(first.scene_action, 'opening');
     try {
@@ -113,6 +116,9 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     await page.waitForFunction(id => visitRoom.deviceTurn?.event_id === id, location.event_id);
     assert.equal(await page.locator('#storyActors').getAttribute('data-speaker'), 'stackchan');
     assert.equal(await page.locator('#roomTarget').inputValue(), 'clockmaker');
+    const guide = await speak('请钟表馆的讲解人员来');
+    await page.waitForFunction(id => visitRoom.deviceTurn?.event_id === id, guide.event_id);
+    assert.equal(guide.character_id, 'clockmaker');
     await page.setViewportSize({ width: 1272, height: 668 });
     await page.evaluate(() => {
       visitRoom.cancel();
@@ -131,6 +137,17 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     await page.screenshot({ path: 'output/stackchan-room/pager.png', animations: 'disabled' });
     const box = await bubble.boundingBox();
     assert.ok((await page.locator('#roomObjectImage').boundingBox()).y >= box.y + box.height);
+    const manual = await page.evaluate(async () => {
+      openGallery('ceramics');
+      await webStateSync;
+      return { gallery: visitRoom.gallery.id, voice: storyStage.voiceEnabled };
+    });
+    assert.deepEqual(manual, { gallery: 'ceramics', voice: false });
+    assert.equal(localVoices, voices, 'manual gallery entry in the paired channel must stay silent');
+    await page.evaluate(() => showScreen('gateScreen'));
+    await page.click('#enterBtn');
+    await page.waitForFunction(id => typeof sessionId !== 'undefined' && sessionId !== id && browserVoiceAllowed() && document.body.dataset.screen === 'mapScreen', session);
+    assert.equal(new URL(page.url()).search, '');
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ status: 'passed', backend: 'real', hardware: 'simulated', noDuplicateBrowserVoice: true, playbackReceipt: true, stopRequest: true }));
   } finally { await browser.close(); }

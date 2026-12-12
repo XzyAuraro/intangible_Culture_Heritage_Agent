@@ -3,23 +3,27 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     || window.API_BASE
     || (window.location.protocol.startsWith("http") ? window.location.origin : "http://127.0.0.1:8000");
   const SESSION_STORAGE_KEY = "palaceAgentSessionId";
+  const STACKCHAN_ENTRY_KEY = "palaceStackchanEntry";
   const WORLD_PET_POSITION_KEY = "palaceAgentWorldPetPosition";
   const sessionFromUrl = new URLSearchParams(window.location.search).get("session") || "";
+  const launchFromUrl = new URLSearchParams(window.location.search).get("tour") || "";
+  let pairedEntrySession = "";
   let storedSessionId = "";
   try {
+    pairedEntrySession = sessionStorage.getItem(STACKCHAN_ENTRY_KEY) || "";
     storedSessionId = localStorage.getItem(SESSION_STORAGE_KEY) || "";
     // Older pairing links overwrote the independent visitor session.
     if (storedSessionId === "public-demo") storedSessionId = "";
   } catch (err) {
     storedSessionId = "";
   }
-  const sessionId = (sessionFromUrl || storedSessionId || (
+  const sessionId = (sessionFromUrl || pairedEntrySession || storedSessionId || (
     window.crypto?.randomUUID
       ? window.crypto.randomUUID()
       : `session-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   )).replace(/[^a-zA-Z0-9_.:-]/g, "_").slice(0, 80);
   try {
-    if (sessionId !== "public-demo") localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
+    if (!sessionFromUrl && !pairedEntrySession) localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
   } catch (err) {
     // Private browsing may disable persistent storage.
   }
@@ -36,7 +40,9 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   let stackchanSyncInitialized = false;
   let requestSerial = 0;
   let activeRequestController = null;
-  let stackchanSessionId = "public-demo";
+  let stackchanSessionId = pairedEntrySession || "public-demo";
+  const browserVoiceAllowed = () => sessionId !== stackchanSessionId;
+  const visitStorageKey = (key) => browserVoiceAllowed() ? key : `${key}:stackchan:${sessionId}`;
   let activeRouteTheme = "main";
   let activeItineraryTheme = "power";
   let activeEvidenceLayer = "visible";
@@ -71,6 +77,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   const storyStage = new window.PalaceStoryStage({
     character: storyCharacter,
     apiBase: API_BASE,
+    allowVoice: browserVoiceAllowed,
     onPresent: (line) => visitRoom.showVisitorReply(line),
     onLine(line) {
       appendStoryLine(line.character_id, line.text);
@@ -168,6 +175,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     character: storyCharacter,
     apiBase: API_BASE,
     sessionId,
+    allowVoice: browserVoiceAllowed,
     galleryName: (id) => galleries.find((gallery) => gallery.id === id)?.name || id,
     onOpen() { cancelActiveRequest(); visitRoom.menuClose(); },
     onClose: () => {
@@ -309,6 +317,12 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   }
 
   function renderSessionPairing() {
+    const voice = $("storyVoiceBtn");
+    if (voice) {
+      voice.disabled = !browserVoiceAllowed();
+      voice.setAttribute("aria-pressed", String(storyStage.voiceEnabled));
+      voice.textContent = voice.disabled ? "StackChan 播报" : storyStage.voice ? "语音开启" : "语音关闭";
+    }
     const text = $("sessionPairingText");
     if (!text) return;
     const paired = sessionId === stackchanSessionId;
@@ -358,7 +372,21 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
 
   function useStackSession() {
     const url = new URL(window.location.href);
-    url.searchParams.set("session", stackchanSessionId);
+    url.searchParams.delete("session");
+    url.searchParams.set("tour", "stackchan");
+    try { sessionStorage.setItem(STACKCHAN_ENTRY_KEY, stackchanSessionId); }
+    catch { url.searchParams.set("session", stackchanSessionId); }
+    window.location.assign(url.toString());
+  }
+
+  function useOrdinarySession(mode = "ordinary") {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("session");
+    url.searchParams.set("tour", mode);
+    try {
+      sessionStorage.removeItem(STACKCHAN_ENTRY_KEY);
+      if (localStorage.getItem(SESSION_STORAGE_KEY) === stackchanSessionId) localStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch { /* Storage unavailable. */ }
     window.location.assign(url.toString());
   }
 
@@ -880,7 +908,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
 
   function playWorldTurnAudio(url, token) {
     const audio = $("worldAskAudio");
-    if (!audio || !url || token !== worldSpeechToken) return Promise.resolve(false);
+    if (!browserVoiceAllowed() || !audio || !url || token !== worldSpeechToken) return Promise.resolve(false);
     return new Promise((resolve) => {
       let settled = false;
       const finish = (played) => {
@@ -922,7 +950,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   }
 
   async function requestWorldAudio(turns = []) {
-    if (!turns.length) return turns;
+    if (!browserVoiceAllowed() || !turns.length) return turns;
     try {
       const response = await fetch(`${API_BASE}/api/world/tts`, {
         method: "POST",
@@ -1159,7 +1187,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     const config = audioScopeConfig[scope] || audioScopeConfig.gallery;
     const audio = $(config.audio);
     const button = $(config.button);
-    if (!audio || !button || !audio.currentSrc) return;
+    if (!browserVoiceAllowed() || !audio || !button || !audio.currentSrc) return;
     if (audio.paused) {
       try {
         await audio.play();
@@ -2296,7 +2324,7 @@ setInterval(updateHeatLevels, 4000);
 
   function loadRelationshipState() {
     try {
-      relationshipState = JSON.parse(localStorage.getItem("palaceAgentRelationship") || "{}");
+      relationshipState = JSON.parse(localStorage.getItem(visitStorageKey("palaceAgentRelationship")) || "{}");
     } catch (err) {
       relationshipState = {};
     }
@@ -2304,7 +2332,7 @@ setInterval(updateHeatLevels, 4000);
 
   function saveRelationshipState() {
     try {
-      localStorage.setItem("palaceAgentRelationship", JSON.stringify(relationshipState));
+      localStorage.setItem(visitStorageKey("palaceAgentRelationship"), JSON.stringify(relationshipState));
     } catch (err) {
       relationshipState = {};
     }
@@ -2438,7 +2466,7 @@ function cancelNftReveal() {
 
 function loadVisitedState() {
   try {
-    visitedGalleries = JSON.parse(localStorage.getItem("palaceAgentVisited") || "{}");
+    visitedGalleries = JSON.parse(localStorage.getItem(visitStorageKey("palaceAgentVisited")) || "{}");
   } catch (err) {
     visitedGalleries = {};
   }
@@ -2447,7 +2475,7 @@ function loadVisitedState() {
 function hasSavedProgress() {
   const hasEntries = (key) => {
     try {
-      const value = JSON.parse(localStorage.getItem(key) || "{}");
+      const value = JSON.parse(localStorage.getItem(visitStorageKey(key)) || "{}");
       return value && typeof value === "object" && Object.keys(value).length > 0;
     } catch (err) {
       return false;
@@ -2459,12 +2487,12 @@ function hasSavedProgress() {
 function updateGateEntryState() {
   const button = $("enterBtn");
   if (!button) return;
-  button.textContent = hasSavedProgress() ? "继续上次参观" : "今客，赴约";
+  button.textContent = "普通参观";
 }
 
 function clearAllProgress() {
-  localStorage.removeItem("palaceAgentVisited");
-  localStorage.removeItem("palaceAgentRelationship");
+  localStorage.removeItem(visitStorageKey("palaceAgentVisited"));
+  localStorage.removeItem(visitStorageKey("palaceAgentRelationship"));
   visitedGalleries = {};
   relationshipState = {};
   galleryGifts = {};
@@ -2539,7 +2567,7 @@ function markGalleryVisited(galleryId) {
   if (firstVisit) {
     visitedGalleries[galleryId] = true;
     try {
-      localStorage.setItem("palaceAgentVisited", JSON.stringify(visitedGalleries));
+      localStorage.setItem(visitStorageKey("palaceAgentVisited"), JSON.stringify(visitedGalleries));
     } catch (err) {
       // 忽略存储异常
     }
@@ -3037,7 +3065,7 @@ function renderRelatedArtifacts() {
   let pollingDevice = false;
   let skippedStackchanEventId = null;
   async function pollStackchanState() {
-    if (!galleries.length || pollingDevice) return;
+    if (browserVoiceAllowed() || !galleries.length || pollingDevice) return;
     pollingDevice = true;
     try {
       const res = await fetch(
@@ -3160,7 +3188,7 @@ function renderRelatedArtifacts() {
         output.innerText += `\n\n提示：${data.warnings.join("；")}`;
       }
       renderSources(scope, data.contexts || []);
-      if (data.audio_url) {
+      if (browserVoiceAllowed() && data.audio_url) {
         const lineId = `${targetArtifact.id}:${Date.now()}`;
         reportPlayback("loading", lineId, responsePersona.character_id);
         const audioUrl = new URL(data.audio_url, API_BASE).href;
@@ -3356,7 +3384,7 @@ function renderRelatedArtifacts() {
           : "三席会审已经生成。",
         status: `${relationshipStage(nextScore)} · 三席会审`
       });
-      if (data.audio_url) {
+      if (browserVoiceAllowed() && data.audio_url) {
         const lineId = `${targetArtifact.id}:council:${Date.now()}`;
         reportPlayback("loading", lineId, persona.character_id);
         const audioUrl = new URL(data.audio_url, API_BASE).href;
@@ -3481,7 +3509,7 @@ function renderRelatedArtifacts() {
         $("deviceOutput").innerText += `\n\n提示：${data.warnings.join("；")}`;
       }
       renderSources("device", data.contexts || []);
-      if (data.audio_url) {
+      if (browserVoiceAllowed() && data.audio_url) {
         reportPlayback("ready", `${artifact.id}:device:${Date.now()}`, data.persona?.character_id);
         const audioUrl = new URL(data.audio_url, API_BASE).href;
         setAudioPlaybackAvailable("device", true, audioUrl);
@@ -3770,13 +3798,24 @@ function renderRelatedArtifacts() {
     startVoice("detail");
   };
 
-  loadRelationshipState();
-  loadVisitedState();
-  updateGateEntryState();
   setupAudioPlaybackControls();
   setupVoice();
-  loadPublicConfig();
+  const configReady = loadPublicConfig();
   loadPalaceWithRetry().then(async () => {
+    await configReady;
+    loadRelationshipState();
+    loadVisitedState();
+    updateVisitProgress();
+    updatePinVisitedState();
+    updateGateEntryState();
+    renderSessionPairing();
+    if (launchFromUrl) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("tour");
+      window.history.replaceState(null, "", url);
+      if (launchFromUrl === "stackchan" && !browserVoiceAllowed()) showScreen("mapScreen");
+      else if (launchFromUrl === "ordinary" || launchFromUrl === "replay") enterOrdinary(launchFromUrl === "replay");
+    }
     startStackchanSync();
     await loadWorldState();
     await loadLivingWorld();
@@ -3998,20 +4037,28 @@ if (arGoDetailBtn) {
   };
 }
 
-$("enterBtn").addEventListener("click", (event) => {
-  event.preventDefault();
-  if (hasSavedProgress()) {
+function enterOrdinary(replay = false) {
+  if (!browserVoiceAllowed()) {
+    useOrdinarySession(replay ? "replay" : "ordinary");
+  } else if (!replay && hasSavedProgress()) {
     setOverlayActive($("resumeDialogOverlay"), true);
   } else {
     showScreen("mapScreen");
     worldIntro.open({ returning: false });
   }
+}
+
+$("enterBtn").addEventListener("click", () => enterOrdinary());
+$("stackchanEnterBtn").addEventListener("click", async () => {
+  const button = $("stackchanEnterBtn");
+  button.disabled = true;
+  await loadPublicConfig();
+  useStackSession();
 });
 
 $("gateIntroReplayBtn").addEventListener("click", (event) => {
   event.preventDefault();
-  showScreen("mapScreen");
-  worldIntro.open({ returning: false });
+  enterOrdinary(true);
 });
 
 $("resumeYesBtn").addEventListener("click", () => {

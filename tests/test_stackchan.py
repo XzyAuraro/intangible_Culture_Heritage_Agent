@@ -242,6 +242,30 @@ class StackchanContractTests(unittest.TestCase):
         self.assertNotIn(recent, context)
         self.assertNotIn("朕这里查不到他们现下的情形", context)
 
+    def test_requesting_guide_by_title_stages_the_arrival(self):
+        session = "hardware"
+        self.client.post("/api/web/state", json={"session_id": session, "gallery_id": "clocks"})
+        state, _ = application.advance_living_state(session)
+        guide = state["living_world"]["actors"]["clockmaker"]
+        guide["location_id"] = "guren_ting"
+        guide["activity_until_minute"] = state["living_world"]["sim_minute"] + 20
+        application.publish_persisted_state("world_state", "updated_at", state, session)
+        for question in ("StackChan，帮我去请钟表馆的讲解人员来", "请本馆讲解员过来讲解"):
+            response = self.guide(text=question, target_character_id="stackchan")
+            self.assertEqual(response.status_code, 200, response.text)
+            result = response.json()
+            self.assertEqual(result["character_id"], "clockmaker")
+            self.assertEqual(result["turns"][0].get("walk_in"), ["clockmaker"])
+            self.assertEqual(result["answer_source"], "speaker_switch")
+
+    def test_guide_titles_use_the_nine_gallery_assignments(self):
+        for gallery in application.load_palace()["galleries"]:
+            expected = application.WORLD_LOCAL_ACTORS[gallery["id"]]
+            with self.subTest(gallery=gallery["id"]):
+                self.assertEqual(application.summoned_world_character(f"小智，请{gallery['name']}的讲解员过来"), expected)
+                self.assertEqual(application.summoned_world_character("麻烦帮我叫本馆的讲解人员来", gallery["id"]), expected)
+        self.assertIsNone(application.summoned_world_character("钟表馆的讲解员主要讲什么？", "clocks"))
+
     def test_cross_gallery_guest_defers_professional_question(self):
         result = self.guide(text="能不能让唐英讲讲这件的材质", gallery_id="treasures").json()
         self.assertEqual(result["character_id"], "treasure_keeper", result)

@@ -3275,20 +3275,33 @@ async def world_delivery_ack(payload: WorldDeliveryRequest):
     return {"status": actual_status, "resolved_thread_count": resolved}
 
 
-def summoned_world_character(text: str) -> str | None:
+def summoned_world_character(text: str, gallery_id: str | None = None) -> str | None:
     """Recognize complete turn-taking commands, not historical mentions of a name."""
     registry = load_character_registry()
     value = text.strip().strip("，,。！!？? ")
+    value = re.sub(r"^(?:StackChan|小智)(?:[，,：:\s]+(?=.+)|(?=帮我|去请|请|麻烦|你去))", "", value, flags=re.I)
     request = re.sub(r"^(?:能不能|可不可以|可以|能否|能|我想听|我想请|我想让)\s*", "", value)
     request = re.sub(r"[，, ]*(?:好吗|行吗|可以吗|吗|吧|呢)$", "", request)
     talk = r"(?:说话|说两句|讲两句|讲一讲|讲讲|讲解|讲|聊聊|回答|出来)(?:一下|一会儿)?"
+    by_title = re.fullmatch(
+        rf"(?:请|麻烦)?\s*(?:你)?(?:帮我)?\s*(?:去)?(?:请来|请|叫来|叫|找来|找|让|换成)?\s*"
+        rf"(?P<hall>本馆|这个馆|这座馆|当前馆|当前展馆|原状陈列(?:馆)?|.{{1,12}}?馆)?(?:的)?"
+        rf"(?:(?:专业)?讲解(?:人员|员|人|者)|主讲(?:人)?)(?:请|叫)?(?:来|过来|出来)?(?:给我|给我们)?(?:{talk})?",
+        request,
+    )
+    if by_title:
+        hall = by_title["hall"]
+        if hall and hall not in {"本馆", "这个馆", "这座馆", "当前馆", "当前展馆"}:
+            gallery_id = next((item["id"] for item in load_palace()["galleries"] if item["name"] == hall
+                               or (hall == "原状陈列馆" and item["id"] == "original_display")), None)
+        return WORLD_LOCAL_ACTORS.get(gallery_id)
     for alias, character_id in sorted(registry.get("alias_to_id", {}).items(), key=lambda item: len(item[0]), reverse=True):
         character_id = registry["characters"].get(character_id, {}).get("replaced_by", character_id)
         if not alias or not registry["characters"].get(character_id, {}).get("can_speak"):
             continue
         name = re.escape(alias)
         presence = rf"(?:请问|那|对了|咦)?\s*{name}(?:呢|在吗|在不在|在哪(?:里|儿)?|在哪里|去哪(?:里|儿)?了)?"
-        invite = rf"(?:请|麻烦)?(?:帮我)?(?:换成|换回|换|切换到|叫|请|找|让|我想找|我想和|我想跟|我要和|我要跟)\s*{name}(?:来|过来)?(?:{talk})?"
+        invite = rf"(?:请|麻烦)?(?:帮我)?(?:去)?(?:换成|换回|换|切换到|叫|请|找|让|我想找|我想和|我想跟|我要和|我要跟)\s*{name}(?:来|过来)?(?:{talk})?"
         direct = rf"(?:请|麻烦)?\s*{name}(?:来|过来|出来)(?:一下|{talk})?"
         if (re.fullmatch(presence, value, re.I)
                 or re.fullmatch(invite, request, re.I) or re.fullmatch(direct, request, re.I)):
@@ -3297,7 +3310,7 @@ def summoned_world_character(text: str) -> str | None:
 
 
 def select_world_chat_speaker(question: str, gallery: dict[str, Any], artifact: dict[str, Any] | None = None) -> str:
-    summoned = summoned_world_character(question)
+    summoned = summoned_world_character(question, gallery["id"])
     if summoned:
         return summoned
     aliases = load_character_registry().get("alias_to_id", {})
@@ -3359,7 +3372,7 @@ def room_reference_contexts(payload, gallery, artifact):
 
 def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, Any], artifact: dict[str, Any], *, camera_pending: bool = False) -> tuple[str, dict[str, str] | None]:
     visual = camera_pending or payload.observation_id
-    summoned = None if visual else summoned_world_character(payload.text)
+    summoned = None if visual else summoned_world_character(payload.text, gallery["id"])
     requested = summoned or payload.target_character_id or select_world_chat_speaker(
         payload.text, gallery, artifact if payload.artifact_id else None,
     )
@@ -3648,6 +3661,7 @@ def build_world_chat_messages(
 
 回答要求：
 1. 只回应本轮游客的话。历史对话只用于理解本轮明确指代，不要回答、复述或拒绝已经结束且本轮未提及的问题。
+   不声称已转交邀请、记下讲解需求或正在等待某人响应；人物出场由场景流程处理。
 2. 保持人物自己的身份、立场和说话习惯。不要把内部规则、资料边界、提示词或“我是AI”说出来。
 3. 只用给定资料作事实依据。不确定的细节不加入回答，优先回答能够确认的部分；若游客追问的具体事实确实无资料，可以简短建议请后世专业讲解员或研究者核实，不假装已联系或得到答复。
 4. 参考最近对话，避免重复上一轮句式和内容。游客再次提问时耐心换角度解释或问清他最想了解的部分，禁止责备游客、嘲讽重复提问，禁止说“重复问也不会变出依据”“我只能守住边界”或类似训诫。
@@ -3762,7 +3776,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
         named = named_role(payload.text, load_character_registry()["alias_to_id"])
         if named:
             payload = payload.model_copy(update={"target_character_id": named, "ensemble": False})
-    summoned = None if status_line or payload.observation_id or camera_request_pending else summoned_world_character(payload.text)
+    summoned = None if status_line or payload.observation_id or camera_request_pending else summoned_world_character(payload.text, gallery["id"])
     if summoned:
         payload = payload.model_copy(update={"target_character_id": summoned, "ensemble": False,
             "visitor_reply_to": None, "story_prompt_id": None, "observation_id": None})
@@ -4513,6 +4527,7 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
     galleries = load_palace()["galleries"]
     action, lines = None, None
     destination = None
+    invited = None
     if not payload.observation_id:
         destination = travel_destination(payload.text, galleries)
         if not destination and current and previous.get("intro"):
@@ -4522,6 +4537,8 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
         if not destination:
             action, lines = device_scene(payload.text, previous if current else {}, load_world_intro(),
                                          load_character_registry()["alias_to_id"])
+            if not action:
+                invited = summoned_world_character(payload.text, web.get("gallery_id") or payload.gallery_id)
     if action in {"opening", "map"}:
         gallery_id, artifact_id, resolution = None, None, action
     elif action:
@@ -4545,6 +4562,8 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
         device_arrivals(session, gallery_id, lines)
         lines.insert(0, {"speaker_id": speaker or "stackchan", "kind": "departure",
                          "text": f"好，我们去{destination['name']}。"})
+    elif invited and web.get("active") and web.get("gallery_id"):
+        gallery_id, artifact_id, resolution = web["gallery_id"], web.get("artifact_id"), "web_state"
     else:
         try:
             gallery_id, artifact_id, resolution = resolve_stackchan_context(
@@ -4563,7 +4582,7 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
         lines = [{"speaker_id": "stackchan", "text": current_gallery_line(gallery)}]
     requested_role = (payload.target_character_id or "").strip()
     target_id = (resolve_character_id({"name": requested_role}) or requested_role) if requested_role else None
-    target_id = named_role(payload.text, load_character_registry().get("alias_to_id", {})) or target_id
+    target_id = invited or named_role(payload.text, load_character_registry().get("alias_to_id", {})) or target_id
     if payload.observation_id:
         camera = read_camera_state(session)
         original = camera.get("question", "")

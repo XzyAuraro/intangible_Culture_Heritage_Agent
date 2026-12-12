@@ -1,11 +1,11 @@
-const CACHE_NAME = "palace-v97-context";
+const CACHE_NAME = "palace-v98-channels";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
   "./",
   "./index.html",
   "./web/styles.css?v=20261206-character-integration-v30",
-  "./web/app.js?v=20261213-visit-v1",
+  "./web/app.js?v=20261213-channels-v1",
   "./web/visitor-replies.js?v=20261211-visitor-replies-v2",
   "./web/visitor-replies.css?v=20261211-visitor-replies-v3",
   "./web/liuguang.css?v=20261211-approved-gameplay-v1",
@@ -13,12 +13,12 @@ const CRITICAL_ASSETS = [
   "./web/camera-observer.js?v=20261208-camera-v1",
   "./web/visit-room.js?v=20261213-context-v1",
   "./web/visit-room.css?v=20261211-visitor-replies-v2",
-  "./web/story-stage.js?v=20261212-travel-v1",
+  "./web/story-stage.js?v=20261213-channels-v1",
   "./web/story-stage.css?v=20261212-arrival-v1",
   "./web/world-intro.js?v=20261213-visit-v1",
   "./web/world-intro.css?v=20261211-shared-visit-v2",
   "./web/game-world.css?v=20261212-demo-v1",
-  "./web/world-life.js?v=20261212-arrival-v1",
+  "./web/world-life.js?v=20261213-channels-v1",
   "./web/world-life.css?v=20261212-nine-v1",
   "./assets/intro/palace-night.webp",
   "./assets/intro/liuguang-realm.webp",

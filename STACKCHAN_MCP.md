@@ -41,7 +41,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8000
 
 后台会在 `ENABLE_STACKCHAN_MCP_BRIDGE=true` 时自动启动桥接，不能再重复运行 `xiaozhi_mcp_bridge.py`。若手动单独运行桥接，请让后台的该开关保持 `false`。
 
-网页打开 `http://127.0.0.1:8000/?session=hall-01`，进入展馆或选择文物。小智 MCP 页面应显示工具在线。`STACKCHAN_SESSION_ID` 必须与网页相同；其他会话不能通过工具参数访问。
+同一个首页可选「普通参观」或「StackChan 带我参观」。普通参观由电脑播报，不接收展台指令；StackChan 通道自动使用 `STACKCHAN_SESSION_ID`，网页只显示字幕与动画，实体设备负责发声。已有的 `?session=hall-01` 展台链接也可继续使用。小智 MCP 页面应显示工具在线。
 
 `STACKCHAN_BACKEND_URL` 是桥接进程访问后台的地址，不是机器人的 IP。后台和桥接在同一台电脑时可以用回环地址，不需要把服务暴露到局域网；若分开部署，远程后台必须使用 HTTPS。
 

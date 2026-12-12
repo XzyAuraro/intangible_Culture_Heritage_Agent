@@ -1,7 +1,7 @@
 /* A cancellable, single-channel scene player. All motion is browser-only. */
 window.PalaceStoryStage = class PalaceStoryStage {
-  constructor({ character, apiBase, onLine, onPlayback, onComplete, onPresent = () => false }) {
-    Object.assign(this, { character, apiBase, onLine, onPlayback, onComplete });
+  constructor({ character, apiBase, onLine, onPlayback, onComplete, onPresent = () => false, allowVoice = () => true }) {
+    Object.assign(this, { character, apiBase, onLine, onPlayback, onComplete, allowVoice });
     this.onPresent = onPresent;
     this.awaitingReply = false;
     this.audio = document.getElementById('storyAudio');
@@ -29,6 +29,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     document.getElementById('storyReplayBtn').onclick = () => this.replay();
     document.getElementById('storyPlayBtn').onclick = () => this.togglePause();
     document.getElementById('storyVoiceBtn').onclick = () => {
+      if (!this.allowVoice()) return;
       this.voice = !this.voice;
       const button = document.getElementById('storyVoiceBtn');
       button.setAttribute('aria-pressed', String(this.voice));
@@ -36,6 +37,8 @@ window.PalaceStoryStage = class PalaceStoryStage {
       this.present(this.index, false);
     };
   }
+
+  get voiceEnabled() { return this.voice && this.allowVoice(); }
 
   stop() {
     this.cancelEntry?.();
@@ -99,7 +102,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
   }
 
   async loadVoiceForLine(line, index, signal) {
-    if (line.character_id === 'visitor') return '';
+    if (!this.allowVoice() || line.character_id === 'visitor') return '';
     const epoch = this.epoch;
     try {
       const response = await fetch(`${this.apiBase}/api/world/tts`, {
@@ -444,7 +447,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     if (record) this.onLine(line);
     const name = this.character(line.character_id).name;
     const current = () => epoch === this.epoch && token === this.lineToken;
-    if (!this.voice || line.character_id === 'visitor') {
+    if (!this.voiceEnabled || line.character_id === 'visitor') {
       this.revealSpeech();
       this.status(`${name} · 文字对话`);
       this.advanceAfterReading(line, current);
@@ -536,7 +539,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     const epoch = this.epoch;
     const token = this.lineToken;
     current ||= () => epoch === this.epoch && token === this.lineToken;
-    if (!current() || this.paused) return;
+    if (!current() || this.paused || !this.allowVoice()) return;
     try {
       await this.audio.play();
     } catch {
@@ -561,7 +564,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
   }
 
   next() {
-    if (!this.voice && this.index >= 0) this.onPlayback('completed', this.lines[this.index]);
+    if (!this.voiceEnabled && this.index >= 0) this.onPlayback('completed', this.lines[this.index]);
     const advance = this.lines[this.index]?.onAdvance;
     if (advance) {
       clearTimeout(this.timer);
@@ -585,7 +588,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
   }
 
   replay() {
-    if (this.voice && (!this.urls[this.index] || this.audio.error)) {
+    if (this.voiceEnabled && (!this.urls[this.index] || this.audio.error)) {
       const epoch = this.epoch;
       this.voiceRequestDone = false;
       this.urlPromises[this.index] = this.loadVoiceForLine(
@@ -611,7 +614,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     } else if (this.audio.ended && !this.finished) this.next();
     else if (this.audio.getAttribute('src')) this.playAudio();
     else {
-      this.status(this.voice ? '正在准备语音' : '文字对话');
+      this.status(this.voiceEnabled ? '正在准备语音' : '文字对话');
       const token = this.lineToken;
       this.advanceAfterReading(this.lines[this.index], () => token === this.lineToken);
     }

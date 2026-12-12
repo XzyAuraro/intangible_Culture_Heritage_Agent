@@ -34,6 +34,7 @@ mcp = FastMCP("PalaceMuseumGuide", instructions=(
     "structuredContent只供状态处理，不朗读其中的姓名、JSON、事件ID或视觉来源。"
     "连续追问沿用当前角色；游客明确换人时再指定target_character_id。"
     "每次只把本轮游客原话传给 palace_museum_guide，不拼接上一轮问题。"
+    "游客要请某馆或本馆的讲解员来时，直接把原话交给 palace_museum_guide，不自行承诺转达。"
     "询问当前展馆、故人在哪里或在做什么时，必须调用宫廷讲解工具查状态，不沿用指定角色，也不要自行回答读不到。"
     "拍照必须先征得游客同意。不要播报或自行解读相机结果，立即调用 palace_visual_guide，"
     "保留游客原话和点名，仅转交真实相机返回的可见细节，只读角色回复。没有结果不假装看见，不伪造动作或播放回执。"
