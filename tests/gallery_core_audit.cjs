@@ -29,14 +29,15 @@ const base = process.env.TEST_BASE_URL;
         };
       }, galleryId);
       await page.evaluate((id) => { storyStage.voice = false; openGallery(id); }, galleryId);
-      await page.click('#roomExploreBtn');
-      const hotspotIds = await page.locator('.room-hotspot').evaluateAll(
+      await page.click('#roomBrowseBtn');
+      const hotspotIds = await page.locator('.room-exhibit').evaluateAll(
         (nodes) => nodes.map((node) => node.dataset.artifactId),
       );
-      assert.equal(hotspotIds.length, 3, `${galleryId}: expected three reachable hotspots`);
+      assert.equal(hotspotIds.length, 3, `${galleryId}: expected three reachable exhibits`);
       assert.deepEqual([...hotspotIds].sort(), [...expected.artifacts].sort());
       for (const artifactId of hotspotIds) {
-        await page.locator(`.room-hotspot[data-artifact-id="${artifactId}"]`).click();
+        await page.locator(`.room-exhibit[data-artifact-id="${artifactId}"]`).click();
+        await page.click('#roomObject');
         await page.waitForSelector('#roomInspector:not([hidden])');
         assert.equal(await page.locator('#roomInspectorTitle').innerText(), expected.titles[artifactId]);
         await page.click('#roomInspectorClose');
@@ -94,7 +95,7 @@ const base = process.env.TEST_BASE_URL;
     console.log(JSON.stringify({
       status: 'passed',
       galleries: galleries.length,
-      hotspots: hotspotCount,
+      exhibits: hotspotCount,
       treasureDefault: 'treasure_keeper',
       buildingQuestion: true,
       automaticStaging: true,

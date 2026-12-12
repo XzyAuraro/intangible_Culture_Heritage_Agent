@@ -16,13 +16,13 @@ const base = process.env.TEST_BASE_URL;
       await page.goto(`${base}/?session=review-layout-${viewport.width}-${Date.now()}`, { waitUntil: 'networkidle' });
       await page.click('#enterBtn'); await page.evaluate(() => worldIntro.skip());
       await page.waitForFunction(() => Boolean(worldLife.living));
-      for (const view of ['hub', 'story', 'station', 'history', 'ceramics']) {
+      for (const view of ['hub', 'story', 'history', 'ceramics']) {
         await page.evaluate(async (view) => {
           if (view === 'hub') worldLife.openHub();
           else if (view === 'story') {
             const residence = Object.entries(worldLife.living.locations).find(([id, place]) => id !== 'liuguang_yi' && place.type === 'residence' && place.actors.length);
             await worldLife.openLivingPlace(residence ? residence[0] : 'yushang_zhai');
-          } else if (view === 'station') worldLife.openStation();
+          }
           else if (view === 'history') worldLife.openHistory();
           else {
             worldLife.close(); openGallery('ceramics'); storyStage.voice = false; visitRoom.mode('talk');

@@ -37,6 +37,8 @@ try {
   cases.push('tests/speaker_summons.cjs');
   cases.push('tests/living_handoff.cjs');
   cases.push('tests/living_layout.cjs');
+  cases.push('tests/guest_arrival.cjs');
+  cases.push('tests/gallery_travel.cjs');
   const requested = process.argv.slice(2);
   if (requested.some((file) => !cases.includes(file))) throw new Error('Unknown browser test file.');
   for (const file of requested.length ? requested : cases) {

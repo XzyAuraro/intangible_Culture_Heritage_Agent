@@ -15,7 +15,6 @@ window.PalaceWorldLife = class PalaceWorldLife {
     this.views = {
       hub: document.getElementById('worldLifeHubView'),
       story: document.getElementById('worldLifeStoryView'),
-      station: document.getElementById('worldLifeStationView'),
       memory: document.getElementById('worldLifeMemoryView'),
       history: document.getElementById('worldLifeHistoryView'),
     };
@@ -33,10 +32,13 @@ window.PalaceWorldLife = class PalaceWorldLife {
     document.getElementById('worldLifeCloseBtn').onclick = () => this.close();
     this.backBtn.onclick = () => this.openHub();
     document.getElementById('hubMemoryBtn').onclick = () => this.openMemory(this.worldState);
-    document.getElementById('stationMemoryBtn').onclick = () => this.openMemory(this.worldState);
-    document.getElementById('stationStoryBtn').onclick = () => this.observeStation();
-    document.getElementById('stationWaitBtn').onclick = () => this.advanceLiving(15);
-    document.getElementById('worldLifeNextBtn').onclick = () => this.advanceLiving(15);
+    this.$('worldLifeNextBtn').onclick = async () => {
+      const result = await this.livingAction('wait');
+      if (!result) return;
+      const actor = result.living.actors[this.activeActorId];
+      if (actor) this.$('worldLifeLine').textContent = '演示 · 15 分钟后：' + actor.name + '在' +
+        result.living.locations[actor.location_id].name + '，' + actor.activity_label + '。';
+    };
     document.getElementById('worldLifeHistoryBtn').onclick = () => this.openHistory();
     document.getElementById('worldLifeTalkForm').onsubmit = (event) => {
       event.preventDefault();
@@ -77,10 +79,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
     this.updateClock();
     this.renderResidences(this.data?.residences || []);
     this.renderFeed();
-    if (!this.$('worldLifeStationView').hidden) {
-      this.renderLetters();
-      this.renderStationTimeline();
-    }
+    this.renderLetters();
     if (this.activeLocationId && !this.$('worldLifeStoryView').hidden) {
       this.$('worldLifeStoryProgress').textContent = this.living?.clock?.label || '留光历';
       this.renderConversation();
@@ -96,9 +95,8 @@ window.PalaceWorldLife = class PalaceWorldLife {
   updateClock() {
     const clock = this.living?.clock;
     const label = this.$('worldLifeClock');
-    if (label) label.textContent = clock ? `${clock.label} · ${clock.phase}` : '留光历 · 时间尚未接通';
-    const note = this.$('worldLifeClockNote');
-    if (note && clock) note.textContent = '现实约 4 秒推进留光境 1 分钟 · 保存过去 24 小时生活记录';
+    if (label) label.textContent = clock ? '北京时间 · ' + clock.label : '时间尚未接通';
+    this.$('worldLifeClockNote').textContent = Object.keys(this.living?.actors || {}).length + ' 位同行者';
   }
 
   async refreshLiving() {
@@ -136,7 +134,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
       if (!response.ok) return null;
       const result = await response.json();
       if (epoch !== this.actionEpoch || controller.signal.aborted) return null;
-      this.updateLiving(result.living);
+      if (action !== 'wait') this.updateLiving(result.living);
       return result;
     } catch {
       return null;
@@ -175,30 +173,17 @@ window.PalaceWorldLife = class PalaceWorldLife {
     this.worldState = worldState || this.worldState;
     this.onOpen();
     this.setOverlay(true);
-    this.eyebrow.textContent = '留光境 · 故人居所';
-    this.title.textContent = this.data?.hub?.title || '故人小院';
-    this.subtitle.textContent = '这里没有固定剧情。人物按自己的需求和手头的事生活，时间会继续往前走。';
+    this.eyebrow.textContent = '留光境';
+    this.title.textContent = '故人动态';
+    this.subtitle.textContent = '';
     this.updateMemoryCount();
     this.updateClock();
     this.renderResidences(this.data?.residences || []);
     this.renderFeed();
     this.showView('hub');
-    requestAnimationFrame(() => this.$('residenceGrid').querySelector('.residence-card')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => this.$('residenceGrid').querySelector('button')?.focus({ preventScroll: true }));
   }
 
-  openStation({ worldState = this.worldState } = {}) {
-    this.worldState = worldState || this.worldState;
-    this.onOpen();
-    this.setOverlay(true);
-    this.eyebrow.textContent = '留光境 · 两界驿站';
-    this.title.textContent = '留光驿';
-    this.subtitle.textContent = 'StackChan 的居所。信件与观察来自真实发生的状态变化，不是预先排好的剧情。';
-    this.renderLetters();
-    this.renderStationTimeline();
-    this.updateClock();
-    this.showView('station');
-    requestAnimationFrame(() => this.$('stationStoryBtn')?.focus({ preventScroll: true }));
-  }
 
   openMemory(worldState = this.worldState) {
     this.worldState = worldState || {};
@@ -316,38 +301,45 @@ window.PalaceWorldLife = class PalaceWorldLife {
     }
   }
 
-  renderResidences(residences) {
+  renderResidences() {
     const mount = this.$('residenceGrid');
-    mount.replaceChildren(...residences.map((residence) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'residence-card';
-      button.dataset.tone = residence.tone || 'jade';
-      const location = this.living?.locations?.[residence.id];
-      const people = location?.actors || [];
-      const lead = people[0] || null;
-      const person = this.character(lead?.character_id || residence.character_id);
-      const kicker = document.createElement('span');
-      kicker.className = 'residence-kicker';
-      kicker.textContent = people.length ? `${people.length} 人在此 · 此刻可见` : '此刻无人停留';
-      const name = document.createElement('strong');
-      name.textContent = residence.name;
-      const status = document.createElement('p');
-      status.textContent = people.length
-        ? people.map((actor) => `${actor.name}正${actor.activity_label || '做着自己的事'}`).join('；')
-        : '门开着，人物可能去了别处。稍后再来会看到不同状态。';
-      const summary = document.createElement('small');
-      summary.textContent = lead ? `心情：${lead.mood || '平静'} · 点开只观察此刻，不进入固定剧情` : residence.summary;
+    const room = this.currentRoom?.();
+    const focused = document.activeElement;
+    const key = mount.contains(focused) ? [focused.closest('article').dataset.actor, focused.dataset.action] : null;
+    mount.replaceChildren(...Object.values(this.living?.actors || {}).map(actor => {
+      const id = actor.character_id;
+      const place = this.living.locations[actor.location_id];
+      const row = document.createElement('article');
+      row.dataset.actor = id;
       const image = document.createElement('img');
-      image.src = person.portrait || '';
-      image.alt = person.name || '';
-      button.append(kicker, name, status, summary, image);
-      button.onclick = () => {
-        if (residence.id === 'liuguang_yi') this.openStation();
-        else this.openLivingPlace(residence.id);
+      image.src = this.character(id).portrait;
+      image.alt = '';
+      const details = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = actor.name;
+      const where = document.createElement('small');
+      where.textContent = [place?.name, actor.mood].filter(Boolean).join(' · ');
+      const activity = document.createElement('p');
+      const incoming = room && this.incoming?.()?.includes(id);
+      activity.textContent = incoming ? '正在前往' + this.galleryName(room) : actor.activity_label;
+      const actions = document.createElement('div');
+      const add = (text, handler) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = button.dataset.action = text;
+        button.onclick = handler;
+        actions.append(button);
       };
-      return button;
+      add('聊聊', () => this.openLivingPlace(actor.location_id, id));
+      if (place?.type === 'gallery' && room !== actor.location_id)
+        add('去找他', () => this.visitActor(id, actor.location_id));
+      if (room && !incoming && id !== 'stackchan')
+        add(room === actor.location_id ? '一起看展' : '请他过来', () => this.visitActor(id, room));
+      details.append(name, where, activity, actions);
+      row.append(image, details);
+      return row;
     }));
+    if (key) mount.querySelector('[data-actor="' + key[0] + '"] [data-action="' + key[1] + '"]')?.focus({preventScroll:true});
   }
 
   renderFeed() {
@@ -372,12 +364,12 @@ window.PalaceWorldLife = class PalaceWorldLife {
     return `${String(hour).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
   }
 
-  async openLivingPlace(locationId) {
+  async openLivingPlace(locationId, selectedId) {
     this.activeLocationId = locationId;
     const location = this.living?.locations?.[locationId];
     const people = location?.actors || [];
     const residentProfileId = this.data?.residences?.find((item) => item.id === locationId)?.character_id;
-    this.activeActorId = people[0]?.character_id || null;
+    this.activeActorId = selectedId || people[0]?.character_id || null;
     this.onOpen();
     this.setOverlay(true);
     this.eyebrow.textContent = '留光境 · 此刻正在发生';
@@ -387,7 +379,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
     this.$('worldLifeStoryProgress').textContent = this.living?.clock?.label || '留光历';
     this.$('worldLifeTalkInput').value = '';
     this.$('worldLifeNextBtn').hidden = false;
-    this.$('worldLifeNextBtn').textContent = '继续观察';
+    this.$('worldLifeNextBtn').textContent = '模拟 15 分钟后';
     this.showView('story');
     this.renderLiveMoment(false);
     this.renderConversation();
@@ -533,17 +525,6 @@ window.PalaceWorldLife = class PalaceWorldLife {
     if (turns.length) this.showUtterance(turns.at(-1));
   }
 
-  async advanceLiving(minutes = 15) {
-    const result = await this.livingAction('wait', {
-      locationId: this.activeLocationId,
-      characterId: this.activeActorId,
-      trigger: 'visitor_wait',
-    });
-    if (!result) return;
-    this.renderLiveMoment(false);
-    const events = this.living?.recent_events || [];
-    if (events[0]?.label) this.$('worldLifeLine').textContent = events[0].label;
-  }
 
   renderLetters() {
     const mount = this.$('stationLetters');
@@ -555,7 +536,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
       mount.replaceChildren(empty);
       return;
     }
-    mount.replaceChildren(...letters.slice(0, 6).map((letter) => {
+    mount.replaceChildren(...letters.map((letter) => {
       const item = document.createElement('article');
       item.className = 'station-letter';
       item.classList.toggle('is-unread', !letter.read);
@@ -575,7 +556,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
         const result = await this.livingAction('read_letter', { letterId: letter.id });
         if (result?.living) {
           this.renderLetters();
-          this.renderStationTimeline();
+          text.hidden = false;
         }
       };
       actions.append(read);
@@ -584,45 +565,6 @@ window.PalaceWorldLife = class PalaceWorldLife {
     }));
   }
 
-  renderStationTimeline() {
-    const mount = this.$('stationTimeline');
-    if (!mount) return;
-    const events = (this.living?.recent_events || []).slice(0, 8);
-    if (!events.length) {
-      const empty = document.createElement('p');
-      empty.className = 'station-empty';
-      empty.textContent = '还没有可记录的动静。留光境的钟刚开始走。';
-      mount.replaceChildren(empty);
-      return;
-    }
-    mount.replaceChildren(...events.map((event) => {
-      const row = document.createElement('div');
-      row.className = 'station-timeline-row';
-      const time = document.createElement('span');
-      time.textContent = this.minuteLabel(event.at_minute);
-      const text = document.createElement('p');
-      text.textContent = event.label;
-      row.append(time, text);
-      return row;
-    }));
-  }
-
-  async observeStation() {
-    const button = this.$('stationStoryBtn');
-    button.disabled = true;
-    button.textContent = '正在看小院动静…';
-    const result = await this.livingAction('companion', {
-      locationId: 'liuguang_yi',
-      characterId: 'stackchan',
-      trigger: 'station_observation',
-    });
-    button.disabled = false;
-    button.textContent = '问问 StackChan 刚才发生了什么';
-    if (result?.utterance) {
-      this.$('stationGreeting').textContent = result.utterance.text;
-      this.playAudio({ character_id: 'stackchan', text: result.utterance.text });
-    }
-  }
 
   updateMemoryCount() {
     const count = (this.worldState?.memory_events || []).length + (this.worldState?.human_book?.entries || []).length;
@@ -681,7 +623,8 @@ window.PalaceWorldLife = class PalaceWorldLife {
   }
 
   renderMemory() {
-    const allowed = new Set(['visitor_question', 'answer_given', 'visitor_correction', 'understanding_need']);
+    const allowed = new Set(['visitor_question', 'answer_given', 'visitor_correction', 'understanding_need',
+      'living_conversation', 'living_dialogue']);
     const letters = (this.worldState.human_book?.entries || []).map((entry) => ({ ...entry, type: 'human_letter', actor_id: 'visitor' }));
     const opening = (this.worldState.event_log || []).filter((event) => event.type === 'opening_visitor_reply' && event.text).slice(-10).reverse()
       .map((event) => ({ ...event, type: 'visitor_question', actor_id: 'visitor', topic: '游客回应', context_name: '入宫相遇' }));
@@ -694,13 +637,15 @@ window.PalaceWorldLife = class PalaceWorldLife {
       mount.replaceChildren(empty);
       return;
     }
-    const labels = { human_letter: '你确认留下的回信', visitor_question: '你曾问', answer_given: '故人答', visitor_correction: '你的补充', understanding_need: '继续聊聊' };
+    const labels = { human_letter: '你确认留下的回信', visitor_question: '你曾问', answer_given: '故人答', visitor_correction: '你的补充', understanding_need: '继续聊聊',
+      living_conversation: '你曾问', living_dialogue: '故人说' };
     mount.replaceChildren(...entries.map((event) => {
       const item = document.createElement('article');
       item.className = 'memory-entry';
       item.dataset.type = event.type;
       const meta = document.createElement('span');
-      meta.textContent = `${event.context_name || this.galleryName(event.gallery_id || 'ceramics')} · ${event.topic === '游客回应' ? '你的看法' : labels[event.type]}`;
+      const context = event.context_name || (event.gallery_id ? this.galleryName(event.gallery_id) : '留光境');
+      meta.textContent = `${context} · ${event.topic === '游客回应' ? '你的看法' : labels[event.type]}`;
       const body = document.createElement('div');
       const speaker = document.createElement('strong');
       speaker.textContent = event.actor_id === 'visitor' ? '你' : this.character(event.actor_id).name;

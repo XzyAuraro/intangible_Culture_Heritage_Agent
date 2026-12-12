@@ -16,19 +16,57 @@ const out = path.resolve('output/gallery-scenes'); fs.mkdirSync(out, { recursive
       const errors = []; page.on('pageerror', (error) => errors.push(error.message));
       await page.route('**/api/world/tts', (route) => route.fulfill({ json: { turns: [] } }));
       await page.goto(`${base}/?session=scenes-${label}-${Date.now()}`, { waitUntil: 'networkidle' });
-      await page.click('#enterBtn'); await page.waitForSelector('.map-pin');
+      await page.click('#enterBtn'); await page.evaluate(() => worldIntro.skip());
+      await page.waitForFunction(() => !!worldLife.living);
       const catalog = await page.evaluate(() => galleries.map((g) => ({ id: g.id, name: g.name })));
       // The representative route deliberately goes from ceramics to clocks.
       catalog.sort((a, b) => (a.id === 'ceramics' ? -2 : a.id === 'clocks' ? -1 : 0) - (b.id === 'ceramics' ? -2 : b.id === 'clocks' ? -1 : 0));
       const sources = new Set();
       for (const gallery of catalog) {
-        await page.evaluate((id) => { storyStage.voice = false; openGallery(id); }, gallery.id);
+        const guide = await page.evaluate(async (id) => {
+          storyStage.voice = false;
+          const characterId = visitRoom.hooks.localActor(id);
+          await worldLife.livingAction('host', {characterId, locationId: id === 'clocks' ? 'ceramics' : 'clocks'});
+          openGallery(id);
+          clearTimeout(storyStage.timer);
+          return characterId;
+        }, gallery.id);
         await page.locator('#roomBackdrop').evaluate((image) => image.decode());
         let info;
         for (let turn = 0; turn < 3; turn += 1) {
-          if (turn) await page.click('#storyNextBtn');
-          if (gallery.id === 'clocks' && turn < 2) assert((await page.locator('.story-speech:not([hidden])').innerText()).includes('陶瓷馆'));
+          if (turn === 0) {
+            const notice = await page.locator('#storyActors .speaking p').textContent();
+            assert.match(notice, /暂时不在/, gallery.id);
+            if (gallery.id === 'clocks') assert(notice.includes('陶瓷馆'));
+          } else if (turn === 1) {
+            await page.click('#storyNextBtn');
+            const walking = page.locator(`.visitor-arrival[data-actor="${guide}"]`);
+            await walking.waitFor({timeout: 6000});
+            const frames = await walking.evaluate(el => {
+              const cycle = el.getAnimations().find(a => a.animationName === 'arrival-frames');
+              const motion = el.getAnimations().find(a => !a.animationName);
+              motion.pause(); motion.currentTime = 725;
+              cycle.pause();
+              return [0, 180, 360, 540].map(t => {
+                cycle.currentTime = t;
+                return getComputedStyle(el).backgroundPositionX;
+              });
+            });
+            assert.equal(new Set(frames).size, 4, guide);
+          } else {
+            await page.locator('.visitor-arrival').evaluate(el => el.getAnimations().find(a => !a.animationName).finish());
+            await page.waitForFunction(({guide, id}) => storyStage.root.dataset.speaker === guide &&
+              worldLife.living.actors[guide].location_id === id, {guide, id: gallery.id}, {timeout: 6000});
+          }
           await page.waitForTimeout(400);
+          if (turn === 1) {
+            await page.waitForTimeout(450);
+            const gap = await page.evaluate(() => {
+              const label = id => document.querySelector(`#storyActors [data-character-id="${id}"] .story-actor-name`).getBoundingClientRect();
+              return label('visitor').left - label('stackchan').right;
+            });
+            assert(gap >= 0, `${label}/${gallery.id}: name tags overlap by ${-gap}px`);
+          }
           info = await page.evaluate(() => {
             const image = document.querySelector('#roomBackdrop');
             const style = getComputedStyle(image), parent = image.parentElement.getBoundingClientRect();

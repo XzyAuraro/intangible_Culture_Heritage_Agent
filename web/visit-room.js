@@ -1,5 +1,26 @@
 /* One visitor context and one speech queue for browsing, stories and questions. */
 window.PalaceVisitRoom = class PalaceVisitRoom {
+  // Atlas rows follow the artwork, independently of which room invited the speaker.
+  static walks = {
+    tang_ying: ['arrival', 0, 2], qianlong: ['arrival', 1, 2],
+    clockmaker: ['arrival-court', 0, 4], display_officer: ['arrival-court', 1, 4],
+    treasure_keeper: ['arrival-court', 2, 4], yangshi_lei_craftsman: ['arrival-court', 3, 4],
+    bronze_editor: ['arrival-arts', 0, 3], calligrapher_editor: ['arrival-arts', 1, 3],
+    sculptor: ['arrival-arts', 2, 3],
+  };
+
+  static entrances = {
+    ceramics: { x: .97, depth: 15 },
+    clocks: { x: .97, depth: 9, line: '听，钟声响了。您想先看它怎么走时，还是怎么报时？' },
+    architecture: { x: .56, depth: 32, line: '我把图样带来了。咱们先看屋檐怎么挑出去，还是看看屋顶靠什么撑住？' },
+    treasures: { x: .95, depth: 7, line: '我捧着这只匣子，您猜，开匣后最先吸引您的会是宝石的颜色，还是镶嵌的手艺？' },
+    calligraphy: { x: .97, depth: 6, line: '展卷时，您习惯先看画里的景，还是先读画上的题字？' },
+    sculpture: { x: .94, depth: 11, line: '我下刀前总要绕着石料看一圈。您看一尊造像，先看神情，还是先看衣纹？' },
+    bronzes: { x: .98, depth: 8, line: '这卷图录上，器形和铭文都记下了。您想从哪一处认一件青铜器？' },
+    furniture: { x: .96, depth: 12, line: '要给书房挑一把椅子，您会先试试坐着舒不舒服，还是看看它跟书案配不配？' },
+    original_display: { x: .91, depth: 21, line: '您站在殿门口往里看，第一眼看见了什么？咱们就从它为什么摆在那儿说起。' },
+  };
+
   constructor(hooks) {
     this.hooks = hooks;
     this.$ = (id) => document.getElementById(id);
@@ -21,7 +42,6 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       },
     });
     this.$('roomBrowseBtn').onclick = () => this.browse();
-    this.$('roomExploreBtn').onclick = () => this.explore();
     this.$('roomTalkBtn').onclick = () => this.talk();
     this.$('roomInfoBtn').onclick = () => this.inspect();
     this.$('roomExplainBtn').onclick = () => this.explain();
@@ -235,6 +255,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   enter(gallery, { external = false } = {}) {
+    this.hosts = new Set();
     this.observationId = null; this.camera.reset();
     this.arrival = this.arrivals.arrive(gallery, this.hooks.world());
     this.cancel(); this.gallery = gallery; this.artifact = null; this.contexts = [];
@@ -262,6 +283,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   cancel() {
+    this.incoming = null;
+    this.stage.cancelEntry?.();
     this.replies.clear();
     this.stage.awaitingReply = false;
     this.devicePages = [];
@@ -333,7 +356,6 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('storyOverlay').dataset.roomFocus = this.artifact ? 'artifact' : 'gallery';
     this.$('storyOverlay').dataset.chapter = String(this.chapter);
     this.$('roomBrowseBtn').setAttribute('aria-pressed', String(value === 'browse'));
-    this.$('roomExploreBtn').setAttribute('aria-pressed', String(value === 'explore'));
     this.$('roomTalkBtn').setAttribute('aria-pressed', String(value === 'talk'));
     this.menuClose();
   }
@@ -368,12 +390,149 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     return this.ask(this.artifact ? `请介绍当前选中的${this.artifact.title}值得看的一个重点。` : '这个展馆最值得先看什么？');
   }
 
+  absent(id) {
+    const actor = this.hooks.living()?.actors?.[id];
+    return !!actor && id !== 'stackchan' && !this.hosts.has(id) && actor.location_id !== this.gallery.id;
+  }
+
+  host(id) {
+    const living = this.hooks.living();
+    const actor = living?.actors?.[id];
+    if (id === 'stackchan' || !actor) return;
+    this.hosts.add(id);
+    if (actor.location_id === this.gallery.id && actor.activity_id === 'hosting' &&
+        actor.activity_until_minute - living.sim_minute > 2) return;
+    this.hooks.host(id, this.gallery.id);
+  }
+
+  renewHosts() {
+    if (!this.active || this.$('storyOverlay').dataset.roomMode !== 'talk') return;
+    const living = this.hooks.living();
+    for (const id of this.hosts) {
+      const actor = living?.actors[id];
+      if (actor && (actor.activity_id !== 'hosting' || actor.activity_until_minute - living.sim_minute <= 2))
+        this.host(id);
+    }
+  }
+
+  invite(id) {
+    this.cancel(); this.chapter = false; this.mode('talk');
+    this.$('storyOverlay').dataset.roomSource = 'web';
+    const target = this.$('roomTarget');
+    if (![...target.options].some(option => option.value === id))
+      target.add(new Option(this.hooks.character(id).name, id));
+    target.value = id;
+    this.startVisit([{ character_id: id, to: 'visitor',
+      text: id === 'qianlong' ? '朕来了。哪件器物引你驻足？' : '让您久等了。想一起看看哪件藏品？' }]);
+  }
+
+  startVisit(lines, options) {
+    const living = this.hooks.living();
+    const cast = [...new Set(lines.flatMap(line => [line.character_id, line.to]))]
+      .filter(id => id !== 'stackchan' && living?.actors[id]);
+    const missing = cast.filter(id => this.absent(id));
+    for (const id of cast) if (!missing.includes(id)) this.host(id);
+    if (!missing.length) {
+      this.stage.start(lines, options);
+      return;
+    }
+    const place = missing.length === 1 && living.locations[living.actors[missing[0]].location_id]?.name;
+    const name = missing.map(id => id === 'tang_ying' ? '唐先生' : living.actors[id].name).join('和');
+    this.incoming = missing;
+    const notice = { character_id: 'stackchan', to: 'visitor', notice: true,
+      text: (options?.context || '') + name + '暂时不在馆里' + (place ? '，这会儿在' + place : '') + '。稍等，我这就请' +
+        (missing.length > 1 ? '他们' : '他') + '过来！' };
+    const serial = this.serial;
+    const walkIn = async current => {
+      for (const id of missing) {
+        if (!current() || serial !== this.serial) return;
+        await this.walkIn(id, current);
+        if (!current() || serial !== this.serial) return;
+        this.host(id);
+      }
+      this.incoming = null;
+    };
+    this.stage.start([notice, { ...lines[0], walkIn }, ...lines.slice(1)], options);
+  }
+
+  async walkIn(id, current) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const sprite = document.createElement('div');
+    sprite.className = 'visitor-arrival';
+    sprite.dataset.actor = id;
+    const [atlas, row, rows] = this.constructor.walks[id] || [];
+    if (!atlas) return;
+    const route = this.constructor.entrances[this.gallery.id] || this.constructor.entrances.ceramics;
+    const fromLeft = route.x < .72;
+    const frames = new Image();
+    frames.src = '/assets/characters/' + atlas + '.png';
+    await Promise.race([frames.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 3000))]);
+    if (!current() || !frames.naturalWidth) return;
+    const stage = this.stage.root;
+    const visitor = stage.querySelector('[data-character-id="visitor"]');
+    const messenger = stage.querySelector('[data-character-id="stackchan"]');
+    const visitorHeight = visitor?.querySelector('img')?.clientHeight;
+    if (visitorHeight && stage.clientHeight < 300) {
+      sprite.style.height = visitorHeight + 'px';
+      sprite.style.bottom = 'calc(12% + 24px)';
+    }
+    const compact = stage.clientWidth < 500;
+    if (compact && messenger) this.stage.applyActorPosition(messenger, { x: 17, y: 88 }, { animate: true });
+    if (visitor) this.stage.applyActorPosition(visitor, { x: compact ? 43 : fromLeft ? 39 : 45, y: 90 }, { animate: true });
+    sprite.style.backgroundImage = 'url("' + frames.src + '")';
+    const cellHeight = frames.naturalHeight / rows;
+    const cellWidth = frames.naturalWidth / 4;
+    sprite.style.aspectRatio = cellWidth / cellHeight;
+    sprite.style.backgroundSize = '400% ' + rows * 100 + '%';
+    sprite.style.backgroundPositionY = (id === 'qianlong' ? 95 : row * 100 / (rows - 1)) + '%';
+    // The arts sheet has a wider leading margin and a 343px (not 362px) stride.
+    if (atlas === 'arrival-arts') {
+      sprite.style.setProperty('--frame-start', '4%');
+      sprite.style.setProperty('--frame-end', '130.34%');
+    }
+    const backdrop = this.$('roomBackdrop');
+    const roomWidth = Math.min(backdrop.clientWidth, backdrop.clientHeight *
+      (backdrop.naturalWidth / backdrop.naturalHeight || 2));
+    const entrance = compact && fromLeft ? .61 : route.x;
+    const startX = stage.clientWidth / 2 + roomWidth * (entrance - .5);
+    const endX = stage.clientWidth * .72;
+    const direction = fromLeft ? -1 : 1;
+    const scale = 1 - route.depth / 70;
+    sprite.style.left = startX + 'px';
+    stage.append(sprite);
+    const motion = sprite.animate([
+      { transform: `translate(-50%,-${route.depth}%) scale(${direction * scale},${scale})`, opacity: 0 },
+      { opacity: 1, offset: .14 },
+      { transform: `translate(-50%,0) scale(${direction},1)`, left: endX + 'px', opacity: 1 },
+    ], { duration: 1550, easing: 'ease-in-out', fill: 'both' });
+    const cancel = () => { motion.cancel(); sprite.remove(); };
+    this.stage.cancelEntry = cancel;
+    try { await motion.finished; } catch { /* Interrupted by navigation or another turn. */ }
+    finally {
+      sprite.remove();
+      if (this.stage.cancelEntry === cancel) this.stage.cancelEntry = null;
+    }
+  }
+
   welcome({ replay = false } = {}) {
     this.$('storyOverlay').dataset.roomSource = 'web';
     this.cancel(); this.chapter = false; this.mode('talk');
     const lines = this.arrivals.lines(this.gallery, { replay, giftReceived: this.hooks.giftReceived(this.gallery.id),
       guideId: this.hooks.localActor(this.gallery.id) });
-    this.$('storyChoices').replaceChildren(); this.stage.start(lines, { resetCast: true });
+    this.$('storyChoices').replaceChildren();
+    const id = this.hooks.localActor(this.gallery.id);
+    const topic = this.gallery.visit_scene?.topic || '这几件藏品';
+    const greeting = this.absent(id) ? '让您久等了。' : '来得正好。';
+    const line = this.constructor.entrances[this.gallery.id]?.line;
+    const welcome = { character_id: id, to: 'visitor',
+      text: greeting + (line || '咱们先看' + topic + '，您对哪一件最感兴趣？') };
+    const context = this.arrival.revisit ? '回到' + this.gallery.name + '了。'
+      : this.arrival.previous ? '从' + this.arrival.previous.name + '转到' + this.gallery.name + '了。' : '';
+    if (this.absent(id)) this.startVisit([welcome], { resetCast: true, context });
+    else {
+      this.host(id);
+      this.stage.start([lines[0], welcome], { resetCast: true });
+    }
   }
 
   collection() {
@@ -544,6 +703,20 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     return result;
   }
 
+  destination(question) {
+    // Match a whole request, not mentions in comparisons, negations or visit recall.
+    const text = question.replace(/[\s，,。？！?!、～~]/g, '');
+    const request = text.replace(/^(乾隆皇帝|乾隆|皇上|陛下|唐英|唐先生|StackChan)/i, '')
+      .replace(/^(好啊|好的|好|那|接下来|下一站)/, '')
+      .replace(/^(我们|咱们|我)/, '')
+      .replace(/^(能不能|可以|能|想要|想|要|请|麻烦)(您|你)?/, '')
+      .replace(/^(带我们|带我|陪我|一起)/, '')
+      .replace(/(可以吗|好不好|好吗|行吗|吧|啊|吗|了)$/, '');
+    const match = request.match(/^(?:再|先)?(?:去|到|前往|转到|换到|切换到|回到|返回|参观|进入|逛逛)(?:参观一下|参观|看看|逛逛)?(.+?)(?:去看看|去逛逛|看看|逛逛|走走|参观一下|参观)?$/);
+    if (!match) return null;
+    return this.hooks.galleries().find(g => g.name === match[1] || (g.id === 'original_display' && match[1] === '原状陈列馆'));
+  }
+
   async ask(question = this.$('roomQuestion').value.trim(), options = {}) {
     if (!question || !this.active) return;
     this.$('storyOverlay').dataset.roomSource = 'web';
@@ -557,8 +730,23 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('roomSceneActions').replaceChildren();
     this.$('storyChoices').replaceChildren(); this.$('roomSendBtn').textContent = '接话中…';
     this.stage.status('正在核对资料');
-    this.stage.render({ character_id: target || this.hooks.localActor(this.gallery.id), to: 'visitor', text: '……' });
     try {
+      const destination = this.destination(question);
+      if (destination) {
+        const current = this.stage.root.dataset.speaker;
+        const speaker = /^(乾隆|皇上|陛下)/.test(question) ? 'qianlong'
+          : target || (current && current !== 'visitor' ? current : this.hooks.localActor(this.gallery.id));
+        const here = destination.id === this.gallery.id;
+        this.$('roomVoiceStatus').textContent = '';
+        this.stage.start([{
+          character_id: speaker, to: 'visitor', action: 'nod',
+          text: here ? `我们已经在${destination.name}了。` : `好，我们去${destination.name}。`,
+          onAdvance: here ? null : () => {
+            if (this.active && token === this.serial) this.hooks.openGallery(destination.id);
+          },
+        }]);
+        return { navigation: true };
+      }
       await this.hooks.publish(this.artifact);
       if (token !== this.serial || !this.active) return;
       const pendingActorLines = [];
@@ -576,7 +764,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
         else pendingActorLines.push(line);
       };
       const result = await this.response(question, target, this.controller.signal, (partial) => {
-        if (token !== this.serial || partial.delegation) return;
+        if (token !== this.serial || partial.delegation || this.absent(partial.speaker_id)) return;
         this.stage.render({ character_id: partial.speaker_id, to: 'visitor', text: partial.text });
       }, {
         ensemble: options.ensemble ?? true,
@@ -585,7 +773,14 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
         onActorLine: appendActorLine,
       });
       if (token !== this.serial || !this.active) return;
-      if (result.speaker_switch) this.$('roomTarget').value = result.speaker_switch;
+      if (result.speaker_switch) {
+        const select = this.$('roomTarget');
+        const id = result.speaker_switch;
+        if (![...select.options].some(option => option.value === id)) {
+          select.add(new Option(this.hooks.character(id).name, id));
+        }
+        select.value = id;
+      }
       this.contexts = result.contexts || [];
       this.markConversation();
       const lines = result.turns?.length ? result.turns.map((turn) => ({
@@ -595,7 +790,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
         ...(result.delegation ? [{ character_id: result.delegation.speaker_id, to: result.speaker_id, text: result.delegation.text, action: 'nod' }] : []),
         { character_id: result.speaker_id, to: result.delegation ? 'qianlong' : 'visitor', text: result.text },
       ];
-      this.stage.start(lines);
+      this.startVisit(lines);
       stageReady = true;
       pendingActorLines.splice(0).forEach((line) => this.stage.append(line));
       this.renderSceneActions(result.scene_actions || []);
@@ -645,7 +840,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       if (token !== this.serial) return;
       const emperor = await this.response(text, 'qianlong', this.controller.signal, null, { perspective: true, record: false });
       if (token !== this.serial) return;
-      this.stage.start([{ character_id: local.speaker_id, to: 'qianlong', text: local.text }, { character_id: 'qianlong', to: local.speaker_id, text: emperor.text }]);
+      this.startVisit([{ character_id: local.speaker_id, to: 'qianlong', text: local.text }, { character_id: 'qianlong', to: local.speaker_id, text: emperor.text }]);
       this.contexts = local.contexts || [];
     } catch (error) { if (token === this.serial) this.stage.status(error.message); }
   }
@@ -663,6 +858,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     const result = await this.ask(text, { target: prompt.character_id, ensemble: false,
       replyTo: prompt.question, replyPrompt: prompt });
     if (!result) throw new Error('reply_not_completed');
+    if (result.navigation) return;
     if (!this.active || this.gallery.id !== gallery || !prompt.next || this.replies.prompt) return;
     this.chapter = true;
     this.mode('talk');
@@ -729,6 +925,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     const page = this.devicePages?.[index];
     if (!page) return;
     this.devicePageIndex = index;
+    this.host(page.speaker_id);
     this.stage.render({ character_id: page.speaker_id, to: page.to || 'visitor', text: page.text });
     this.showVisitorReply({ character_id: page.speaker_id, to: page.to || 'visitor', text: page.text });
     this.$('roomDevicePages').hidden = this.devicePages.length < 2;

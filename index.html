@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="manifest" href="manifest.json">
+  <link rel="preload" as="image" href="/assets/characters/arrival.png">
   <meta name="theme-color" content="#8E2F28">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -11,11 +12,11 @@
 
   <title>故人有约 · 故宫跨时空数字人</title>
   <link rel="stylesheet" href="/web/styles.css?v=20261206-character-integration-v30">
-  <link rel="stylesheet" href="/web/story-stage.css?v=20261212-readability-voice-v2">
+  <link rel="stylesheet" href="/web/story-stage.css?v=20261212-arrival-v1">
   <link rel="stylesheet" href="/web/visit-room.css?v=20261211-visitor-replies-v2">
   <link rel="stylesheet" href="/web/world-intro.css?v=20261211-shared-visit-v2">
   <link rel="stylesheet" href="/web/game-world.css?v=20261211-shared-visit-v2">
-  <link rel="stylesheet" href="/web/world-life.css?v=20261212-living-isolation-v1">
+  <link rel="stylesheet" href="/web/world-life.css?v=20261212-nine-v1">
   <link rel="stylesheet" href="/web/liuguang.css?v=20261211-approved-gameplay-v1">
   <link rel="stylesheet" href="/web/visitor-replies.css?v=20261211-visitor-replies-v3">
 </head>
@@ -36,7 +37,6 @@
     <div class="gate-actions">
       <button type="button" class="primary-btn" id="enterBtn">今客，赴约</button>
       <button type="button" class="ghost-btn gate-replay-btn" id="gateIntroReplayBtn">重温两界来路</button>
-      <button type="button" class="text-btn" id="deviceModeBtn">讲解器模拟</button>
     </div>
     <p id="entryStatus" role="status">正在连接留光境…</p>
   </div>
@@ -137,8 +137,7 @@
       <p id="mapOpening">点击地图中的展馆入口，进入展馆内部。</p>
     </div>
     <div class="map-actions">
-      <button type="button" class="ghost-btn" id="worldLifeBtn">故人小院</button>
-      <button type="button" class="ghost-btn" id="liuguangStationBtn">留光驿</button>
+      <button type="button" class="ghost-btn" id="worldLifeBtn">故人动态</button>
       <button type="button" class="ghost-btn" id="memoryBookBtn">人间书</button>
       <button type="button" class="ghost-btn" id="itineraryBtn">路线奏折</button>
       <details class="map-menu"><summary class="ghost-btn">更多</summary><div class="map-menu-items">
@@ -505,23 +504,27 @@
     <div class="world-life-glow" aria-hidden="true"></div>
     <header class="world-life-header">
       <div>
-        <span id="worldLifeEyebrow">留光境 · 故人居所</span>
-        <h2 id="worldLifeTitle">故人小院</h2>
-        <p id="worldLifeSubtitle">居所是故人生活的地方；展馆则是他们今日与今客谈论器物的场所。</p>
+        <span id="worldLifeEyebrow">留光境</span>
+        <h2 id="worldLifeTitle">故人动态</h2>
+        <p id="worldLifeSubtitle"></p>
       </div>
       <div class="world-life-header-actions">
         <button type="button" class="story-tool" id="worldLifeHistoryBtn">过去 24 小时</button>
-        <button type="button" class="story-tool" id="worldLifeBackBtn" hidden>返回小院</button>
+        <button type="button" class="story-tool" id="worldLifeBackBtn" hidden>返回动态</button>
         <button type="button" class="story-close" id="worldLifeCloseBtn" aria-label="返回地图">×</button>
       </div>
     </header>
 
     <section class="world-life-view world-life-hub" id="worldLifeHubView">
       <div class="world-life-clock" aria-live="polite">
-        <span id="worldLifeClock">留光历 · 正在读取</span>
+        <span id="worldLifeClock">北京时间 · 正在读取</span>
         <small id="worldLifeClockNote">人物会自行移动、停留和改变手头的事</small>
       </div>
       <div class="residence-grid" id="residenceGrid"></div>
+      <details class="life-mail"><summary>故人口信</summary>
+        <div class="station-letters" id="stationLetters"></div>
+      </details>
+      <h3>近况</h3>
       <div class="world-life-feed" id="worldLifeFeed" aria-live="polite"></div>
       <button type="button" class="world-life-memory-card" id="hubMemoryBtn">
         <span>《人间书》</span>
@@ -557,20 +560,6 @@
       </article>
     </section>
 
-    <section class="world-life-view world-life-station" id="worldLifeStationView" hidden>
-      <div class="station-speaker">
-        <img src="/assets/characters/stackchan-approved.webp" alt="StackChan">
-        <div><span>留光境 · 两界信使</span><strong>StackChan</strong></div>
-      </div>
-      <p class="station-greeting" id="stationGreeting">这里是留光驿。故人的来信、你走过的展馆和说过的话，都由我保管。</p>
-      <div class="station-letters" id="stationLetters"></div>
-      <div class="station-timeline" id="stationTimeline" aria-live="polite"></div>
-      <div class="station-actions">
-        <button type="button" class="primary-btn" id="stationStoryBtn">问问 StackChan 刚才发生了什么</button>
-        <button type="button" class="ghost-btn" id="stationWaitBtn">让时间走一会儿</button>
-        <button type="button" class="ghost-btn" id="stationMemoryBtn">打开《人间书》</button>
-      </div>
-    </section>
 
     <section class="world-life-view world-life-memory" id="worldLifeMemoryView" hidden tabindex="-1">
       <div class="world-life-memory-list" id="worldLifeMemoryList"></div>
@@ -644,7 +633,6 @@
       <div class="story-header-actions">
         <div class="room-modes" role="group" aria-label="参观重心">
           <button type="button" class="story-tool" id="roomBrowseBtn" aria-pressed="true">看文物</button>
-          <button type="button" class="story-tool" id="roomExploreBtn" aria-pressed="false">探索场景</button>
           <button type="button" class="story-tool" id="roomTalkBtn" aria-pressed="false" aria-label="与人物交流">交谈</button>
         </div>
         <button type="button" class="story-tool" id="roomInfoBtn" disabled>资料</button>
@@ -662,7 +650,7 @@
             <button type="button" class="story-tool" id="roomUnresolvedBtn">继续上次问题</button>
             <button type="button" class="story-tool" id="roomBuildingHistoryBtn">本殿古用途</button>
             <button type="button" class="story-tool" id="roomMemoryBookBtn">人间书</button>
-            <button type="button" class="story-tool" id="roomStationBtn">回留光驿</button>
+            <button type="button" class="story-tool" id="roomStationBtn">故人动态</button>
           </div>
           <div class="room-scene-actions" id="roomSceneActions"></div>
           <div class="room-voice-status" id="roomVoiceStatus" role="status"></div>
@@ -788,11 +776,11 @@
 
   <script src="/web/visitor-replies.js?v=20261211-visitor-replies-v2" defer></script>
   <script src="/web/world-intro.js?v=20261211-visitor-replies-v2" defer></script>
-  <script src="/web/world-life.js?v=20261212-living-isolation-v1" defer></script>
-  <script src="/web/story-stage.js?v=20261212-readability-voice-v2" defer></script>
+  <script src="/web/world-life.js?v=20261212-arrival-v1" defer></script>
+  <script src="/web/story-stage.js?v=20261212-travel-v1" defer></script>
   <script src="/web/visit-arrival.js?v=20261207-fact-coverage-v2" defer></script>
   <script src="/web/camera-observer.js?v=20261208-camera-v1" defer></script>
-  <script src="/web/visit-room.js?v=20261212-gallery-core-audit-v1" defer></script>
-  <script src="/web/app.js?v=20261212-living-isolation-v1" defer></script>
+  <script src="/web/visit-room.js?v=20261212-summon-v2" defer></script>
+  <script src="/web/app.js?v=20261212-travel-v1" defer></script>
 </body>
 </html>

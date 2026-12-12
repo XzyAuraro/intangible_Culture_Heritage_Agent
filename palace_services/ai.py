@@ -59,6 +59,12 @@ class AIClient:
         provider_code = str(getattr(exc, "code", "") or "")
         combined = f"{provider_code} {text}"
         if isinstance(exc, AICircuitOpenError):
+            if not self.api_key:
+                return {
+                    "code": "not_configured",
+                    "message": "当前未配置 AI 服务，正在使用本地馆藏资料讲解。",
+                    "retryable": False,
+                }
             return {
                 "code": str(self._last_error.get("code") or "circuit_open"),
                 "message": "AI 服务正在自动恢复中，当前继续使用本地资料讲解。",

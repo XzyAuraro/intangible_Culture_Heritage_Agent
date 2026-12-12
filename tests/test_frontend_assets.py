@@ -145,8 +145,9 @@ def test_css_3d_game_layer_and_map_depth_are_bundled():
     assert "openHub" in life_source
     assert "openLivingPlace" in life_source
     assert "storyBeat" not in life_source
-    assert 'id="roomExploreBtn"' in html
-    assert 'id="liuguangStationBtn"' in html
+    assert 'id="roomExploreBtn"' not in html
+    assert 'id="liuguangStationBtn"' not in html
+    assert html.count(">故人动态</button>") == 2
     assert 'id="worldLifeBtn"' in html
     assert "renderMemory" in life_source
     assert "enableAutoStaging" in stage

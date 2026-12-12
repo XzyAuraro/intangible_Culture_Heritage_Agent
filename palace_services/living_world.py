@@ -128,7 +128,7 @@ def _clock(absolute_minute: int) -> dict[str, Any]:
         "minute": minute,
         "branch": f"{branch}时",
         "phase": phase,
-        "label": f"留光历第 {day + 1} 日 · {hour:02d}:{minute:02d} {branch}时",
+        "label": f"{hour:02d}:{minute:02d} {branch}时",
     }
 
 
@@ -350,14 +350,14 @@ def initialize_living_world(
     characters: dict[str, Any],
     now_ms: int,
 ) -> dict[str, Any]:
-    clock = config.get("clock") or {}
-    start_minute = int(clock.get("start_minute") or 490)
-    start_minute += _stable_int(session_id, "start") % 21
+    local = now_ms // 60000 + 480
+    start_minute = local % 1440
     living: dict[str, Any] = {
         "version": LIVING_WORLD_VERSION,
         "session_id": session_id,
         "last_real_ms": int(now_ms),
         "sim_minute": start_minute,
+        "day_zero": local - start_minute,
         "actors": {},
         "events": [],
         "activity_history": [],
@@ -495,21 +495,48 @@ def advance_living_world(
     if not living:
         return False
     clock = config.get("clock") or {}
-    elapsed_real = max(0.0, (int(now_ms) - int(living.get("last_real_ms") or now_ms)) / 1000)
-    elapsed_minutes = force_minutes or elapsed_real * float(clock.get("minutes_per_real_second") or 1.0)
+    local = now_ms // 60000 + 480
+    previous = int(living["sim_minute"])
+    migrated = "day_zero" not in living
+    if migrated:
+        # Preserve legacy intervals and identities, rebasing the old accelerated clock once.
+        delta = local % 1440 - previous % 1440
+        if previous + delta < 1440:
+            delta += 1440
+        for group in (living["actors"].values(), living.get("events", []),
+                      living.get("activity_history", []), living.get("letters", []),
+                      living.get("interactions", []), living.get("conversation", [])):
+            for item in group:
+                for key, value in item.items():
+                    if key.endswith("_minute") and isinstance(value, int):
+                        item[key] += delta
+        previous += delta
+        living["sim_minute"] = previous
+        living["day_zero"] = local - previous
+        living["legacy_before"] = previous
+    target = previous + int(force_minutes) if force_minutes else local - living["day_zero"]
+    if target <= previous:
+        return migrated
     step = max(1, int(clock.get("step_minutes") or 5))
-    if elapsed_minutes < step:
-        return False
     max_steps = max(1, int(clock.get("max_catchup_steps") or 144))
-    steps = min(max_steps, max(1, int(elapsed_minutes // step)))
+    steps = min(max_steps, target // step - previous // step)
+    living["sim_minute"] = (target // step - steps) * step
     for _ in range(steps):
         _simulate_step(living, config, characters)
-    whole_elapsed = int(elapsed_minutes)
-    if force_minutes:
-        remaining = whole_elapsed - steps * step
-        living["sim_minute"] = int(living.get("sim_minute") or 0) + max(0, remaining)
+    living["sim_minute"] = target
     living["last_real_ms"] = int(now_ms)
     return True
+
+
+def host_visitor(living, config, characters, actor_id, gallery_id):
+    actor = living["actors"][actor_id]
+    if actor.get("activity_id") == "hosting" and actor["location_id"] == gallery_id:
+        actor["activity_until_minute"] = living["sim_minute"] + 5
+        return
+    _start_activity(living, config, characters, actor_id, {
+        "id": "hosting", "location_id": gallery_id, "duration": [5, 5],
+        "label": "正陪来客看展", "mood": "专注",
+    })
 
 
 def choose_living_actor(

@@ -15,7 +15,7 @@ const base = process.env.TEST_BASE_URL;
       window.reviewVoices = [];
       worldLife.playAudio = (line) => window.reviewVoices.push(line.text);
     });
-    for (const destination of ['close', 'station', 'gallery']) {
+    for (const destination of ['close', 'history', 'gallery']) {
       await page.evaluate(() => worldLife.openHub());
       let release;
       let received;
@@ -30,7 +30,7 @@ const base = process.env.TEST_BASE_URL;
       await page.evaluate(() => { window.pendingLivingReview = worldLife.focusResident('qianlong'); });
       await requested;
       await page.evaluate((destination) => {
-        if (destination === 'station') worldLife.openStation();
+        if (destination === 'history') worldLife.openHistory();
         else if (destination === 'gallery') openGallery('ceramics');
         else worldLife.close();
         document.querySelector('#worldLifeLine').textContent = '保持当前新场景';

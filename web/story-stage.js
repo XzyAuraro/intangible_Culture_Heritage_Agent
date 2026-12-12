@@ -38,6 +38,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
   }
 
   stop() {
+    this.cancelEntry?.();
     if (!this.finished && this.index >= 0) this.onPlayback('interrupted', this.lines[this.index]);
     this.epoch += 1;
     this.lineToken += 1;
@@ -408,6 +409,14 @@ window.PalaceStoryStage = class PalaceStoryStage {
     document.getElementById('storyNextBtn').disabled = this.index >= this.lines.length - 1;
   }
 
+  advanceAfterReading(line, current) {
+    if (!line?.notice && !line?.onAdvance) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      if (current() && !this.paused) this.next();
+    }, 1700);
+  }
+
   async present(index, record = true) {
     if (index < 0 || index >= this.lines.length) return;
     const epoch = this.epoch;
@@ -422,6 +431,13 @@ window.PalaceStoryStage = class PalaceStoryStage {
     this.paused = false;
     this.finished = false;
     const line = this.lines[index];
+    if (line.walkIn && !line.arrived) {
+      const current = () => epoch === this.epoch && token === this.lineToken;
+      this.cancelEntry?.();
+      await line.walkIn(current);
+      if (!current()) return;
+      line.arrived = true;
+    }
     this.render(line);
     this.awaitingReply = Boolean(this.onPresent(line));
     this.onPlayback('displayed', line);
@@ -431,7 +447,8 @@ window.PalaceStoryStage = class PalaceStoryStage {
     if (!this.voice || line.character_id === 'visitor') {
       this.revealSpeech();
       this.status(`${name} · 文字对话`);
-      if (index === this.lines.length - 1) this.complete();
+      this.advanceAfterReading(line, current);
+      if (!line.onAdvance && index === this.lines.length - 1) this.complete();
       return;
     }
     this.holdSpeechForVoice();
@@ -441,6 +458,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
     if (!url) {
       this.revealSpeech();
       this.status('本句语音暂不可用，可阅读气泡或继续下一句');
+      this.advanceAfterReading(line, current);
       this.onPlayback('failed', line);
       return;
     }
@@ -460,12 +478,14 @@ window.PalaceStoryStage = class PalaceStoryStage {
       if (!current()) return;
       this.revealSpeech();
       this.status('本句语音加载失败，可重听或继续');
+      this.advanceAfterReading(line, current);
       this.onPlayback('failed', line);
     };
     this.audio.onended = () => {
       if (!current()) return;
       this.root.querySelector('.speaking')?.classList.remove('voicing');
       this.onPlayback('completed', line);
+      if (line.onAdvance) return this.next();
       if (this.awaitingReply) this.status('轮到你接话');
       else if (index < this.lines.length - 1) {
         this.status('对方正在接话……');
@@ -479,6 +499,7 @@ window.PalaceStoryStage = class PalaceStoryStage {
       if (!ready) {
         this.revealSpeech();
         this.status('语音准备超时，可阅读气泡或点击重听');
+        this.advanceAfterReading(line, current);
         this.onPlayback('failed', line);
         return;
       }
@@ -522,6 +543,12 @@ window.PalaceStoryStage = class PalaceStoryStage {
       if (!current()) return;
       this.paused = true;
       this.revealSpeech();
+      if (this.lines[this.index]?.onAdvance) {
+        this.paused = false;
+        this.status('文字对话');
+        this.advanceAfterReading(this.lines[this.index], current);
+        return;
+      }
       this.status('点击“继续播放”开启本句语音');
     }
   }
@@ -535,6 +562,11 @@ window.PalaceStoryStage = class PalaceStoryStage {
 
   next() {
     if (!this.voice && this.index >= 0) this.onPlayback('completed', this.lines[this.index]);
+    const advance = this.lines[this.index]?.onAdvance;
+    if (advance) {
+      clearTimeout(this.timer);
+      return advance();
+    }
     if (this.index + 1 < this.lines.length) this.present(this.index + 1);
   }
 
@@ -578,6 +610,10 @@ window.PalaceStoryStage = class PalaceStoryStage {
       this.onPlayback('paused', this.lines[this.index]);
     } else if (this.audio.ended && !this.finished) this.next();
     else if (this.audio.getAttribute('src')) this.playAudio();
-    else this.status(this.voice ? '正在准备语音' : '文字对话');
+    else {
+      this.status(this.voice ? '正在准备语音' : '文字对话');
+      const token = this.lineToken;
+      this.advanceAfterReading(this.lines[this.index], () => token === this.lineToken);
+    }
   }
 };

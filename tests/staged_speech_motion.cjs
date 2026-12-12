@@ -30,12 +30,11 @@ const base = process.env.TEST_BASE_URL;
       });
       assert.deepEqual(failures, [], JSON.stringify({ viewport, failures }));
       assert(!(await page.locator('#roomGameHud').isVisible()));
-      assert.equal(await page.locator('#roomExploreBtn').count(), 1);
+      assert.equal(await page.locator('#roomExploreBtn').count(), 0);
       await page.click('#roomBrowseBtn');
       assert(await page.locator('#roomGameHud').isVisible());
       assert(await page.locator('.room-exhibit').first().isVisible());
-      await page.click('#roomExploreBtn');
-      assert(await page.locator('.room-hotspot').count() > 0);
+      assert(await page.locator('.room-exhibit').count() > 0);
       await page.close();
     }
     console.log('Staged speech remains bounded during movement at 140% font size; direct collection browsing remains available.');

@@ -24,19 +24,13 @@ const base = process.env.TEST_BASE_URL;
     await page.click('#worldLifeBtn');
     await page.waitForSelector('#worldLifeOverlay.active');
     const clockBefore = await page.locator('#worldLifeClock').innerText();
-    assert(clockBefore.includes('留光历'));
-    assert.equal(await page.locator('.residence-card').count(), 4);
+    assert(clockBefore.includes('北京时间'));
+    assert.equal(await page.locator('#residenceGrid article').count(), 12);
     assert.equal(await page.locator('#worldLifeFeed .world-life-feed-item').count() > 0, true);
 
-    const liveResidence = await page.evaluate(() => {
-      const entry = Object.entries(livingWorld.locations)
-        .find(([id, location]) => id !== 'liuguang_yi' && location.type === 'residence' && location.actors.length);
-      return entry ? { id: entry[0], name: entry[1].name } : { id: 'yushang_zhai', name: '御赏斋' };
-    });
-    await page.locator('.residence-card').filter({ hasText: liveResidence.name }).click();
+    await page.click('[data-actor="tang_ying"] button');
     await page.waitForSelector('#worldLifeStoryView:not([hidden])');
-    assert.equal(await page.locator('#worldLifeTitle').innerText(), liveResidence.name);
-    assert.equal(await page.locator('#worldLifeNextBtn').innerText(), '继续观察');
+    assert.equal(await page.locator('#worldLifeStorySpeaker').innerText(), '唐英');
     assert((await page.locator('.world-life-observer-note').innerText()).includes('观察不会中断'));
     assert.equal(await page.locator('#worldLifeAskInput').count(), 0);
     assert.equal(await page.locator('#worldLifeStoryChoices').count(), 0);
@@ -49,25 +43,14 @@ const base = process.env.TEST_BASE_URL;
     await page.waitForFunction(() => document.querySelectorAll('.world-life-conversation-line').length >= 5
       && document.querySelector('.world-life-conversation-line.is-stackchan'));
     assert(await page.locator('.world-life-conversation-line').count() >= 5);
-    const observedClock = await page.locator('#worldLifeStoryProgress').innerText();
     await page.click('#worldLifeNextBtn');
-    await page.waitForFunction(
-      (before) => document.querySelector('#worldLifeStoryProgress').textContent !== before,
-      observedClock,
-    );
-    await page.click('#worldLifeCloseBtn');
-
-    await page.click('#liuguangStationBtn');
-    await page.waitForSelector('#worldLifeStationView:not([hidden])');
+    await page.waitForFunction(() => document.querySelector('#worldLifeLine').textContent.includes('演示'));
+    await page.click('#worldLifeBackBtn');
+    await page.click('.life-mail summary');
     assert(await page.locator('.station-letter').count() >= 1);
-    assert.equal(await page.locator('#stationTimeline .station-timeline-row').count() > 0, true);
     const firstLetter = page.locator('.station-letter').first();
     await firstLetter.locator('button').click();
     await page.waitForFunction(() => document.querySelector('.station-letter')?.textContent.includes('已读'));
-    const greeting = await page.locator('#stationGreeting').innerText();
-    await page.click('#stationStoryBtn');
-    await page.waitForFunction((before) => document.querySelector('#stationGreeting').textContent !== before, greeting);
-    assert((await page.locator('#stationGreeting').innerText()).length > 0);
     await page.click('#worldLifeHistoryBtn');
     await page.waitForSelector('#worldLifeHistoryView:not([hidden])');
     assert(await page.locator('.world-life-history-actor').count() >= 3);

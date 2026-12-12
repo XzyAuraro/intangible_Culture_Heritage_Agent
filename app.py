@@ -48,6 +48,7 @@ from palace_services.living_world import (
     advance_living_world,
     choose_living_actor,
     fallback_living_utterance,
+    host_visitor,
     initialize_living_world,
     living_prompt_context,
     living_snapshot,
@@ -2605,6 +2606,7 @@ class LivingWorldActionRequest(BaseModel):
         "wait",
         "remember",
         "read_letter",
+        "host",
     ] = "observe"
     location_id: str | None = Field(default=None, max_length=80)
     character_id: str | None = Field(default=None, max_length=80)
@@ -2716,6 +2718,9 @@ def enforce_rate_limit(request: Request, key: str, limit: int) -> int | None:
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
+    # Living actions use the validated action type to distinguish navigation from AI calls.
+    if request.url.path == "/api/world/living/action":
+        return await call_next(request)
     if request.method == "POST" and request.url.path == "/api/world/delivery":
         retry_after = enforce_rate_limit(
             request, "delivery", max(1, int(os.getenv("DELIVERY_RATE_LIMIT_PER_MINUTE", "240"))),
@@ -2727,7 +2732,6 @@ async def rate_limit_middleware(request: Request, call_next):
         "/api/stackchan/guide",
         "/api/stackchan/camera/upload",
         "/api/world/camera/upload",
-        "/api/world/living/action",
     }:
         retry_after = enforce_rate_limit(
             request,
@@ -2987,17 +2991,32 @@ async def living_world_state(session_id: str | None = Query(default=None, max_le
 
 
 @app.post("/api/world/living/action")
-async def living_world_action(payload: LivingWorldActionRequest):
+async def living_world_action(payload: LivingWorldActionRequest, request: Request):
+    presence = payload.action in {"host", "hover"}
+    limit = os.getenv("RATE_LIMIT_PER_MINUTE", "60") if presence else os.getenv("AI_RATE_LIMIT_PER_MINUTE", "12")
+    retry_after = enforce_rate_limit(request, "presence" if presence else "ai", max(1, int(limit)))
+    if retry_after is not None:
+        raise HTTPException(status_code=429, detail="请求过于频繁，请稍后再试。",
+                            headers={"Retry-After": str(retry_after)})
     config = load_living_world_config()
     if payload.location_id and payload.location_id not in (config.get("locations") or {}):
         raise HTTPException(status_code=404, detail="未知留光境地点。")
-    force_minutes = 15 if payload.action == "wait" else 0
-    state, config = advance_living_state(
-        payload.session_id,
-        force_minutes=force_minutes,
-    )
     with _state_lock:
+        state, config = advance_living_state(payload.session_id)
         living = state["living_world"]
+        if payload.action in {"wait", "host"}:
+            characters, _ = living_character_data()
+            if payload.action == "wait":
+                living = copy.deepcopy(living)
+                advance_living_world(living, config, characters, living["last_real_ms"],
+                                     force_minutes=15)
+            else:
+                location = config["locations"].get(payload.location_id, {})
+                if location.get("type") != "gallery" or payload.character_id not in living["actors"]:
+                    raise HTTPException(status_code=422, detail="请指定展馆和人物。")
+                host_visitor(living, config, characters, payload.character_id, payload.location_id)
+                publish_persisted_state("world_state", "updated_at", state, payload.session_id)
+            return {"living": living_snapshot(living, config, characters), "turns": [], "utterance": None}
         if payload.action == "read_letter":
             letter = next(
                 (
@@ -3229,17 +3248,19 @@ def summoned_world_character(text: str) -> str | None:
     """Recognize complete turn-taking commands, not historical mentions of a name."""
     registry = load_character_registry()
     value = text.strip().strip("，,。！!？? ")
+    request = re.sub(r"^(?:能不能|可不可以|可以|能否|能|我想听|我想请|我想让)\s*", "", value)
+    request = re.sub(r"[，, ]*(?:好吗|行吗|可以吗|吗|吧|呢)$", "", request)
+    talk = r"(?:说话|说两句|讲两句|讲一讲|讲讲|讲解|讲|聊聊|回答|出来)(?:一下|一会儿)?"
     for alias, character_id in sorted(registry.get("alias_to_id", {}).items(), key=lambda item: len(item[0]), reverse=True):
         character_id = registry["characters"].get(character_id, {}).get("replaced_by", character_id)
         if not alias or not registry["characters"].get(character_id, {}).get("can_speak"):
             continue
         name = re.escape(alias)
-        patterns = (
-            rf"(?:请问|那|对了|咦)?\s*{name}(?:呢|在吗|在不在|在哪(?:里|儿)?|在哪里|去哪(?:里|儿)?了)?",
-            rf"(?:请|麻烦|帮我)?(?:换成|换回|换|切换到|叫|找|让|我想找|我想和|我想跟|我要和|我要跟)\s*{name}(?:来|过来)?(?:说话|说两句|讲两句|讲解|聊聊|回答|出来)?",
-            rf"(?:请|麻烦)?\s*{name}(?:来|过来|出来)(?:一下|说话|说两句|讲两句|讲解|聊聊|回答)?",
-        )
-        if any(re.fullmatch(pattern, value, flags=re.IGNORECASE) for pattern in patterns):
+        presence = rf"(?:请问|那|对了|咦)?\s*{name}(?:呢|在吗|在不在|在哪(?:里|儿)?|在哪里|去哪(?:里|儿)?了)?"
+        invite = rf"(?:请|麻烦)?(?:帮我)?(?:换成|换回|换|切换到|叫|请|找|让|我想找|我想和|我想跟|我要和|我要跟)\s*{name}(?:来|过来)?(?:{talk})?"
+        direct = rf"(?:请|麻烦)?\s*{name}(?:来|过来|出来)(?:一下|{talk})?"
+        if (re.fullmatch(presence, value, re.I)
+                or re.fullmatch(invite, request, re.I) or re.fullmatch(direct, request, re.I)):
             return character_id
     return None
 
@@ -3283,6 +3304,14 @@ def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, An
     requested = characters.get(requested, {}).get("replaced_by", requested)
     if requested not in characters or not characters[requested].get("can_speak"):
         raise HTTPException(status_code=422, detail="该角色不能作为回答者。")
+    local = WORLD_LOCAL_ACTORS[gallery["id"]]
+    if summoned and requested in WORLD_LOCAL_ACTORS.values() and requested != local:
+        name = characters[local]["name"]
+        if requested == "tang_ying":
+            text = f"承蒙您惦记。我平日看得多的是瓷胎和釉色，论起{gallery['name']}里的门道，还是{name}更在行。咱们一道听听吧。"
+        else:
+            text = f"多谢您邀我来。这一馆的藏品，{name}比我熟悉得多。咱们一起听听这位行家怎么说吧。"
+        return local, {"speaker_id": requested, "text": text}
     if not character_allowed_in_scene(requested, characters, gallery["id"]):
         raise HTTPException(status_code=422, detail="该角色不属于当前展馆，请选择本馆讲解者。")
     if summoned:
@@ -3719,6 +3748,9 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
         fact_ids=fact_ids,
     )
     characters = load_character_registry().get("characters", {})
+    # Scope the approved guest's scene membership to this turn, never the registry.
+    if summoned and delegation:
+        characters = {**characters, summoned: {**characters[summoned], "primary_scenes": [gallery["id"]]}}
     selected_candidates = [
         item for item in agent_proposals if item.get("selected")
     ]
@@ -3757,7 +3789,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
     question_memory = {
         "id": uuid.uuid4().hex, "type": "visitor_question", "actor_id": "visitor",
         "text": payload.text, "gallery_id": gallery["id"], "artifact_id": payload.artifact_id,
-        "known_by": [speaker_id, "stackchan", *(["qianlong"] if delegation else [])],
+        "known_by": [speaker_id, "stackchan", *([delegation["speaker_id"]] if delegation else [])],
         "status": "received", "importance": 3, "topic": "游客回应" if payload.visitor_reply_to else "本轮提问",
     }
     update_world_state({
@@ -3822,8 +3854,18 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             if summoned:
                 source = "speaker_switch"
                 full_text = ("来客，朕在。有什么想同朕聊的，尽管说。" if speaker_id == "qianlong"
+                             else "我来了。咱们就从眼前这件器物的做法聊起，您想先看哪一处？" if speaker_id == "tang_ying" and payload.artifact_id
+                             else "我来了。您想听我从哪儿讲起？" if speaker_id == "tang_ying"
                              else "我在，随时可以接着聊。" if speaker_id == "stackchan"
                              else "我在，来客有什么想聊的，尽管说。")
+                if delegation:
+                    if payload.artifact_id:
+                        full_text = f"咱们就看这件{artifact['title']}。{artifact['description'].split('。')[0]}。"
+                    elif gallery["id"] == "sculpture":
+                        full_text = "咱们先看造像的衣纹。您瞧，刀下得深些，衣褶里的阴影就重些，石头也有了布料的起伏。"
+                    else:
+                        example = gallery["artifacts"][0]
+                        full_text = f"咱们先看{example['title']}。{example['description'].split('。')[0]}。"
                 yield sse_event("token", {"text": full_text, "replace": True})
             elif recalled:
                 source = "visit_memory"
@@ -3944,7 +3986,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
                 question=payload.text, verification=verification,
                 evidence_level=fact_result["evidence_level"], source_ids=fact_result["source_ids"],
                 resolve_ids=resolved_thread_ids,
-                known_by=[speaker_id, "stackchan", *(["qianlong"] if delegation else [])],
+                known_by=[speaker_id, "stackchan", *([delegation["speaker_id"]] if delegation else [])],
                 channel=delivery_channel,
             )
             saved_state = update_world_state({
@@ -3985,7 +4027,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
                 "display_name": persona.get("name", speaker_id),
                 "text": full_text,
                 "source": source,
-                "speaker_switch": summoned,
+                "speaker_switch": speaker_id if summoned else None,
                 "verification": verification,
                 "ai_status": ai_status,
                 "letter_draft": letter_draft,

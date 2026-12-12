@@ -2,8 +2,7 @@
   "version": 2,
   "status": "implemented",
   "clock": {
-    "start_minute": 490,
-    "minutes_per_real_second": 0.25,
+    "minutes_per_real_second": 0.016666666666666666,
     "step_minutes": 5,
     "max_catchup_steps": 288,
     "history_hours": 24

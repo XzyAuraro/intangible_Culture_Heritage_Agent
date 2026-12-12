@@ -40,6 +40,18 @@ function wave() {
     assert.equal(after.awaiting, false);
     assert.equal(after.textOpacity, '1');
     assert(after.audioTime > 0.05);
+    await page.selectOption('#roomTarget', 'qianlong');
+    await page.fill('#roomQuestion', '我想去钟表馆');
+    await page.click('#roomSendBtn');
+    await page.waitForFunction(() => storyStage.audio.currentTime > 0.1 && !storyStage.audio.paused);
+    assert.equal(await page.locator('#storyActors .speaking p').textContent(), '好，我们去钟表馆。');
+    await page.evaluate(() => {
+      storyStage.audio.addEventListener('ended', () => { window.departureEnded = true; }, {once:true});
+    });
+    await page.waitForTimeout(1750);
+    assert.equal(await page.evaluate(() => visitRoom.gallery.id), 'ceramics');
+    await page.waitForFunction(() => visitRoom.gallery.id === 'clocks', null, {timeout: 5000});
+    assert.equal(await page.evaluate(() => window.departureEnded), true);
     console.log(JSON.stringify({ status: 'passed', before, after }));
   } finally {
     await browser.close();

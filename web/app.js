@@ -117,6 +117,8 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     world: () => worldState,
     refreshWorld: () => loadWorldState(),
     gallery: (id) => galleries.find((gallery) => gallery.id === id),
+    galleries: () => galleries,
+    openGallery,
     gameplay: (id) => ({
       ...(palace?.gallery_gameplay?.defaults || {}),
       ...(palace?.gallery_gameplay?.galleries?.[id] || {}),
@@ -130,7 +132,9 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     card: (id, artifactId) => showNftPopup(id, artifactId),
     story: () => { openStory(); },
     openMemory: () => openMemoryBook(),
-    openStation: () => openLiuguangStation(),
+    openStation: () => openActivity(),
+    living: () => worldLife.living,
+    host: (characterId, locationId) => worldLife.livingAction("host", { characterId, locationId }),
     storyReply: (draft) => showLetterDraft(draft),
     retryStoryReply: (promptId, text) => showStoryReplyForm(promptId, text),
     resumeStory: (beat) => renderStoryBeat(beat),
@@ -162,6 +166,13 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     },
   });
   window.worldLife = worldLife;
+  worldLife.currentRoom = () => visitRoom.active ? visitRoom.gallery.id : null;
+  worldLife.incoming = () => visitRoom.incoming;
+  worldLife.visitActor = (id, galleryId) => {
+    worldLife.close();
+    if (!visitRoom.active || galleryId !== visitRoom.gallery.id) openGallery(galleryId);
+    visitRoom.invite(id);
+  };
 
   function stopAllPlayback(reason = "interrupted") {
     window.worldLife?.cancelPendingActions();
@@ -389,9 +400,9 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     worldLife.openMemory(worldState || {});
   }
 
-  async function openLiuguangStation() {
-    await loadLivingWorld();
-    worldLife.openStation({ worldState });
+  function openActivity() {
+    worldLife.openHub({ worldState });
+    loadLivingWorld();
   }
 
   function showStackchanThought(text) {
@@ -444,7 +455,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     showStackchanThought("留光境里的时间正在往前走。我会记下真正发生的事。");
     window.clearInterval(livingPollTimer);
     livingPollTimer = window.setInterval(() => {
-      if (!document.hidden) loadLivingWorld({ announce: true });
+      if (!document.hidden) loadLivingWorld({ announce: true }).then(() => visitRoom.renewHosts());
     }, 12000);
   }
 
@@ -1309,7 +1320,7 @@ function showMapPlaceStatus(gallery) {
   $("mapPlaceName").textContent = gallery.name;
   $("mapPlaceSummary").textContent = gallery.summary || gallery.zone || "";
   const mount = $("mapPlaceCharacters");
-  const liveLocation = livingWorld?.locations?.[gallery.id];
+  const liveLocation = worldLife.living?.locations?.[gallery.id];
   const present = liveLocation?.actors || [];
   if (!present.length) {
     const empty = document.createElement("p");
@@ -3507,10 +3518,6 @@ function renderRelatedArtifacts() {
     }
   }
 
-  $("deviceModeBtn").onclick = (event) => {
-    event.preventDefault();
-    openDeviceMode();
-  };
   $("mapDeviceBtn").onclick = (event) => {
     event.preventDefault();
     openDeviceMode();
@@ -3521,12 +3528,7 @@ function renderRelatedArtifacts() {
   };
   $("worldLifeBtn").onclick = async (event) => {
     event.preventDefault();
-    await loadLivingWorld();
-    worldLife.openHub({ worldState });
-  };
-  $("liuguangStationBtn").onclick = (event) => {
-    event.preventDefault();
-    openLiuguangStation();
+    openActivity();
   };
   $("backGateBtn").onclick = (event) => {
     event.preventDefault();

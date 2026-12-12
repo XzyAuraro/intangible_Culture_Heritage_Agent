@@ -31,6 +31,15 @@ class LivingWorldEngineTests(unittest.TestCase):
         )
         self.characters = application.load_character_registry()["characters"]
 
+    def test_beijing_clock_and_legacy_rebase(self):
+        world = initialize_living_world("clock", self.config, self.characters, START_MS)
+        expected = (START_MS // 60000 + 480) % 1440
+        self.assertEqual(world["sim_minute"], expected)
+        del world["day_zero"]
+        for minute in [0, 1, 4, 5, 6, 1500]:
+            advance_living_world(world, self.config, self.characters, START_MS + minute * 60000)
+            self.assertEqual(world["sim_minute"] % 1440, (expected + minute) % 1440)
+
     def test_time_changes_activity_without_story_beats(self):
         living = initialize_living_world(
             "living-engine",
@@ -241,7 +250,7 @@ class LivingWorldApiTests(unittest.TestCase):
             )
             self.assertGreaterEqual(len(state["living_world"]["conversation"]), 2)
 
-    def test_wait_advances_the_clock(self):
+    def test_wait_advances_only_preview(self):
         before = self.client.get("/api/world/living?session_id=living-wait").json()
         after = self.client.post(
             "/api/world/living/action",
@@ -252,11 +261,37 @@ class LivingWorldApiTests(unittest.TestCase):
             },
         )
         self.assertEqual(after.status_code, 200, after.text)
+        actual = self.client.get("/api/world/living?session_id=living-wait").json()
+        self.assertLess(actual["sim_minute"], after.json()["living"]["sim_minute"])
         self.assertGreater(
             after.json()["living"]["clock"]["day"] * 1440
             + after.json()["living"]["clock"]["minute_of_day"],
             before["clock"]["day"] * 1440 + before["clock"]["minute_of_day"],
         )
+
+    @patch.dict("os.environ", AI_RATE_LIMIT_PER_MINUTE="1", RATE_LIMIT_PER_MINUTE="2")
+    def test_presence_and_dialogue_have_separate_limits(self):
+        def post(action):
+            return self.client.post("/api/world/living/action", json={
+                "action": action, "session_id": "presence-limit", "location_id": "ceramics",
+                "character_id": "tang_ying",
+            })
+        self.assertEqual(post("hover").status_code, 200)
+        self.assertEqual(post("host").status_code, 200)
+        self.assertEqual(post("host").status_code, 429)
+        self.assertEqual(post("wait").status_code, 200)
+        self.assertEqual(post("wait").status_code, 429)
+
+    def test_visit_is_persisted_and_scoped(self):
+        request = dict(session_id="hosting", action="host", character_id="tang_ying",
+                       location_id="ceramics")
+        response = self.client.post("/api/world/living/action", json=request)
+        self.assertEqual(response.status_code, 200, response.text)
+        saved = self.client.get("/api/world/living?session_id=hosting").json()
+        actor = saved["actors"]["tang_ying"]
+        self.assertEqual((actor["location_id"], actor["activity_id"]), ("ceramics", "hosting"))
+        request["location_id"] = "map"
+        self.assertEqual(self.client.post("/api/world/living/action", json=request).status_code, 422)
 
     def test_model_output_with_anachronistic_action_is_rejected(self):
         with patch.object(application.ai_service, "api_key", "test-key"):
