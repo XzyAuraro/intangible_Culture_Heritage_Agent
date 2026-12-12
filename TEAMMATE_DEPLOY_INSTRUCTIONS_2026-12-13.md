@@ -1,79 +1,145 @@
-# Render 部署操作说明
+# 集成分支与 Render 部署操作说明
 
-## 部署目标
+## 分支关系
 
-把 GitHub 分支：
+不改我们的工作分支，也不让队友直接提交到我们的工作分支：
+
+```text
+origin/main（队友已有修改）
+    │
+    └─ integration/roadshow-20261213    最终部署分支
+          ├─ 合并 feat/roadshow-mobile-performance
+          └─ 合并队友后续的 feat/* 分支
+```
+
+我们的工作分支：
 
 ```text
 feat/roadshow-mobile-performance
 ```
 
-部署到现有 Render 服务：
+该分支继续保持独立，只包含网页端路演性能、手机布局、语音重试和 StackChan 手机桌宠修改。
 
-```text
-https://intangible-culture-heritage-agent.onrender.com/
+## 队友需要执行的步骤
+
+### 1. 拉取所有远端分支
+
+```bash
+git fetch origin --prune
 ```
 
-部署时使用该分支远端的最新提交。
+### 2. 从最新 main 创建集成分支
 
-## Render 操作步骤
+```bash
+git switch -c integration/roadshow-20261213 origin/main
+```
+
+集成分支必须从最新 `origin/main` 创建，这样队友已有的 MCP、摄像头和设备配对修改会保留。
+
+### 3. 合并我们的路演分支
+
+```bash
+git merge --no-ff origin/feat/roadshow-mobile-performance
+```
+
+如果出现冲突，在集成分支里解决。不要修改或强推 `feat/roadshow-mobile-performance`。
+
+重点保留：
+
+- 队友已有的 MCP、摄像头和设备配对逻辑；
+- 我们的缓存头、会话限流、语音重试；
+- 手机版地图的正式版背景和布局；
+- 手机 StackChan 桌宠；
+- 双方的测试用例。
+
+### 4. 运行测试
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+再运行：
+
+```bash
+TEST_BASE_URL=http://127.0.0.1:8024 \
+PLAYWRIGHT_CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+MULTI_DEVICE_COUNT=20 \
+node tests/multi_device_smoke.cjs
+```
+
+确认集成分支测试通过后推送：
+
+```bash
+git push -u origin integration/roadshow-20261213
+```
+
+## 队友之后的修改提交到哪里
+
+队友不要提交到：
+
+```text
+feat/roadshow-mobile-performance
+```
+
+队友应从集成分支创建自己的工作分支：
+
+```bash
+git switch -c feat/teammate-mcp-roadshow integration/roadshow-20261213
+```
+
+完成修改后：
+
+```bash
+git add <本次修改的文件>
+git commit -m "说明本次修改"
+git push -u origin feat/teammate-mcp-roadshow
+```
+
+然后在 GitHub 发起 Pull Request，目标分支选择：
+
+```text
+integration/roadshow-20261213
+```
+
+PR 合并后，Render 从集成分支自动重新部署，原网址保持不变。
+
+## Render 操作
 
 1. 登录 Render。
 2. 打开现有服务 `intangible-culture-heritage-agent`。
 3. 进入 `Settings`。
 4. 找到 `Build & Deploy`。
-5. 将 `Branch` 改为：
+5. 把 `Branch` 改为：
 
 ```text
-feat/roadshow-mobile-performance
+integration/roadshow-20261213
 ```
 
-6. 保存设置。
-7. 打开页面右上角的 `Manual Deploy`。
+6. 保存。
+7. 点击 `Manual Deploy`。
 8. 选择 `Deploy latest commit`。
-9. 等待状态从 `Deploying` 变为 `Live`。
-10. 继续使用原来的正式网址，不需要新建服务或修改域名。
+9. 等待状态变为 `Live`。
 
-不要修改数据库、API 密钥或其它环境变量。
-
-## 部署后验证
-
-打开：
+继续使用原来的正式网址：
 
 ```text
 https://intangible-culture-heritage-agent.onrender.com/
 ```
 
-确认：
+不要修改数据库、API 密钥和其它环境变量。
 
-- 首页能正常进入地图。
-- 手机端地图背景与现在的正式版一致。
-- StackChan 在手机端默认收起气泡，可拖动，点击后显示气泡。
-- 进入展馆后文字立即显示。
-- 语音超过 5 秒仍会继续等待，不会出现“语音准备超时”。
-- 桌面端界面没有变化。
-
-## 路演前预热
-
-部署状态变为 `Live` 后，在联网终端执行：
+## 部署后预热
 
 ```bash
 python scripts/warm_roadshow_cache.py \
   --base-url https://intangible-culture-heritage-agent.onrender.com
 ```
 
-完成后即可让 20 台手机接入测试。
+预热完成后再让手机设备接入。
 
 ## 回滚
 
-如果部署后需要恢复原来的线上版本：
+部署前记录 Render 原来的 Branch。需要回滚时：
 
-1. 回到 Render 服务的 `Settings`。
-2. 把 `Branch` 改回原来的部署分支。
-3. 执行一次 `Manual Deploy`。
-
-部署前请记录原来的 Branch 名称，便于回滚。
-
-## 注意事项
-
-该分支是从提交 `500b198` 单独建立的，没有合并 `main` 后续新增的 MCP 提交。按本次要求部署时，应直接部署该分支，不要先合并或覆盖其它分支。
+1. 把 Branch 改回原来的分支；
+2. 执行一次 `Manual Deploy`。
