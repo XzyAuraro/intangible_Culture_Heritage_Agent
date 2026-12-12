@@ -1209,8 +1209,11 @@ class PalaceAppTests(unittest.TestCase):
                 "target_character_id": "tang_ying",
             },
         )
-        self.assertEqual(response.status_code, 422)
-        self.assertIn("不属于当前展馆", response.json()["detail"])
+        self.assertEqual(response.status_code, 200, response.text)
+        done = next(block for block in response.text.split("\n\n") if block.startswith("event: done"))
+        result = json.loads(done.split("data:", 1)[1])
+        self.assertEqual(result["speaker_id"], "clockmaker")
+        self.assertEqual(result["delegation"]["speaker_id"], "tang_ying")
 
     def test_world_chat_records_scoped_memory_and_returns_scene_actions(self):
         async def fake_stream(messages, temperature):

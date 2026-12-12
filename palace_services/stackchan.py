@@ -19,26 +19,48 @@ def travel_destination(text, galleries):
                      (g["id"] == "original_display" and match[1] == "原状陈列馆")), None)
 
 
+def activity_scope(text: str) -> str | None:
+    question = re.sub(r"[\s，,。？！?!]", "", text)
+    if re.search(r"故人[庭居]|故人小院", question) and re.search(r"有谁|谁在|哪些人|哪几位|在干什么|在做什么", question):
+        return "guren_ting"
+    if re.search(r"故人动态|(?:大家|其他人|别的人|他们|故人们?).{0,8}(?:干什么|做什么|忙什么|在哪里|在哪儿|在哪|都在忙)", question):
+        return "all"
+    return None
+
+
+def living_actor_query(text: str, aliases: dict[str, str]) -> str | None:
+    value = re.sub(r"[\s，,。？！?!]", "", text)
+    value = re.sub(r"^(?:请问|我想问|帮我看看)", "", value)
+    status = re.fullmatch(r"(.+?)(?:现在|这会儿|此刻)?(?:在哪儿|在哪里|在哪|在干什么|在做什么|在忙什么)(?:呢|吗)?", value)
+    if not status:
+        return None
+    name = status[1]
+    return aliases.get(name) or aliases.get(re.sub(r"^(?:StackChan|小智)(?:请问)?", "", name, flags=re.I))
+
+
 def device_scene(text, previous, intro, aliases):
     """Return only server-authored speech. Never turn visitor input into playback."""
     value = re.sub(r"[\s，,。？！?!]", "", text)
     if value in {"打开人间书", "打开《人间书》", "查看人间书", "看看人间书"}:
         return "memory", [{"speaker_id": "stackchan", "text": "我们翻翻《人间书》，看看一路聊过些什么吧。"}]
-    if value in {"看看故人动态", "打开故人动态", "故人们在干什么", "大家在干什么"}:
-        return "activity", [{"speaker_id": "stackchan", "text": "来，看看大家这会儿都在忙些什么。"}]
+    if scope := activity_scope(text):
+        return "activity", scope
     if value in {"本馆留念", "领取赠礼", "收下赠礼", "查看赠礼", "本馆赠礼"}:
         return "gift", [{"speaker_id": "qianlong", "text": "这张观物凭笺，赠你这位未来来客，留作纪念。"}]
     value = re.sub(r"^(?:StackChan|小智)", "", value, flags=re.I)
     if re.fullmatch(r"(?:请|能不能|可以)?你?(?:带我|带我们|我想|开始|一起)?(?:去|来)?(?:参观|游览|逛逛|进入|打开|重温|播放|看看)(?:一下)?(?:北京)?(?:故宫|留光境|序章|开场动画)(?:博物院)?(?:吧|吗|好吗)?", value) or re.fullmatch(r"(?:请)?带我(?:们)?去故宫(?:参观|看看|逛逛)?吧?", value):
         return "opening", [
-            {"speaker_id": "stackchan", "text": line, "intro_index": i}
+            {"speaker_id": "stackchan", "text": line, "intro_index": i, "intro_encounter": False}
             for i, line in enumerate(intro["opening"]["lines"])
+        ] + [
+            {"speaker_id": line["character_id"], "intro_index": i, "intro_encounter": True,
+             "text": line.get("device_text", line["text"])}
+            for i, line in enumerate(intro["encounter"]["lines"])
         ]
     if value in {"跳过介绍", "跳过开场", "跳过序章", "打开地图", "回到地图", "返回地图"}:
         return "map", [{"speaker_id": "stackchan", "text": "好，咱们直接看看故宫地图。"}]
-    status = re.fullmatch(r"(.+?)(?:现在|这会儿|此刻)?(?:在哪儿|在哪里|在哪|在干什么|在做什么|在忙什么)呢?", value)
-    if status and status[1] in aliases:
-        return "where", aliases[status[1]]
+    if actor_id := living_actor_query(text, aliases):
+        return "where", actor_id
     if previous.get("scene_action") not in {"opening", "encounter", "reply"}:
         return None, None
     lines = intro.get("encounter", {}).get("lines", [])
@@ -55,6 +77,8 @@ def device_scene(text, previous, intro, aliases):
               for i, line in enumerate(lines) if i > index],
         ]
     if value in {"继续", "下一句", "继续参观", "去打个招呼", "去见见他们", "出发", "一起出发"}:
+        if phase == "opening" and any(line.get("intro_encounter") for line in previous.get("turns", [])):
+            return "map", [{"speaker_id": "stackchan", "text": "想先去哪一馆？你告诉我馆名，我带你过去。"}]
         if phase == "opening":
             return "encounter", [{"speaker_id": line["character_id"], "intro_index": i, "text": line["text"]}
                                  for i, line in enumerate(lines[:index + 1])]
@@ -78,9 +102,9 @@ def spoken_dialogue(turns: list[dict[str, Any]]) -> str:
 
 
 def named_role(question: str, aliases: dict[str, str]) -> str | None:
-    prefix = r"^(?:(?:请问|请让|请|让|找|叫|换成|换|切换到|我想听|我想问|我要听|我要问|现在请|现在由)\s*)?"
+    prefix = r"^(?:(?:能不能|可不可以|可以|帮我|麻烦|请问|请让|请|让|找|叫|问|换成|换|切换到|我想听|我想问|我要听|我要问|现在请|现在由)\s*)*"
     for alias in sorted(aliases, key=len, reverse=True):
-        if alias and re.search(prefix + re.escape(alias) + r"(?:[，,:：、。.!！?？\s]|你|来|说|讲|回|答|看|在|能|可|$)", question.strip(), re.IGNORECASE):
+        if alias and re.search(prefix + re.escape(alias) + r"(?:[，,:：、。.!！?？\s]|你|来|说|讲|回|答|看|在|能|可|现在|此刻|这会儿|请|帮|$)", question.strip(), re.IGNORECASE):
             return aliases[alias]
     return None
 
@@ -95,7 +119,7 @@ def resolve_context(
         if gallery_id:
             return gallery_id, artifact_id or None, "visit_recall"
     # An explicitly named object wins over a gallery mentioned for comparison.
-    if web_state.get("active") and re.search(r"不要去|不想去|别去|不去|不用去|先不去|比较|相比|区别", question):
+    if web_state.get("active") and web_state.get("gallery_id") and re.search(r"不要去|不想去|别去|不去|不用去|先不去|比较|相比|区别", question):
         return web_state["gallery_id"], web_state.get("artifact_id"), "web_state"
     for gallery in galleries:
         for artifact in gallery["artifacts"]:

@@ -539,6 +539,18 @@ def host_visitor(living, config, characters, actor_id, gallery_id):
     })
 
 
+def release_departed_hosts(living, config, characters, gallery_id):
+    changed = False
+    for actor_id, actor in living["actors"].items():
+        if actor.get("activity_id") != "hosting" or actor.get("location_id") == gallery_id:
+            continue
+        activity = _choose_activity(actor_id, actor, config["actors"][actor_id],
+                                    living["sim_minute"], living["session_id"])
+        _start_activity(living, config, characters, actor_id, activity)
+        changed = True
+    return changed
+
+
 def choose_living_actor(
     living: dict[str, Any], location_id: str | None, character_id: str | None = None
 ) -> str | None:

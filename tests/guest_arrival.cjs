@@ -46,8 +46,12 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
     await page.waitForTimeout(1800);
     assert.equal(await page.locator('.visitor-arrival[data-actor=qianlong]').count(), 0);
     const state = await page.request.get(process.env.TEST_BASE_URL + '/api/world/living?session_id=' + session);
-    assert.equal((await state.json()).actors.qianlong.location_id, 'furniture');
+    const qianlong = (await state.json()).actors.qianlong;
+    assert.notEqual(qianlong.location_id, 'clocks', 'interrupted walk must not move Qianlong to the new gallery');
+    assert.notEqual(qianlong.activity_id, 'hosting', 'switching galleries must release the prior host');
     await page.evaluate(async () => {
+      await fetch('/api/web/state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId, gallery_id: 'furniture' }) });
       await worldLife.livingAction('host', {characterId: 'display_officer', locationId: 'furniture'});
       openGallery('furniture');
     });

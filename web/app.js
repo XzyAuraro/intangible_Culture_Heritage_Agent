@@ -111,7 +111,11 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     record(id, text) { appendStoryLine(id, text); renderStoryDialogue(); },
     open: () => openStory(true),
     interruptDevice: () => reportPlayback('interrupted'),
-    leave() { closeStory(true); showScreen("mapScreen"); },
+    leave() {
+      closeStory(true);
+      showScreen("mapScreen");
+      if (!applyingDeviceEvent) publishWebState("map");
+    },
     publish(artifact) {
       if (artifact) setStoryArtifact(artifact.id);
       return publishWebState(artifact ? "detail" : "gallery");
@@ -136,7 +140,11 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
     openMemory: () => openMemoryBook(),
     openStation: () => openActivity(),
     living: () => worldLife.living,
-    host: (characterId, locationId) => worldLife.livingAction("host", { characterId, locationId }),
+    host: (characterId, locationId) => webStateSync.catch(() => {}).then(() => {
+      if (visitRoom.active && visitRoom.gallery?.id === locationId) {
+        return worldLife.livingAction("host", { characterId, locationId });
+      }
+    }),
     storyReply: (draft) => showLetterDraft(draft),
     retryStoryReply: (promptId, text) => showStoryReplyForm(promptId, text),
     resumeStory: (beat) => renderStoryBeat(beat),
@@ -360,8 +368,8 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
   }
 
   function publishWebState(view = "gallery") {
-    if (!activeGallery || !activeArtifact) return;
-    const context = {
+    if (view !== "map" && (!activeGallery || !activeArtifact)) return;
+    const context = view === "map" ? { gallery_id: null, artifact_id: null } : {
       gallery_id: activeGallery.id,
       artifact_id: visitRoom.active ? visitRoom.artifact?.id || null : activeArtifact.id,
     };
@@ -375,7 +383,7 @@ const apiParam = new URLSearchParams(window.location.search).get("api");
         keepalive: true,
       });
       if (!response.ok) throw new Error("参观位置未同步，请稍后重试。");
-      await updateWorldState({ scene_id: context.gallery_id, ...context });
+      await updateWorldState({ scene_id: context.gallery_id || "map", ...context });
     });
     webStateSync.catch(() => { if (webStateContextKey === contextKey) webStateContextKey = null; });
     return webStateSync;

@@ -73,7 +73,7 @@ def build_turn_candidates(
         add(
             speaker_id,
             "answer",
-            delegator,
+            "visitor",
             "explain_artifact",
             0.96,
             "the specialist accepted the delegated question",

@@ -165,16 +165,51 @@ class StackchanContractTests(unittest.TestCase):
                 self.assertEqual(turn["speaker_id"], "stackchan")
                 self.assertTrue(turn["walk_in"])
 
-    def test_opening_without_gallery_and_voice_choice(self):
+    def test_opening_without_gallery_delivers_full_script_before_gallery_choice(self):
         first = self.guide(gallery_id=None, text="带我参观故宫").json()
         self.assertEqual(first["scene_action"], "opening")
         self.assertIsNone(first["gallery_id"])
         self.assertIn("连接时空", first["text"])
-        self.assertEqual(self.guide(text="继续").json()["active_role_id"], "qianlong")
-        reply = self.guide(text="我更喜欢手艺").json()
-        self.assertEqual(reply["scene_action"], "reply")
-        self.assertTrue(reply["turns"][0]["acknowledgement"])
-        self.assertEqual(self.guide(text="出发").json()["scene_action"], "map")
+        self.assertIn("想从哪一馆看起", first["speech_text"])
+        self.assertEqual([turn["speaker_id"] for turn in first["turns"] if turn.get("intro_encounter")],
+                         ["stackchan", "qianlong", "tang_ying", "clockmaker", "calligrapher_editor", "stackchan"])
+        self.assertEqual(self.guide(text="我想先看钟表馆").json()["gallery_id"], "clocks")
+
+    def test_status_questions_override_guide_and_use_courtyard_location(self):
+        self.guide(text="乾隆皇帝呢")
+        for question in ("我想问StackChan现在其他人在干什么", "小智，唐英现在在哪里", "故人居中现在有谁"):
+            result = self.guide(text=question, target_character_id="qianlong").json()
+            self.assertEqual(result["character_id"], "stackchan", result)
+            self.assertIn(result["scene_action"], {"activity", "where"})
+        self.assertIn("故人庭", result["speech_text"])
+
+    def test_cross_gallery_guest_defers_professional_question(self):
+        result = self.guide(text="能不能让唐英讲讲这件的材质", gallery_id="treasures").json()
+        self.assertEqual(result["character_id"], "treasure_keeper", result)
+        self.assertTrue(any(item["speaker_id"] == "tang_ying" and "藏宝臣" in item["text"] for item in result["turns"]))
+
+    def test_departure_releases_old_hosts_without_waiting(self):
+        from palace_services.living_world import host_visitor
+
+        def host(actor, gallery):
+            state, config = application.advance_living_state("hardware")
+            characters, _ = application.living_character_data()
+            host_visitor(state["living_world"], config, characters, actor, gallery)
+            application.publish_persisted_state("world_state", "updated_at", state, "hardware")
+
+        self.guide(text="带我去陶瓷馆")
+        host("tang_ying", "ceramics")
+        self.guide(text="带我去珍宝馆")
+        host("treasure_keeper", "treasures")
+        state = application.read_world_state("hardware")
+        self.assertNotEqual(state["living_world"]["actors"]["tang_ying"]["activity_id"], "hosting")
+        self.assertEqual(state["living_world"]["actors"]["treasure_keeper"]["activity_id"], "hosting")
+        self.client.post("/api/web/state", json={"session_id": "hardware", "view": "map"})
+        self.client.post("/api/world/living/action", json={
+            "session_id": "hardware", "action": "host", "character_id": "treasure_keeper", "location_id": "treasures",
+        })
+        state = application.read_world_state("hardware")
+        self.assertNotEqual(state["living_world"]["actors"]["treasure_keeper"]["activity_id"], "hosting")
 
     def test_device_travel_guest_and_scene_commands(self):
         self.client.get("/api/world/living?session_id=hardware")
@@ -198,7 +233,9 @@ class StackchanContractTests(unittest.TestCase):
         self.assertEqual(self.guide(target_character_id="not-a-role").status_code, 422)
         self.assertEqual(self.guide(target_character_id="游客").status_code, 422)
         self.client.post("/api/web/state", json={"session_id": "hardware", "gallery_id": "clocks"})
-        self.assertEqual(self.guide(target_character_id="唐英").status_code, 422)
+        guest = self.guide(target_character_id="唐英").json()
+        self.assertEqual(guest["character_id"], "clockmaker")
+        self.assertTrue(any(turn["speaker_id"] == "tang_ying" for turn in guest["turns"]))
 
     def test_playback_receipts_need_hardware_auth_and_start(self):
         result = self.guide().json()

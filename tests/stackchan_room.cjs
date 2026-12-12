@@ -22,8 +22,14 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     await ordinary.waitForFunction(() => typeof sessionId !== 'undefined');
     assert.notEqual(await ordinary.evaluate(() => sessionId), session);
     await page.evaluate(() => { storyStage.voice = false; });
-    await speak('小智，带我参观故宫吧');
-    await page.waitForFunction(() => worldIntro.phase === 'welcome' && worldIntro.deviceLines?.length);
+    const first = await speak('小智，带我参观故宫吧');
+    assert.equal(first.scene_action, 'opening');
+    try {
+      await page.waitForFunction(() => worldIntro.phase === 'welcome' && worldIntro.deviceLines?.length, null, { timeout: 12000 });
+    } catch (error) {
+      const state = await (await page.request.get(`${base}/api/stackchan/state?session_id=${session}`)).json();
+      throw new Error(`Opening did not display: ${JSON.stringify({ active: state.active, action: state.scene_action, errors })}`, { cause: error });
+    }
     await speak('带我参观陶瓷馆');
     await page.waitForFunction(() => visitRoom.active && visitRoom.gallery.id === 'ceramics');
     assert.equal(await ordinary.evaluate(() => visitRoom.active || worldIntro.isOpen()), false);
@@ -78,17 +84,16 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
       return res.json();
     }
     const voices = localVoices;
-    await speak('带我参观故宫');
+    const opening = await speak('带我参观故宫');
     await page.waitForFunction(() => worldIntro.phase === 'welcome' && worldIntro.deviceLines?.length);
     assert.match(await page.locator('#wiDialogue').innerText(), /连接时空/);
-    await speak('继续');
-    await page.waitForFunction(() => worldIntro.meeting && worldIntro.lineIndex === 1);
-    assert.match(await page.locator('#wiDialogue').innerText(), /手艺/);
-    await speak('我会先看手艺');
-    await page.waitForFunction(() => document.querySelector('#wiDialogue').textContent.includes('朕听到了'));
-    await speak('跳过介绍');
+    assert.match(opening.speech_text, /想从哪一馆看起/);
+    const count = await page.evaluate(() => worldIntro.deviceLines.length);
+    for (let index = 1; index < count; index++) await page.locator('#wiNextBtn').click();
+    assert.equal(await page.evaluate(() => worldIntro.meeting), true);
+    assert.match(await page.locator('#wiDialogue').innerText(), /想从哪一馆看起/);
+    await speak('雕塑馆');
     await page.waitForFunction(() => !worldIntro.isOpen());
-    await speak('我想去雕塑馆');
     await page.waitForFunction(() => visitRoom.active && visitRoom.gallery.id === 'sculpture');
     await page.waitForFunction(() => storyStage.root.dataset.speaker === 'sculptor');
     const guest = await speak('能不能叫唐英来讲');

@@ -63,6 +63,7 @@
     "lines": [
       {"character_id": "stackchan", "text": "陛下，唐先生！我带了一位今天的来客，想和大家一道看看故宫。"},
       {"character_id": "qianlong", "to": "visitor", "text": "来得好。看一件器物，你会先留意它的外观，还是做成它的手艺？朕想听听来客的眼光。",
+        "device_text": "来得好。朕也想听听，今天的来客是怎样看这些器物的。诸位一起来吧。",
         "visitor_prompt": {
           "question": "看一件器物，你会先留意它的外观，还是做成它的手艺？",
           "acknowledgement": "朕听到了。来客自有眼光，不妨带着你的看法，一起走近器物再看。",

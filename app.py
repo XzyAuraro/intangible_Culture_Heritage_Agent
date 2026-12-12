@@ -33,7 +33,7 @@ from palace_services.visit_context import query_intent, visit_recall
 from palace_services.letters import draft_letter, decide_letter
 from palace_services.stackchan import (
     named_role, spoken_dialogue, resolve_context as resolve_stackchan_context,
-    device_scene, travel_destination,
+    activity_scope, device_scene, living_actor_query, travel_destination,
 )
 from palace_services.vision import (
     CameraConsent, CameraRequest, ReportedObservation, MAX_IMAGE_BYTES,
@@ -57,6 +57,7 @@ from palace_services.living_world import (
     living_snapshot,
     normalize_self_reference,
     record_living_action,
+    release_departed_hosts,
     self_reference_term,
     temporal_action_violation,
 )
@@ -368,7 +369,15 @@ def publish_web_state(payload: dict[str, Any], session_id: str | None = None) ->
         previous = read_web_state(session_id)
         same_context = previous.get("active") and previous.get("gallery_id") == payload.get("gallery_id") and previous.get("artifact_id") == payload.get("artifact_id")
         context_id = previous.get("context_id") if same_context else None
-        return publish_persisted_state("web_state", "updated_at", {**payload, "context_id": context_id or uuid.uuid4().hex}, session_id)
+        result = publish_persisted_state("web_state", "updated_at", {**payload, "context_id": context_id or uuid.uuid4().hex}, session_id)
+        if previous.get("gallery_id") != result.get("gallery_id"):
+            world = read_world_state(session_id)
+            living = world.get("living_world") or {}
+            if any(actor.get("activity_id") == "hosting" for actor in living.get("actors", {}).values()):
+                characters, _ = living_character_data()
+                if release_departed_hosts(living, load_living_world_config(), characters, result.get("gallery_id")):
+                    publish_persisted_state("world_state", "updated_at", world, session_id)
+        return result
 
 
 WORLD_STATE_VERSION = 6
@@ -498,7 +507,8 @@ def _update_world_state_locked(payload: dict[str, Any], session_id: str | None =
         "current_speaker",
         "current_turn_id",
     ):
-        if payload.get(field) is not None or (field in {"current_speaker", "artifact_id"} and field in payload):
+        if (payload.get(field) is not None or (field in {"current_speaker", "artifact_id"} and field in payload)
+                or (field == "gallery_id" and payload.get("scene_id") in {"map", "intro"})):
             state[field] = payload[field]
     story_progress = payload.get("story_progress")
     if isinstance(story_progress, dict):
@@ -1191,6 +1201,9 @@ def advance_living_state(
             current_ms,
             force_minutes=force_minutes,
         )
+        web = read_web_state(session)
+        if web.get("event_id"):
+            changed = release_departed_hosts(living, config, characters, web.get("gallery_id")) or changed
         if initialized or schema_changed or changed or not state.get("active"):
             state["active"] = True
             state = publish_persisted_state(
@@ -2353,6 +2366,8 @@ def retrieve_palace_contexts(
     gallery: dict[str, Any],
     artifact: dict[str, Any],
     limit: int = 6,
+    *,
+    room_doc_types: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     documents, df = _get_palace_index()
     expanded_query = " ".join(
@@ -2372,6 +2387,11 @@ def retrieve_palace_contexts(
     total_docs = max(1, len(documents))
     ranked: list[tuple[float, dict[str, Any]]] = []
     for doc in documents:
+        if room_doc_types is not None and (
+            doc["type"] not in room_doc_types or doc.get("gallery_id") != gallery["id"]
+            or doc.get("artifact_id") not in {None, artifact["id"]}
+        ):
+            continue
         doc_tokens = tokenize(f"{doc['title']} {doc['text']}")
         overlap = query_tokens & doc_tokens
         score = sum(math.log((total_docs + 1) / (df.get(token, 0) + 1)) + 1 for token in overlap)
@@ -2554,9 +2574,9 @@ def stackchan_context_current(device: dict[str, Any], state: dict[str, Any], web
 
 
 class WebStateRequest(BaseModel):
-    gallery_id: str = Field(min_length=1, max_length=80)
+    gallery_id: str | None = Field(default=None, min_length=1, max_length=80)
     artifact_id: str | None = Field(default=None, max_length=80)
-    view: Literal["gallery", "detail"] = "gallery"
+    view: Literal["gallery", "detail", "map"] = "gallery"
     source: str = Field(default="web", max_length=80)
     session_id: str | None = Field(default=None, max_length=80)
 
@@ -2960,6 +2980,11 @@ async def web_state(session_id: str | None = Query(default=None, max_length=80))
 
 @app.post("/api/web/state")
 async def update_web_state(payload: WebStateRequest):
+    if payload.view == "map":
+        return publish_web_state({"source": payload.source, "view": "map", "gallery_id": None,
+                                  "artifact_id": None}, payload.session_id)
+    if not payload.gallery_id:
+        raise HTTPException(status_code=422, detail="请选择展馆。")
     gallery = find_gallery(payload.gallery_id)
     artifact = find_artifact(gallery, payload.artifact_id) if payload.artifact_id else None
     view = payload.view
@@ -3019,8 +3044,10 @@ async def living_world_action(payload: LivingWorldActionRequest, request: Reques
                 location = config["locations"].get(payload.location_id, {})
                 if location.get("type") != "gallery" or payload.character_id not in living["actors"]:
                     raise HTTPException(status_code=422, detail="请指定展馆和人物。")
-                host_visitor(living, config, characters, payload.character_id, payload.location_id)
-                publish_persisted_state("world_state", "updated_at", state, payload.session_id)
+                web = read_web_state(payload.session_id)
+                if not web.get("event_id") or web.get("gallery_id") == payload.location_id:
+                    host_visitor(living, config, characters, payload.character_id, payload.location_id)
+                    publish_persisted_state("world_state", "updated_at", state, payload.session_id)
             return {"living": living_snapshot(living, config, characters), "turns": [], "utterance": None}
         if payload.action == "read_letter":
             letter = next(
@@ -3275,15 +3302,7 @@ def select_world_chat_speaker(question: str, gallery: dict[str, Any], artifact: 
     if summoned:
         return summoned
     aliases = load_character_registry().get("alias_to_id", {})
-    explicit_id = next(
-        (
-            aliases[alias]
-            for alias in sorted(aliases, key=len, reverse=True)
-            if alias and (question.startswith(f"{alias}，") or question.startswith(f"{alias},")
-                          or question.startswith(f"{alias}：") or question.startswith(f"{alias}你"))
-        ),
-        None,
-    )
+    explicit_id = named_role(question, aliases)
     if explicit_id:
         return explicit_id
     local_actor_id = WORLD_LOCAL_ACTORS.get(gallery["id"], "display_officer")
@@ -3312,6 +3331,33 @@ def camera_addressee(question: str) -> str | None:
     return named_role(question, aliases)
 
 
+def gallery_overview_line(question: str, gallery: dict[str, Any]) -> str | None:
+    name = re.escape(gallery["name"])
+    if not re.fullmatch(
+        rf"(?:请|请你|麻烦|能不能|可以)?(?:给我|帮我)?(?:介绍|讲解|讲讲|说说)(?:一下)?"
+        rf"(?:{name}|本馆|这个馆|这个展馆|这座展馆)(?:一下|吗|吧)?[。！？?！\s]*", question.strip()
+    ):
+        return None
+    titles = "、".join(item["title"] for item in gallery["artifacts"][:3])
+    return f"{world_sentence(gallery['summary'])}这里可以看{titles}。你想先看哪一类？"
+
+
+def asks_building_history(question: str) -> bool:
+    return bool(re.search(
+        r"(?:殿|宫|这里|建筑|房子|场馆).{0,14}(?:原来|原本|以前|古代|过去|古用途|历史)"
+        r"|(?:原来|原本|以前|古代|过去).{0,12}(?:做什么|干什么|用途|用来)", question,
+    ))
+
+
+def room_reference_contexts(payload, gallery, artifact):
+    document_types = {"gallery"}
+    if payload.artifact_id:
+        document_types.add("artifact")
+    if asks_building_history(payload.text):
+        document_types.add("building")
+    return retrieve_palace_contexts(payload.text, gallery, artifact, room_doc_types=document_types)
+
+
 def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, Any], artifact: dict[str, Any], *, camera_pending: bool = False) -> tuple[str, dict[str, str] | None]:
     visual = camera_pending or payload.observation_id
     summoned = None if visual else summoned_world_character(payload.text)
@@ -3325,7 +3371,9 @@ def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, An
     local = WORLD_LOCAL_ACTORS[gallery["id"]]
     if visual and requested in {"qianlong", "stackchan", *WORLD_LOCAL_ACTORS.values()}:
         return requested, None
-    if summoned and requested in WORLD_LOCAL_ACTORS.values() and requested != local:
+    if not character_allowed_in_scene(requested, characters, gallery["id"]) and (
+        summoned or payload.target_character_id or named_role(payload.text, load_character_registry()["alias_to_id"])
+    ):
         name = characters[local]["name"]
         if requested == "tang_ying":
             text = f"承蒙您惦记。我平日看得多的是瓷胎和釉色，论起{gallery['name']}里的门道，还是{name}更在行。咱们一道听听吧。"
@@ -3411,7 +3459,7 @@ async def room_interjection(payload: WorldChatStreamRequest, speaker_id: str, te
         system += "你是来自未来的StackChan，是游客的同行者与两个时代的翻译。用更直白的说法归纳一个关系，别只把主讲的比喻重复成问题，不编造游客的意见；没有相机数据，不得声称拍照或看见眼前的人、衣服与文物。"
     context = {"展馆": gallery["name"], "馆藏介绍": gallery["summary"],
                "选中文物": artifact["title"] if payload.artifact_id else None,
-               "资料": retrieve_palace_contexts(payload.text, gallery, artifact)[:3],
+               "资料": room_reference_contexts(payload, gallery, artifact)[:3],
                "游客刚问": payload.text, "主讲刚说": text}
     request = [{"role": "system", "content": system},
                {"role": "user", "content": json.dumps(context, ensure_ascii=False)}]
@@ -3491,7 +3539,7 @@ def build_world_chat_messages(
     embodied: bool = False,
 ) -> list[dict[str, str]]:
     persona = world_turn_persona(speaker_id)
-    contexts = retrieve_palace_contexts(payload.text, gallery, artifact)
+    contexts = room_reference_contexts(payload, gallery, artifact)
     evidence = "\n".join(
         f"- {item['title']}：{item['evidence']}"
         for item in contexts[:5]
@@ -3607,7 +3655,8 @@ def build_world_chat_messages(
         system += "\n当前是整馆交流，游客尚未选定文物，不要把默认展品当成游客眼前唯一的对象。馆藏概览：" + "；".join(
             f"{item['title']}：{item['description']}" for item in gallery["artifacts"]
         )
-    chapter_context = load_world_story_templates().get("scenes", {}).get(gallery["id"], {}).get("context", {})
+    building_question = asks_building_history(payload.text)
+    chapter_context = load_world_story_templates().get("scenes", {}).get(gallery["id"], {}).get("context", {}) if payload.story_prompt_id or building_question else {}
     if chapter_context:
         system += "\n【建筑与人物背景资料】" + "；".join(
             f"{item['text']}（{item['source']}：{item['url']}）" for item in chapter_context.get("history", [])
@@ -3616,7 +3665,7 @@ def build_world_chat_messages(
         system += "\n【本章人物立场】" + chapter_context.get("roles", {}).get(speaker_id, "")
         system += "\n【形象边界】" + chapter_context.get("appearance_boundary", "")
     building = building_names.get(gallery["id"], {})
-    if building:
+    if building and building_question:
         system += "\n【当前殿宇的核对资料】" + json.dumps(building, ensure_ascii=False)
         system += "\n游客询问本殿古用途时，可以依据这份资料解释，不因自己的职业范围而回避已给出的事实；区分古代用途和现代陈列，不冒充亲历。"
     if payload.reply_style == "perspective":
@@ -3683,7 +3732,18 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
     except EntityNotFound:
         gallery = find_gallery("original_display")
     artifact = find_artifact(gallery, payload.artifact_id)
-    summoned = None if payload.observation_id or camera_request_pending else summoned_world_character(payload.text)
+    scope = None
+    if not (payload.observation_id or camera_request_pending or payload.visitor_reply_to or payload.story_prompt_id):
+        scope = activity_scope(payload.text) or living_actor_query(payload.text, load_character_registry()["alias_to_id"])
+    status_line = living_status_line(payload.session_id, scope) if scope else None
+    named = None
+    if status_line:
+        payload = payload.model_copy(update={"target_character_id": "stackchan", "ensemble": False})
+    elif not payload.observation_id and not payload.visitor_reply_to:
+        named = named_role(payload.text, load_character_registry()["alias_to_id"])
+        if named:
+            payload = payload.model_copy(update={"target_character_id": named, "ensemble": False})
+    summoned = None if status_line or payload.observation_id or camera_request_pending else summoned_world_character(payload.text)
     if summoned:
         payload = payload.model_copy(update={"target_character_id": summoned, "ensemble": False,
             "visitor_reply_to": None, "story_prompt_id": None, "observation_id": None})
@@ -3703,7 +3763,8 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
         target = camera_addressee(payload.text) or payload.target_character_id
         payload = payload.model_copy(update={"target_character_id": target})
     speaker_id, delegation = world_chat_assignment(payload, gallery, artifact, camera_pending=camera_request_pending)
-    recalling = not (observation or camera_request_pending or summoned or story_prompt or payload.visitor_reply_to) and query_intent(payload.text) in {"recall", "compare"}
+    overview = None if observation or camera_request_pending else gallery_overview_line(payload.text, gallery)
+    recalling = not (status_line or observation or camera_request_pending or summoned or story_prompt or payload.visitor_reply_to) and query_intent(payload.text) in {"recall", "compare"}
     if recalling and not payload.target_character_id:
         speaker_id, delegation = "stackchan", None
     recalled = visit_recall(state, speaker_id, payload.text, load_palace()["galleries"]) if recalling else None
@@ -3795,6 +3856,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             proposed_reason=str(candidate.get("reason") or ""),
             direct_request=candidate.get("agent_id") == payload.target_character_id,
             camera_guest=bool(observation or camera_request_pending) and speaker_id in WORLD_LOCAL_ACTORS.values(),
+            invited_delegator=delegation["speaker_id"] if delegation else None,
         )
         if not decision["approved"]:
             raise HTTPException(
@@ -3876,7 +3938,15 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             },
         )
         try:
-            if summoned:
+            if status_line:
+                source = "living_state"
+                full_text = status_line
+                yield sse_event("token", {"text": full_text, "replace": True})
+            elif overview:
+                source = "gallery_overview"
+                full_text = overview
+                yield sse_event("token", {"text": full_text, "replace": True})
+            elif summoned:
                 source = "speaker_switch"
                 full_text = ("来客，朕在。有什么想同朕聊的，尽管说。" if speaker_id == "qianlong"
                              else "我来了。咱们就从眼前这件器物的做法聊起，您想先看哪一处？" if speaker_id == "tang_ying" and payload.artifact_id
@@ -3959,9 +4029,16 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             full_text = "来客的看法，朕听到了。我们带着这个想法，接着看眼前的器物。" if speaker_id == "qianlong" else "你的看法，我听到了。我们带着这个想法，接着看眼前的器物。"
         full_text = clean_world_dialogue(full_text, speaker_id)
         full_text = soften_world_reply(full_text)
+        if not (status_line or recalled or observation) and classify_world_intent(payload.text) != "compare":
+            other_galleries = [item["name"] for item in load_palace()["galleries"]
+                               if item["id"] != gallery["id"] and item["name"] not in payload.text]
+            if any(name in full_text for name in other_galleries):
+                full_text = "".join(sentence for sentence in re.findall(r"[^。！？]+[。！？]?", full_text)
+                                    if not any(name in sentence for name in other_galleries)).strip()
+                source = "grounded"
         if not full_text:
             source = "fallback"
-            full_text = "此事还得核对资料，来客不妨先说想看哪处细节。" if speaker_id == "qianlong" else artifact["description"] if payload.artifact_id else gallery["summary"]
+            full_text = "这点我还不太清楚，得再核对一下资料。"
         grounded = ground_world_reply(full_text, artifact, payload.text, speaker_id) if payload.artifact_id and not recalled else full_text
         if grounded != full_text:
             full_text = grounded
@@ -3983,7 +4060,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             if guarded != full_text:
                 full_text, source = guarded, "grounded"
         verification = fact_result["status"]
-        full_text = full_text if recalled else limit_world_reply(full_text, speaker_id)
+        full_text = full_text if recalled or status_line or overview else limit_world_reply(full_text, speaker_id)
         resolved_thread_ids = (
             open_understanding_threads(
                 effective_state,
@@ -4005,7 +4082,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             return
         with _state_lock:
             delivery_state = read_world_state(payload.session_id)
-            if delivery_channel == "stackchan" and not recalled and not observation and not camera_request_pending:
+            if delivery_channel == "stackchan" and not (recalled or status_line or observation or camera_request_pending):
                 device_arrivals(payload.session_id, gallery["id"], turns)
             queue_delivery(
                 delivery_state, turns, turn_id=request_turn_id,
@@ -4054,7 +4131,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
                 "display_name": persona.get("name", speaker_id),
                 "text": full_text,
                 "source": source,
-                "speaker_switch": speaker_id if summoned else None,
+                "speaker_switch": speaker_id if summoned or named else None,
                 "verification": verification,
                 "ai_status": ai_status,
                 "letter_draft": letter_draft,
@@ -4062,7 +4139,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
                 "image_seen": observation.get("image_seen") if observation else False,
                 "delegation": delegation,
                 "contexts": ([{"title": "本次参观对话", "evidence": recalled["text"], "memory_ids": recalled["ids"]}]
-                             if recalled else retrieve_palace_contexts(payload.text, gallery, artifact)),
+                             if recalled else [] if status_line else room_reference_contexts(payload, gallery, artifact)),
                 "turns": turns,
                 "resolved_thread_count": 0,
                 "director_actions": scene_decisions,
@@ -4362,6 +4439,27 @@ def device_arrivals(session, gallery_id, turns):
                          "walk_in": missing, "text": f"{names}暂时不在馆里{place}。稍等，我这就请{pronoun}过来！"})
 
 
+def living_status_line(session, scope, *, opening=False):
+    if opening and scope == "guren_ting":
+        names = [world_turn_persona(actor["id"])["name"] for actor in load_world_intro()["encounter"]["cast"]
+                 if actor["id"] != "stackchan"]
+        return f"这会儿在故人庭的是{'、'.join(names)}。"
+    state, config = advance_living_state(session)
+    by_id = state["living_world"]["actors"]
+    actors = list(by_id.values())
+    if scope == "guren_ting":
+        names = [actor["name"] for actor in actors if actor["location_id"] == scope]
+        return f"这会儿在故人庭的是{'、'.join(names)}。" if names else "故人庭这会儿没人，大家各自忙去了。"
+    if scope != "all":
+        actor = by_id.get(scope)
+        if not actor:
+            return "我还没查到这位故人现在在哪儿。"
+        location = config["locations"][actor["location_id"]]["name"]
+        return f"{actor['name']}这会儿在{location}，{actor['activity_label']}。"
+    actors = [actor for actor in actors if actor["name"] != "StackChan"]
+    return "我刚看了看：" + "；".join(f"{actor['name']}{actor['activity_label'].removeprefix('正')}" for actor in actors[:3]) + "。其他人可以在故人动态里看。"
+
+
 def scripted_device_turn(session, payload, gallery_id, artifact_id, action, lines):
     turn_id = uuid.uuid4().hex
     with _state_lock:
@@ -4371,6 +4469,7 @@ def scripted_device_turn(session, payload, gallery_id, artifact_id, action, line
                        source_ids=[], resolve_ids=[], known_by=["stackchan"], channel="stackchan")
         update_world_state({
             "current_turn_id": turn_id, "gallery_id": gallery_id, "artifact_id": artifact_id,
+            "scene_id": "intro" if action == "opening" else "map" if action == "map" else None,
             "delivery_lines": state["delivery_lines"], "interrupt": True,
             "event": {"type": "opening_visitor_reply" if action == "reply" else "device_scene",
                       "character_id": "visitor", "text": payload.text},
@@ -4404,10 +4503,16 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
     destination = None
     if not payload.observation_id:
         destination = travel_destination(payload.text, galleries)
+        if not destination and current and previous.get("intro"):
+            requested_name = payload.text.strip(" ，。？！!?")
+            requested_name = re.sub(r"^(?:我想|我选|想|选)?(?:先)?(?:看看|看|逛)?", "", requested_name)
+            destination = next((item for item in galleries if item["name"] == requested_name), None)
         if not destination:
             action, lines = device_scene(payload.text, previous if current else {}, load_world_intro(),
                                          load_character_registry()["alias_to_id"])
-    if action:
+    if action in {"opening", "map"}:
+        gallery_id, artifact_id, resolution = None, None, action
+    elif action:
         context = web if web.get("active") else world
         gallery_id, artifact_id, resolution = context.get("gallery_id"), context.get("artifact_id"), action
         if action == "gift" and not gallery_id:
@@ -4438,16 +4543,13 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
     gallery = find_gallery(gallery_id) if gallery_id else None
     artifact = find_artifact(gallery, artifact_id) if gallery and artifact_id else None
     if action == "where":
-        state, config = advance_living_state(session)
-        actor = state["living_world"]["actors"].get(lines)
-        text = "我还没找到他，稍后再帮您看看。"
-        if actor:
-            location = config["locations"][actor["location_id"]]["name"]
-            text = f"{actor['name']}这会儿在{location}，{actor['activity_label']}。"
-        lines = [{"speaker_id": "stackchan", "text": text}]
+        lines = [{"speaker_id": "stackchan", "text": living_status_line(session, lines)}]
+    if action == "activity":
+        lines = [{"speaker_id": "stackchan",
+                  "text": living_status_line(session, lines, opening=bool(current and previous.get("intro") and previous.get("scene_action") != "map"))}]
     requested_role = (payload.target_character_id or "").strip()
     target_id = (resolve_character_id({"name": requested_role}) or requested_role) if requested_role else None
-    target_id = target_id or named_role(payload.text, load_character_registry().get("alias_to_id", {}))
+    target_id = named_role(payload.text, load_character_registry().get("alias_to_id", {})) or target_id
     if payload.observation_id:
         camera = read_camera_state(session)
         original = camera.get("question", "")
@@ -4473,6 +4575,8 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
             "artifact_id": artifact_id, "artifact_title": artifact["title"] if artifact else None,
             "view": "detail" if artifact_id else "gallery",
         }, session)
+    elif action in {"opening", "map"}:
+        publish_web_state({"source": "stackchan_mcp", "view": "map", "gallery_id": None, "artifact_id": None}, session)
     observation_request = None
     if not action and not payload.observation_id and needs_observation(payload.text):
         current = read_camera_state(session)

@@ -30,9 +30,10 @@ if sys.platform == "win32":
 logger = logging.getLogger("stackchan_palace_mcp")
 mcp = FastMCP("PalaceMuseumGuide", instructions=(
     "StackChan是故宫角色与现实游客交谈的身体，不是转述员。故宫话题、身份追问和继续讲解都调用讲解工具。"
-    "工具content中的文本是可以直接说出的台词，原样说出，不添加姓名标签、某某说、转述引导或自行续写。"
+    "工具content中的文本是可以直接说出的台词，必须从头到尾读完每段再等待游客回答；不添加姓名标签、某某说、转述引导或自行续写。"
     "structuredContent只供状态处理，不朗读其中的姓名、JSON、事件ID或视觉来源。"
     "连续追问沿用当前角色；游客明确换人时再指定target_character_id。"
+    "询问故人在哪里、在做什么或庭里有谁时，原样转交游客的话，不把上一位讲解者作为指定角色。"
     "拍照必须先征得游客同意。不要播报或自行解读相机结果，立即调用 palace_visual_guide，"
     "保留游客原话和点名，仅转交真实相机返回的可见细节，只读角色回复。没有结果不假装看见，不伪造动作或播放回执。"
 ))

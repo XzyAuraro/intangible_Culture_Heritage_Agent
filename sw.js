@@ -1,11 +1,11 @@
-const CACHE_NAME = "palace-v95-demo";
+const CACHE_NAME = "palace-v96-visit";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
   "./",
   "./index.html",
   "./web/styles.css?v=20261206-character-integration-v30",
-  "./web/app.js?v=20261212-sync-v2",
+  "./web/app.js?v=20261213-visit-v1",
   "./web/visitor-replies.js?v=20261211-visitor-replies-v2",
   "./web/visitor-replies.css?v=20261211-visitor-replies-v3",
   "./web/liuguang.css?v=20261211-approved-gameplay-v1",
@@ -15,7 +15,7 @@ const CRITICAL_ASSETS = [
   "./web/visit-room.css?v=20261211-visitor-replies-v2",
   "./web/story-stage.js?v=20261212-travel-v1",
   "./web/story-stage.css?v=20261212-arrival-v1",
-  "./web/world-intro.js?v=20261212-mcp-v1",
+  "./web/world-intro.js?v=20261213-visit-v1",
   "./web/world-intro.css?v=20261211-shared-visit-v2",
   "./web/game-world.css?v=20261212-demo-v1",
   "./web/world-life.js?v=20261212-arrival-v1",

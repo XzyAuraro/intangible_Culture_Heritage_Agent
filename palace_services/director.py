@@ -87,6 +87,7 @@ def validate_scene_action(
     now_ms: int | None = None,
     direct_request: bool = False,
     camera_guest: bool = False,
+    invited_delegator: str | None = None,
 ) -> dict[str, Any]:
     decision_fields = {
         "candidate_source": candidate_source,
@@ -100,7 +101,8 @@ def validate_scene_action(
     speaker = characters.get(speaker_id) or {}
     if not speaker.get("can_speak"):
         return _decision(False, "speaker_cannot_speak", **decision_fields)
-    if not (camera_guest and direct_request) and not character_allowed_in_scene(speaker_id, characters, gallery_id):
+    invited = speaker_id == invited_delegator and action == "delegate"
+    if not (invited or (camera_guest and direct_request)) and not character_allowed_in_scene(speaker_id, characters, gallery_id):
         return _decision(False, "speaker_outside_scene", **decision_fields)
     if not character_presence_allowed(speaker_id, state, gallery_id):
         return _decision(False, "speaker_not_present", **decision_fields)

@@ -136,6 +136,8 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     const lines = this.lines();
     let line = lines[this.lineIndex];
     if (!line) return;
+    const deviceLine = device && this.deviceLines?.[this.deviceIndex];
+    if (deviceLine) line = { ...line, text: deviceLine.text, visitor_prompt: null };
     if (this.meeting && this.visitorAnswers.has(this.lineIndex) && line.visitor_prompt) {
       line = { ...line, text: line.visitor_prompt.acknowledgement, visitor_prompt: null };
     }
@@ -186,6 +188,11 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
   }
 
   nextLine() {
+    if (this.deviceLines?.[this.deviceIndex + 1]) {
+      this.deviceIndex++;
+      this.renderDeviceLine();
+      return;
+    }
     if (this.lineIndex + 1 < this.lines().length) this.lineIndex += 1;
     else if (!this.meeting) {
       this.meeting = true;
@@ -196,6 +203,11 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
   }
 
   previousLine() {
+    if (this.deviceLines) {
+      if (this.deviceIndex > 0) this.deviceIndex--;
+      this.renderDeviceLine();
+      return;
+    }
     if (this.lineIndex > 0) this.lineIndex -= 1;
     else if (this.meeting) {
       this.meeting = false;
@@ -239,7 +251,8 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
       this.open({ device: true });
       this.deviceLines = state.turns;
       this.deviceIndex = 0;
-      this.meeting = state.scene_action !== 'opening';
+      this.deviceEncounter = state.scene_action !== 'opening';
+      this.meeting = this.deviceEncounter;
       if (!this.meeting) this.beginTransition();
       else {
         this.setImage("wiRealmImage", this.data.encounter.background);
@@ -259,6 +272,11 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
 
   renderDeviceLine() {
     const line = this.deviceLines[this.deviceIndex];
+    const meeting = line.intro_encounter ?? this.deviceEncounter;
+    if (this.meeting !== meeting) {
+      this.meeting = meeting;
+      this.setImage("wiRealmImage", meeting ? this.data.encounter.background : this.data.transition.realm_image);
+    }
     this.lineIndex = line.intro_index;
     if (line.acknowledgement) this.visitorAnswers.set(this.lineIndex, true);
     this.renderLine(true);
