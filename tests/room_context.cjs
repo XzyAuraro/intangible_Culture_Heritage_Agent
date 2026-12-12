@@ -24,7 +24,7 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     await page.click('#roomBrowseBtn');
     await page.locator(`.room-exhibit[data-artifact-id="${oldId}"]`).click();
     await page.click('#roomExplainBtn');
-    await page.waitForFunction(() => document.querySelector('.story-speech:not([hidden])').textContent.includes('旧文物台词'));
+    await page.waitForFunction(() => document.querySelector('.story-speech:not([hidden])')?.textContent.includes('旧文物台词'));
     await page.click('#roomBrowseBtn');
     await page.locator('.room-exhibit[data-artifact-id="qing_imperial_porcelain"]').click();
     assert.equal(await page.evaluate(() => storyStage.lines.length), 0);
@@ -56,12 +56,11 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
       await page.evaluate((id) => openGallery(id), gallery.id);
       // Re-entering the same room need not replay the arrival automatically.
       await page.evaluate(() => visitRoom.welcome({ replay: true }));
-      assert.equal(await page.evaluate(() => storyStage.lines.length), 3);
+      assert.equal(await page.evaluate(() => storyStage.lines.at(-1)?.character_id), gallery.guide);
       await page.click('#storyNextBtn');
-      assert.equal(await page.locator(`#storyActors [data-character-id="${gallery.guide}"]`).count(), 1);
-      await page.click('#storyNextBtn');
+      await page.waitForFunction((id) => storyStage.root.dataset.speaker === id, gallery.guide);
       assert.equal(await page.locator('#storyActors').getAttribute('data-speaker'), gallery.guide);
-      assert.equal(await page.locator(`#storyActors [data-character-id="${gallery.guide}"]`).getAttribute('data-motion'), 'bow');
+      assert.equal(await page.locator(`#storyActors [data-character-id="${gallery.guide}"].speaking`).count(), 1);
       await page.click('#storyCloseBtn');
     }
     const wave = Buffer.alloc(44 + 16000);

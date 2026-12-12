@@ -33,7 +33,8 @@ function wav(seconds) {
     });
     await page.route('**/api/world/tts', (route) => {
       const text = route.request().postDataJSON().turns[0].text;
-      return route.fulfill({ json: { turns: [{ audio_url: text.startsWith('First') ? '/short.wav' : '/long.wav' }] } });
+      // Only the line we intend to interrupt should outlast the receipt wait.
+      return route.fulfill({ json: { turns: [{ audio_url: text === turns[1].text ? '/long.wav' : '/short.wav' }] } });
     });
     await page.route('**/short.wav', (route) => route.fulfill({ contentType: 'audio/wav', body: wav(1) }));
     await page.route('**/long.wav', (route) => route.fulfill({ contentType: 'audio/wav', body: wav(12) }));
@@ -49,17 +50,29 @@ function wav(seconds) {
     await page.evaluate(() => openGallery('ceramics'));
     await page.fill('#roomQuestion', 'Receipt test');
     await page.click('#roomSendBtn');
-    await page.waitForFunction(() => document.querySelector('#storyAudio').currentTime > 0);
-    for (let i = 0; i < 100 && !receipts.some((r) => r.line_id === 'issued-second' && r.status === 'displayed'); i += 1) {
-      await page.waitForTimeout(100);
-    }
-    assert(receipts.some((r) => r.line_id === 'issued-first' && r.status === 'completed'));
-    assert(receipts.some((r) => r.line_id === 'issued-second' && r.status === 'displayed'));
+    const waitForReceipt = async (lineId, status) => {
+      for (let i = 0; i < 100 && !receipts.some((r) => r.line_id === lineId && r.status === status); i += 1) {
+        await page.waitForTimeout(100);
+      }
+      if (!receipts.some((r) => r.line_id === lineId && r.status === status)) {
+        const state = await page.evaluate(() => ({
+          line: storyStage.lines[storyStage.index]?.text,
+          src: storyStage.audio.currentSrc,
+          time: storyStage.audio.currentTime,
+          paused: storyStage.audio.paused,
+          status: document.querySelector('#storyTurn').textContent,
+        }));
+        assert.fail(`Missing ${lineId}:${status}. State: ${JSON.stringify(state)}. Receipts: ${JSON.stringify(receipts)}`);
+      }
+    };
+    await waitForReceipt('issued-first', 'completed');
+    await waitForReceipt('issued-second', 'displayed');
+    await page.waitForFunction(() => {
+      const audio = document.querySelector('#storyAudio');
+      return audio.currentSrc.endsWith('/long.wav') && !audio.paused && audio.currentTime > 0;
+    });
     await page.click('#roomBrowseBtn');
-    for (let i = 0; i < 50 && !receipts.some((r) => r.line_id === 'issued-second' && r.status === 'interrupted'); i += 1) {
-      await page.waitForTimeout(100);
-    }
-    assert(receipts.some((r) => r.line_id === 'issued-second' && r.status === 'interrupted'));
+    await waitForReceipt('issued-second', 'interrupted');
     assert(!receipts.some((r) => r.line_id === 'issued-second' && r.status === 'completed'));
     assert.equal(receipts[0].status, 'displayed');
     assert.equal(errors.length, 0, errors.join('\n'));

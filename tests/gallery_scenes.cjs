@@ -23,10 +23,11 @@ const out = path.resolve('output/gallery-scenes'); fs.mkdirSync(out, { recursive
       catalog.sort((a, b) => (a.id === 'ceramics' ? -2 : a.id === 'clocks' ? -1 : 0) - (b.id === 'ceramics' ? -2 : b.id === 'clocks' ? -1 : 0));
       const sources = new Set();
       for (const gallery of catalog) {
-        const guide = await page.evaluate(async (id) => {
+        const guide = await page.evaluate((id) => {
           storyStage.voice = false;
           const characterId = visitRoom.hooks.localActor(id);
-          await worldLife.livingAction('host', {characterId, locationId: id === 'clocks' ? 'ceramics' : 'clocks'});
+          // Arrange an absent guide without creating a hosting activity in the wrong gallery.
+          worldLife.living.actors[characterId].location_id = id === 'clocks' ? 'ceramics' : 'clocks';
           openGallery(id);
           clearTimeout(storyStage.timer);
           return characterId;
