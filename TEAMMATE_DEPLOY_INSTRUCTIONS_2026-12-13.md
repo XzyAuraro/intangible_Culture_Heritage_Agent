@@ -5,11 +5,13 @@
 不改我们的工作分支，也不让队友直接提交到我们的工作分支：
 
 ```text
-origin/main（队友已有修改）
-    │
-    └─ integration/roadshow-20261213    最终部署分支
-          ├─ 合并 feat/roadshow-mobile-performance
-          └─ 合并队友后续的 feat/* 分支
+最新 origin/main
+    ├─ feat/teammate-*                  队友并行修改
+    └─ feat/roadshow-mobile-performance 我们的并行修改
+                 │
+                 └─ integration/roadshow-20261213 合并与验收
+                              │ 测试通过
+                              └─ main → Render → 原正式网址
 ```
 
 我们的工作分支：
@@ -73,6 +75,19 @@ node tests/multi_device_smoke.cjs
 git push -u origin integration/roadshow-20261213
 ```
 
+### 5. 集成分支验收后更新 main
+
+集成分支用于双方代码合并和联调，不应长期代替 `main`。
+
+完成测试后，在 GitHub 创建 Pull Request：
+
+```text
+源分支：integration/roadshow-20261213
+目标分支：main
+```
+
+合并后，最终线上版本以 `main` 为准。
+
 ## 队友之后的修改提交到哪里
 
 队友不要提交到：
@@ -101,7 +116,7 @@ git push -u origin feat/teammate-mcp-roadshow
 integration/roadshow-20261213
 ```
 
-PR 合并后，Render 从集成分支自动重新部署，原网址保持不变。
+PR 合并后，先进入集成分支联调。集成分支验收通过并合并到 `main` 后，再由 Render 部署正式版本。
 
 ## Render 操作
 
@@ -109,16 +124,22 @@ PR 合并后，Render 从集成分支自动重新部署，原网址保持不变�
 2. 打开现有服务 `intangible-culture-heritage-agent`。
 3. 进入 `Settings`。
 4. 找到 `Build & Deploy`。
-5. 把 `Branch` 改为：
+5. 如需提前验收集成分支，暂时把 `Branch` 改为：
 
 ```text
 integration/roadshow-20261213
 ```
 
 6. 保存。
-7. 点击 `Manual Deploy`。
-8. 选择 `Deploy latest commit`。
-9. 等待状态变为 `Live`。
+7. 点击 `Manual Deploy`，等待状态变为 `Live`。
+8. 验收通过、集成分支已合入 `main` 后，把 Branch 改回：
+
+```text
+main
+```
+
+9. 再次点击 `Manual Deploy`。
+10. 等待状态变为 `Live`。
 
 继续使用原来的正式网址：
 
@@ -127,6 +148,8 @@ https://intangible-culture-heritage-agent.onrender.com/
 ```
 
 不要修改数据库、API 密钥和其它环境变量。
+
+临时部署集成分支只用于验收；正式线上版本最终必须由 `main` 部署。
 
 ## 部署后预热
 
