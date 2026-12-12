@@ -212,6 +212,26 @@ class CameraContractTests(unittest.TestCase):
         self.assertEqual(response.json()["observation_source"], "device_reported_text")
         self.assertNotIn("据设备转述", response.json()["speech_text"])
 
+    def test_camera_keeps_named_guest_across_report(self):
+        async def stream(messages, temperature):
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="杯口呈圆形。"))])
+
+        with patch.object(application.ai_service, "stream", new=stream):
+            for name, actor in (("乾隆皇帝", "qianlong"), ("钟表匠", "clockmaker"), ("唐英", "tang_ying")):
+                job = self.client.post("/api/stackchan/camera/request", headers=self.headers, json={
+                    "session_id": "camera", "question": f"拍张照让{name}看看材质",
+                }).json()
+                report = self.client.post("/api/stackchan/camera/report", headers=self.headers, json={
+                    "session_id": "camera", "request_id": job["request_id"], "description": "圆口杯",
+                }).json()
+                answer = self.client.post("/api/stackchan/guide", headers=self.headers, json={
+                    "session_id": "camera", "text": "这是什么材质？", "target_character_id": "tang_ying",
+                    "observation_id": report["observation"]["id"],
+                })
+                self.assertEqual(answer.status_code, 200, answer.text)
+                self.assertEqual(answer.json()["character_id"], actor)
+                self.assertFalse(answer.json()["image_seen"])
+
     def test_visual_mcp_refuses_to_invent_observation(self):
         with patch.dict(os.environ, {"STACKCHAN_SESSION_ID": "camera"}), patch.object(adapter, "observation_status_result", return_value={"active": False}):
             result = asyncio.run(adapter.palace_visual_guide("what is here"))

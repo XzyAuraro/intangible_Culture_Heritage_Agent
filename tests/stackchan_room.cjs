@@ -103,6 +103,24 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     const synced = await (await page.request.get(`${base}/api/stackchan/state?session_id=${session}`)).json();
     assert.equal(synced.event_id, destination.event_id);
     assert.equal(synced.active, true);
+    await page.setViewportSize({ width: 1272, height: 668 });
+    await page.evaluate(() => {
+      visitRoom.cancel();
+      visitRoom.artifact = visitRoom.gallery.artifacts[0];
+      visitRoom.object();
+      const line = { character_id: 'qianlong', to: 'visitor', text: '朕看金银器，先看它与哪些器物成组。'.repeat(12) + '你怎么看？' };
+      visitRoom.showVisitorReply(line);
+      storyStage.render(line);
+    });
+    const bubble = page.locator('.story-actor.speaking .story-speech');
+    const pager = bubble.locator('.story-speech-pages');
+    await pager.locator('button:last-child').click({ timeout: 4000 });
+    assert.match(await pager.innerText(), /2\s*\//);
+    await pager.locator('button:first-child').click();
+    assert.match(await pager.innerText(), /1\s*\//);
+    await page.screenshot({ path: 'output/stackchan-room/pager.png', animations: 'disabled' });
+    const box = await bubble.boundingBox();
+    assert.ok((await page.locator('#roomObjectImage').boundingBox()).y >= box.y + box.height);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ status: 'passed', backend: 'real', hardware: 'simulated', noDuplicateBrowserVoice: true, playbackReceipt: true, stopRequest: true }));
   } finally { await browser.close(); }

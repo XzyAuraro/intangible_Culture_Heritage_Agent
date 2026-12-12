@@ -432,6 +432,29 @@
   pointer-events: none;
 }
 
+#storyOverlay .story-actors .story-speech-pages button {
+  pointer-events: auto;
+}
+
+#storyOverlay[data-room-mode="talk"] .room-object {
+  z-index: 2;
+  height: min(205px, 40%);
+  bottom: 10px;
+}
+
+@media (min-width: 900px) and (max-height: 800px) {
+  #storyOverlay[data-room-mode="talk"] #roomVisitorReplies:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #storyOverlay #roomVisitorReplies .visitor-reply-skip { flex-shrink: 0; margin: 0; }
+  #storyOverlay.visit-room .story-actors.is-walkable .story-speech {
+    width: min(470px, 48vw);
+    padding: 9px 14px;
+  }
+}
+
 #storyOverlay .story-actors.is-walkable .story-actor {
   position: absolute;
   left: var(--actor-x, 50%);

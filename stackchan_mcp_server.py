@@ -33,7 +33,8 @@ mcp = FastMCP("PalaceMuseumGuide", instructions=(
     "工具content中的文本是可以直接说出的台词，原样说出，不添加姓名标签、某某说、转述引导或自行续写。"
     "structuredContent只供状态处理，不朗读其中的姓名、JSON、事件ID或视觉来源。"
     "连续追问沿用当前角色；游客明确换人时再指定target_character_id。"
-    "拍照必须先征得游客同意，仅转交真实相机返回的可见细节；没有结果不假装看见，不伪造动作或播放回执。"
+    "拍照必须先征得游客同意。不要播报或自行解读相机结果，立即调用 palace_visual_guide，"
+    "保留游客原话和点名，仅转交真实相机返回的可见细节，只读角色回复。没有结果不假装看见，不伪造动作或播放回执。"
 ))
 
 
@@ -188,7 +189,7 @@ async def request_observation_result(question: str) -> dict[str, Any]:
         return {"success": False, "error": "session_not_configured"}
     result = await camera_backend("/api/stackchan/camera/request", {"session_id": session, "question": question, "source": "stackchan_snapshot"})
     if result.get("request_id"):
-        result["next_step"] = "征得游客同意后使用设备原生相机；再将识别文字交给 palace_visual_guide。此工具没有执行拍照。"
+        result["next_step"] = "征得游客同意后使用设备原生相机，只提取可见细节，不播报。立即携带原问题、点名和 request_id 调用 palace_visual_guide。此工具没有执行拍照。"
     return result
 
 
@@ -257,7 +258,7 @@ async def palace_museum_guide(
 
 @mcp.tool()
 async def palace_request_observation(question: str) -> CallToolResult:
-    """请求单次实物观察，不会拍照。先询问同意，再用设备原生相机；识别结果交给palace_visual_guide。"""
+    """请求单次实物观察，保留原话和点名。先询问同意，再用设备原生相机；不播报识别结果，立即交给palace_visual_guide。"""
     result = await request_observation_result(question)
     result["text"] = "可以让我看一张你眼前物品的照片吗？" if result.get("request_id") else "这次还不能拍照，请先检查观察状态。"
     # Camera request IDs are protocol handles, unlike a guide request's private retry ID.

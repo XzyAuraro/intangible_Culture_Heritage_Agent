@@ -3300,8 +3300,21 @@ def select_world_chat_speaker(question: str, gallery: dict[str, Any], artifact: 
     return local_actor_id
 
 
-def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, Any], artifact: dict[str, Any]) -> tuple[str, dict[str, str] | None]:
-    summoned = summoned_world_character(payload.text)
+def camera_addressee(question: str) -> str | None:
+    aliases = load_character_registry()["alias_to_id"]
+    for name in sorted(aliases, key=len, reverse=True):
+        if name and re.search(
+            rf"(?:请问|请|让|给|找|叫|转交|麻烦|交给|由)\s*{re.escape(name)}"
+            r"(?:先生|皇帝|师傅|大人)?(?:[，,：:。！？\s]|来|帮|看|瞧|分析|评|鉴|讲|说|回答|$)",
+            question, re.I,
+        ):
+            return aliases[name]
+    return named_role(question, aliases)
+
+
+def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, Any], artifact: dict[str, Any], *, camera_pending: bool = False) -> tuple[str, dict[str, str] | None]:
+    visual = camera_pending or payload.observation_id
+    summoned = None if visual else summoned_world_character(payload.text)
     requested = summoned or payload.target_character_id or select_world_chat_speaker(
         payload.text, gallery, artifact if payload.artifact_id else None,
     )
@@ -3310,6 +3323,8 @@ def world_chat_assignment(payload: WorldChatStreamRequest, gallery: dict[str, An
     if requested not in characters or not characters[requested].get("can_speak"):
         raise HTTPException(status_code=422, detail="该角色不能作为回答者。")
     local = WORLD_LOCAL_ACTORS[gallery["id"]]
+    if visual and requested in {"qianlong", "stackchan", *WORLD_LOCAL_ACTORS.values()}:
+        return requested, None
     if summoned and requested in WORLD_LOCAL_ACTORS.values() and requested != local:
         name = characters[local]["name"]
         if requested == "tang_ying":
@@ -3609,6 +3624,7 @@ def build_world_chat_messages(
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
     if observation:
         messages.append(observation_context(observation, embodied=embodied))
+        messages.append({"role": "system", "content": "由你本人用一两句话回应实物细节。超出专长时建议咨询本馆行家，不替他作答。"})
     elif camera_request_pending:
         messages.append({"role": "system", "content": "游客希望你观察实物，但尚未获得拍照授权，也没有图像。先询问是否同意单次拍照，不描述不存在的画面。"})
     # Browser history is a display log, not an authority on who witnessed a line.
@@ -3667,7 +3683,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
     except EntityNotFound:
         gallery = find_gallery("original_display")
     artifact = find_artifact(gallery, payload.artifact_id)
-    summoned = summoned_world_character(payload.text)
+    summoned = None if payload.observation_id or camera_request_pending else summoned_world_character(payload.text)
     if summoned:
         payload = payload.model_copy(update={"target_character_id": summoned, "ensemble": False,
             "visitor_reply_to": None, "story_prompt_id": None, "observation_id": None})
@@ -3683,8 +3699,11 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
                 or not payload.text.strip()):
             raise HTTPException(status_code=409, detail="story_prompt_not_current")
         payload = payload.model_copy(update={"target_character_id": story_prompt["speaker_id"], "ensemble": False})
-    speaker_id, delegation = world_chat_assignment(payload, gallery, artifact)
-    recalling = not summoned and not story_prompt and not payload.visitor_reply_to and query_intent(payload.text) in {"recall", "compare"}
+    if observation or camera_request_pending:
+        target = camera_addressee(payload.text) or payload.target_character_id
+        payload = payload.model_copy(update={"target_character_id": target})
+    speaker_id, delegation = world_chat_assignment(payload, gallery, artifact, camera_pending=camera_request_pending)
+    recalling = not (observation or camera_request_pending or summoned or story_prompt or payload.visitor_reply_to) and query_intent(payload.text) in {"recall", "compare"}
     if recalling and not payload.target_character_id:
         speaker_id, delegation = "stackchan", None
     recalled = visit_recall(state, speaker_id, payload.text, load_palace()["galleries"]) if recalling else None
@@ -3775,6 +3794,7 @@ async def generate_world_chat(payload: WorldChatStreamRequest, *, delivery_chann
             memory_ids=memory_ids,
             proposed_reason=str(candidate.get("reason") or ""),
             direct_request=candidate.get("agent_id") == payload.target_character_id,
+            camera_guest=bool(observation or camera_request_pending) and speaker_id in WORLD_LOCAL_ACTORS.values(),
         )
         if not decision["approved"]:
             raise HTTPException(
@@ -4392,6 +4412,9 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
         gallery_id, artifact_id, resolution = context.get("gallery_id"), context.get("artifact_id"), action
         if action == "gift" and not gallery_id:
             raise HTTPException(status_code=422, detail="请先选择要参观的展馆。")
+    elif payload.observation_id and web.get("active"):
+        gallery_id, artifact_id, resolution = web["gallery_id"], web.get("artifact_id"), "web_context"
+        authorized_observation(session, payload.observation_id, gallery_id, artifact_id)
     elif destination:
         gallery_id, artifact_id, resolution = destination["id"], None, "spoken_gallery"
         action = "travel"
@@ -4425,6 +4448,14 @@ async def stackchan_guide(payload: StackchanGuideRequest, request: Request):
     requested_role = (payload.target_character_id or "").strip()
     target_id = (resolve_character_id({"name": requested_role}) or requested_role) if requested_role else None
     target_id = target_id or named_role(payload.text, load_character_registry().get("alias_to_id", {}))
+    if payload.observation_id:
+        camera = read_camera_state(session)
+        original = camera.get("question", "")
+        original_target = camera_addressee(original)
+        if original_target and not camera_addressee(payload.text):
+            target_id = original_target
+        elif not target_id and previous.get("observation_request_id") == camera.get("request_id") and current:
+            target_id = previous.get("active_role_id")
     role_selection = "explicit" if target_id else "scene_default"
     if resolution == "visit_recall" and not target_id:
         target_id = "stackchan"

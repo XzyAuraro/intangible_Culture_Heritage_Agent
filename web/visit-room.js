@@ -775,14 +775,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
         onActorLine: appendActorLine,
       });
       if (token !== this.serial || !this.active) return;
-      if (result.speaker_switch) {
-        const select = this.$('roomTarget');
-        const id = result.speaker_switch;
-        if (![...select.options].some(option => option.value === id)) {
-          select.add(new Option(this.hooks.character(id).name, id));
-        }
-        select.value = id;
-      }
+      if (result.speaker_switch) this.selectSpeaker(result.speaker_switch);
       this.contexts = result.contexts || [];
       this.markConversation();
       const lines = result.turns?.length ? result.turns.map((turn) => ({
@@ -881,13 +874,21 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.receivePlayback(state);
   }
 
+  selectSpeaker(id) {
+    const select = this.$('roomTarget');
+    if (id && ![...select.options].some(option => option.value === id)) {
+      select.add(new Option(this.hooks.character(id).name, id));
+    }
+    select.value = id || '';
+  }
+
   receive(state, departed = false) {
     this.cancel(); this.stage.stop(); this.chapter = false; this.mode('talk');
     this.$('storyOverlay').dataset.roomSource = 'stackchan';
     if (state.schema_version === 2) {
       this.deviceTurn = state;
       this.deviceReceipt = null;
-      this.$('roomTarget').value = state.active_role_id || '';
+      this.selectSpeaker(state.active_role_id);
       this.stage.clear();
       for (const turn of state.turns || []) {
         if (departed && turn.kind === 'departure') continue;
