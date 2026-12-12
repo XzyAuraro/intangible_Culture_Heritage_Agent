@@ -131,7 +131,8 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
       : (this.data?.opening?.lines || []).map((text) => ({ character_id: "stackchan", text }));
   }
 
-  renderLine() {
+  renderLine(device = false) {
+    clearTimeout(this.deviceTimer);
     const lines = this.lines();
     let line = lines[this.lineIndex];
     if (!line) return;
@@ -168,7 +169,7 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     this.$("wiEnterBtn").hidden = !finished;
     this.$("wiPrevBtn").disabled = !this.meeting && this.lineIndex === 0;
     this.$("wiNextBtn").textContent = !this.meeting && this.lineIndex === lines.length - 1 ? "去打个招呼 →" : "继续 →";
-    this.onLine(line);
+    if (!device) this.onLine(line);
     this.replies.show(line);
     if (this.replies.prompt) this.$("wiNextBtn").textContent = "先听下去 →";
     this.positionTail();
@@ -232,8 +233,52 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     if (this.ending) this.ending.hidden = phase !== "ending";
   }
 
-  open({ returning = false } = {}) {
-    this.onOpen();
+  receiveDevice(state) {
+    if (this.deviceEvent !== state.event_id) {
+      this.deviceEvent = state.event_id;
+      this.open({ device: true });
+      this.deviceLines = state.turns;
+      this.deviceIndex = 0;
+      this.meeting = state.scene_action !== 'opening';
+      if (!this.meeting) this.beginTransition();
+      else {
+        this.setImage("wiRealmImage", this.data.encounter.background);
+        this.setPhase("welcome");
+        this.renderDeviceLine();
+      }
+    }
+    const ack = state.playback_ack;
+    if (!this.deviceLines || !ack || ack.status === 'submitted') return;
+    const index = this.deviceLines.findIndex(t => t.delivery_id === ack.line_id);
+    if (index < 0 || this.deviceAck === ack.line_id + ack.status) return;
+    this.deviceAck = ack.line_id + ack.status;
+    clearTimeout(this.deviceTimer);
+    this.deviceIndex = index;
+    if (this.phase === 'welcome') this.renderDeviceLine();
+  }
+
+  renderDeviceLine() {
+    const line = this.deviceLines[this.deviceIndex];
+    this.lineIndex = line.intro_index;
+    if (line.acknowledgement) this.visitorAnswers.set(this.lineIndex, true);
+    this.renderLine(true);
+    if (!this.deviceAck && this.deviceIndex + 1 < this.deviceLines.length) {
+      this.deviceTimer = setTimeout(() => {
+        this.deviceIndex++;
+        this.renderDeviceLine();
+      }, Math.max(1600, line.text.length * 210));
+    }
+  }
+
+  stopDevice() {
+    clearTimeout(this.deviceTimer);
+    this.deviceLines = null;
+    this.deviceAck = null;
+  }
+
+  open({ returning = false, device = false } = {}) {
+    this.stopDevice();
+    if (!device) this.onOpen();
     this.onStop();
     this.replies.clear();
     this.visitorAnswers.clear();
@@ -277,7 +322,8 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
       const elapsed = Math.round(performance.now() - started);
       this.root.dataset.loadingDuration = String(elapsed);
       this.setPhase("welcome");
-      this.renderLine();
+      if (this.deviceLines) this.renderDeviceLine();
+      else this.renderLine();
     });
   }
 
@@ -318,6 +364,7 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
   }
 
   dismiss() {
+    this.stopDevice();
     this.onStop();
     this.replies.clear();
     this.serial += 1;
@@ -328,6 +375,7 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
   }
 
   close({ enter = false, replayReturn = false } = {}) {
+    this.stopDevice();
     this.onStop();
     this.replies.clear();
     this.serial += 1;

@@ -34,7 +34,9 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     await page.waitForFunction((eventId) => visitRoom.deviceTurn?.event_id === eventId, turn.event_id, { timeout: 10000 });
     assert.equal(await page.locator('#storyOverlay').getAttribute('data-room-source'), 'stackchan');
     assert.equal(await page.evaluate(() => visitRoom.artifact), null);
-    assert.equal(await page.locator('.story-actor.speaking .story-speech p').textContent(), turn.text, 'all submitted text remains visible without device receipts');
+    const pages = await page.evaluate(() => visitRoom.devicePages.map(p => p.text));
+    assert.equal(pages.join(''), turn.turns.map(t => t.text).join(''));
+    assert.equal(await page.locator('.story-actor.speaking .story-speech p').textContent(), pages[0]);
     assert.equal(localVoices, before, 'device dialogue must not request browser speech');
     const line = turn.turns[0];
     const ack = await page.request.post(`${base}/api/stackchan/playback-ack`, {
@@ -58,6 +60,37 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:8020';
     })).json();
     assert.equal(commands.command, 'stop');
     assert.equal(commands.turns.length, 0);
+    async function speak(text) {
+      const res = await page.request.post(`${base}/api/stackchan/guide`, {
+        headers: { 'X-Device-Token': 'browser-hardware-fixture' },
+        data: { session_id: session, text },
+      });
+      assert.equal(res.status(), 200, await res.text());
+      return res.json();
+    }
+    const voices = localVoices;
+    await speak('带我参观故宫');
+    await page.waitForFunction(() => worldIntro.phase === 'welcome' && worldIntro.deviceLines?.length);
+    assert.match(await page.locator('#wiDialogue').innerText(), /连接时空/);
+    await speak('继续');
+    await page.waitForFunction(() => worldIntro.meeting && worldIntro.lineIndex === 1);
+    assert.match(await page.locator('#wiDialogue').innerText(), /手艺/);
+    await speak('我会先看手艺');
+    await page.waitForFunction(() => document.querySelector('#wiDialogue').textContent.includes('朕听到了'));
+    await speak('跳过介绍');
+    await page.waitForFunction(() => !worldIntro.isOpen());
+    await speak('我想去雕塑馆');
+    await page.waitForFunction(() => visitRoom.active && visitRoom.gallery.id === 'sculpture');
+    await page.waitForFunction(() => storyStage.root.dataset.speaker === 'sculptor');
+    const guest = await speak('能不能叫唐英来讲');
+    await page.waitForFunction(id => visitRoom.deviceTurn?.event_id === id, guest.event_id);
+    await page.waitForFunction(() => storyStage.root.dataset.speaker === 'tang_ying');
+    await page.waitForFunction(() => storyStage.root.dataset.speaker === 'sculptor');
+    assert.equal(await page.locator('#roomTarget').inputValue(), 'sculptor');
+    assert.equal(localVoices, voices, 'MCP sequence stays silent in browser');
+    await speak('我想去钟表馆');
+    await page.waitForFunction(() => visitRoom.gallery.id === 'clocks');
+    await page.waitForFunction(() => storyStage.root.dataset.speaker === 'clockmaker');
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ status: 'passed', backend: 'real', hardware: 'simulated', noDuplicateBrowserVoice: true, playbackReceipt: true, stopRequest: true }));
   } finally { await browser.close(); }

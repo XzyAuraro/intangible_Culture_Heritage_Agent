@@ -244,7 +244,8 @@ async def palace_museum_guide(
     question: str, gallery_id: str = "", artifact_id: str = "",
     max_chars: int = 300, session_id: str = "", target_character_id: str = "", observation_id: str = "",
 ) -> CallToolResult:
-    """故宫角色直接发言；讲解、点名、你是谁、继续讲等追问均调用。只原样说出content文本，不加姓名或转述。
+    """故宫角色直接发言；参观故宫、播放序章、继续、回答人物反问、跳过介绍、切馆、查人物行踪、请人、讲解和追问均调用。
+    question保留游客原话。只原样说出content文本，换行处稍停，不加姓名或转述，不读动作。提问后等游客回答。
 
     当前选品跟随绑定网页；不指定target_character_id时由后台保持当前角色。状态只在structuredContent中，不朗读。
     点名乾隆可用qianlong、乾隆或乾隆皇帝，唐英可用tang_ying或唐英；其他角色接受已登记的中文名或内部ID。

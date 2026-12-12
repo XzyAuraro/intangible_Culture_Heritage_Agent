@@ -2920,13 +2920,41 @@ function renderRelatedArtifacts() {
     if (!state?.active || !state.event_id || !galleries.length) return;
     if (state.schema_version === 2) {
       if (state.event_id === lastStackchanEventId) {
-        visitRoom.receivePlayback(state);
+        if (state.scene_action === 'map') return;
+        if (state.intro) worldIntro.receiveDevice(state);
+        else visitRoom.receivePlayback(state);
+        return;
+      }
+      if (state.intro) {
+        lastStackchanEventId = state.event_id;
+        stopAllPlayback('yielding_to_stackchan');
+        if (visitRoom.active) {
+          visitRoom.deviceTurn = null;
+          visitRoom.leave();
+        }
+        if (state.scene_action === 'map') showScreen('mapScreen');
+        else worldIntro.receiveDevice(state);
+        return;
+      }
+      if (['memory', 'activity'].includes(state.scene_action) || (state.scene_action === 'where' && !state.gallery_id)) {
+        lastStackchanEventId = state.event_id;
+        stopAllPlayback('yielding_to_stackchan');
+        if (state.scene_action === 'memory') openMemoryBook();
+        else openActivity();
         return;
       }
       const gallery = galleries.find((item) => item.id === state.gallery_id);
       if (!gallery) return;
       lastStackchanEventId = state.event_id;
       stopAllPlayback('yielding_to_stackchan');
+      if (state.scene_action === 'travel' && visitRoom.active && visitRoom.gallery.id !== gallery.id) {
+        visitRoom.depart(state, () => {
+          if (lastStackchanEventId !== state.event_id) return;
+          openGallery(gallery.id, { external: true });
+          visitRoom.receive(state, true);
+        });
+        return;
+      }
       if (!visitRoom.active || visitRoom.gallery?.id !== gallery.id) openGallery(gallery.id, { external: true });
       const artifact = state.artifact_id ? gallery.artifacts.find((item) => item.id === state.artifact_id) : null;
       if (state.artifact_id && !artifact) return;

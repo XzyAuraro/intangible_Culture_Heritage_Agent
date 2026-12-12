@@ -11,14 +11,14 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
 
   static entrances = {
     ceramics: { x: .97, depth: 15 },
-    clocks: { x: .97, depth: 9, line: '听，钟声响了。您想先看它怎么走时，还是怎么报时？' },
-    architecture: { x: .56, depth: 32, line: '我把图样带来了。咱们先看屋檐怎么挑出去，还是看看屋顶靠什么撑住？' },
-    treasures: { x: .95, depth: 7, line: '我捧着这只匣子，您猜，开匣后最先吸引您的会是宝石的颜色，还是镶嵌的手艺？' },
-    calligraphy: { x: .97, depth: 6, line: '展卷时，您习惯先看画里的景，还是先读画上的题字？' },
-    sculpture: { x: .94, depth: 11, line: '我下刀前总要绕着石料看一圈。您看一尊造像，先看神情，还是先看衣纹？' },
-    bronzes: { x: .98, depth: 8, line: '这卷图录上，器形和铭文都记下了。您想从哪一处认一件青铜器？' },
-    furniture: { x: .96, depth: 12, line: '要给书房挑一把椅子，您会先试试坐着舒不舒服，还是看看它跟书案配不配？' },
-    original_display: { x: .91, depth: 21, line: '您站在殿门口往里看，第一眼看见了什么？咱们就从它为什么摆在那儿说起。' },
+    clocks: { x: .97, depth: 9 },
+    architecture: { x: .56, depth: 32 },
+    treasures: { x: .95, depth: 7 },
+    calligraphy: { x: .97, depth: 6 },
+    sculpture: { x: .94, depth: 11 },
+    bronzes: { x: .98, depth: 8 },
+    furniture: { x: .96, depth: 12 },
+    original_display: { x: .91, depth: 21 },
   };
 
   constructor(hooks) {
@@ -283,6 +283,8 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   cancel() {
+    clearTimeout(this.deviceTimer);
+    this.deviceDeparture = null;
     this.incoming = null;
     this.stage.cancelEntry?.();
     this.replies.clear();
@@ -523,7 +525,7 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     const id = this.hooks.localActor(this.gallery.id);
     const topic = this.gallery.visit_scene?.topic || '这几件藏品';
     const greeting = this.absent(id) ? '让您久等了。' : '来得正好。';
-    const line = this.constructor.entrances[this.gallery.id]?.line;
+    const line = this.gallery.greeting;
     const welcome = { character_id: id, to: 'visitor',
       text: greeting + (line || '咱们先看' + topic + '，您对哪一件最感兴趣？') };
     const context = this.arrival.revisit ? '回到' + this.gallery.name + '了。'
@@ -868,16 +870,29 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('storyChoices').replaceChildren(button);
   }
 
-  receive(state) {
+  depart(state, arrive) {
+    this.mode('talk');
+    this.$('storyOverlay').dataset.roomSource = 'stackchan';
+    this.deviceTurn = state;
+    const line = state.turns[0];
+    this.stage.render({ character_id: line.speaker_id, to: 'visitor', text: line.text });
+    this.deviceDeparture = arrive;
+    this.deviceTimer = setTimeout(arrive, 1700);
+    this.receivePlayback(state);
+  }
+
+  receive(state, departed = false) {
     this.cancel(); this.stage.stop(); this.chapter = false; this.mode('talk');
     this.$('storyOverlay').dataset.roomSource = 'stackchan';
     if (state.schema_version === 2) {
       this.deviceTurn = state;
       this.deviceReceipt = null;
+      this.$('roomTarget').value = state.active_role_id || '';
       this.stage.clear();
       for (const turn of state.turns || []) {
+        if (departed && turn.kind === 'departure') continue;
         const last = this.devicePages.at(-1);
-        if (last && last.speaker_id === turn.speaker_id && last.to === turn.to) {
+        if (last && !last.walk_in && last.kind !== 'departure' && last.speaker_id === turn.speaker_id && last.to === turn.to) {
           last.text += turn.text;
           last.lines.push(turn);
         } else {
@@ -886,7 +901,12 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
       }
       if (!this.devicePages.length && state.text) this.devicePages.push({ speaker_id: state.character_id || 'stackchan', text: state.text, lines: [] });
       if (state.question) this.hooks.record('visitor', state.question);
-      this.renderDevicePage(0);
+      this.renderDevicePage(0, true);
+      if (state.scene_action === 'gift') {
+        this.pendingGift = { galleryId: this.gallery.id, artifactId: this.artifact?.id || null };
+        this.$('roomGiftBtn').textContent = '收下赠礼';
+        this.deviceTimer = setTimeout(() => this.completedSpeech(), Math.max(1800, state.text.length * 210));
+      }
       this.stage.status('台词已交给 StackChan，尚无实际播放回执');
       this.$('roomVoiceStatus').textContent = '实体设备发声，网页不重复播放';
       if (state.playback_ack) this.receivePlayback(state);
@@ -904,26 +924,52 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
   }
 
   receivePlayback(state) {
+    if (this.deviceDeparture && this.deviceTurn?.event_id === state.event_id) {
+      const ack = state.playback_ack;
+      if (!ack || ack.status === 'submitted') return;
+      clearTimeout(this.deviceTimer);
+      if (ack.status === 'interrupted') this.cancel();
+      else if (ack.status !== 'started' || ack.line_id !== state.turns[0].delivery_id) this.deviceDeparture();
+      return;
+    }
     if (!this.active || !this.devicePages?.length || this.deviceTurn?.event_id !== state.event_id) return;
     const ack = state.playback_ack;
     if (!ack || ack.status === 'submitted') return;
     const receipt = `${ack.line_id}:${ack.status}:${ack.acknowledged_at}`;
     if (receipt === this.deviceReceipt) return;
     this.deviceReceipt = receipt;
+    clearTimeout(this.deviceTimer);
+    this.stage.cancelEntry?.();
     const line = state.turns?.find((item) => item.delivery_id === ack.line_id);
     if (line && this.$('storyOverlay').dataset.roomSource === 'stackchan') {
       const page = this.devicePages.findIndex((item) => item.lines.some((turn) => turn.delivery_id === ack.line_id));
-      if (page >= 0) this.renderDevicePage(page);
+      if (page < 0) return;
+      this.renderDevicePage(page);
+      if (ack.status === 'started' && line.walk_in) this.deviceWalk(page, false);
       this.stage.render({ character_id: line.speaker_id, to: line.to || 'visitor', text: line.text });
       if (ack.status === 'started') this.hooks.record(line.speaker_id, line.text);
+      if (ack.status === 'completed' && this.pendingGift) this.completedSpeech();
       const labels = { started: 'StackChan 正在播放', completed: '该句设备播放完成', failed: '设备播放失败，台词已保留', interrupted: '设备播放已打断' };
       this.stage.status(labels[ack.status] || '设备状态已更新');
     }
   }
 
-  renderDevicePage(index) {
+  async deviceWalk(index, advance) {
+    const serial = this.serial;
+    const current = () => this.active && this.serial === serial && this.devicePageIndex === index;
+    for (const id of this.devicePages[index].walk_in || []) {
+      await this.walkIn(id, current);
+      if (!current()) return;
+      this.host(id);
+    }
+    if (advance && current() && !this.deviceReceipt) this.renderDevicePage(index + 1, true);
+  }
+
+  renderDevicePage(index, advance = false) {
     const page = this.devicePages?.[index];
     if (!page) return;
+    clearTimeout(this.deviceTimer);
+    this.stage.cancelEntry?.();
     this.devicePageIndex = index;
     this.host(page.speaker_id);
     this.stage.render({ character_id: page.speaker_id, to: page.to || 'visitor', text: page.text });
@@ -932,6 +978,11 @@ window.PalaceVisitRoom = class PalaceVisitRoom {
     this.$('roomDevicePrevBtn').disabled = index === 0;
     this.$('roomDeviceNextBtn').disabled = index === this.devicePages.length - 1;
     this.$('roomDevicePageLabel').textContent = `${this.hooks.character(page.speaker_id).name} · 台词 ${index + 1}/${this.devicePages.length}`;
+    // Text-only firmware has no playback clock. Advance the picture, never issue a receipt.
+    if (advance && index + 1 < this.devicePages.length) {
+      const delay = page.walk_in ? 1300 : Math.max(1700, page.text.length * 210);
+      this.deviceTimer = setTimeout(() => this.deviceWalk(index, true), delay);
+    }
   }
 
   setupMicrophone() {

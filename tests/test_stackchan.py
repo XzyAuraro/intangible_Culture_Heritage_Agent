@@ -158,7 +158,40 @@ class StackchanContractTests(unittest.TestCase):
         self.assertEqual(self.guide(text="请带我去钟表馆").status_code, 200)
         result = self.guide(target_character_id="乾隆皇帝", text="让乾隆来讲解当前展馆").json()
         self.assertEqual(result.get("gallery_id"), "clocks", result)
-        self.assertEqual({turn["speaker_id"] for turn in result["turns"]}, {"qianlong", "clockmaker"})
+        self.assertEqual({turn["speaker_id"] for turn in result["turns"] if turn.get("kind") != "invitation"},
+                         {"qianlong", "clockmaker"})
+        for turn in result["turns"]:
+            if turn.get("kind") == "invitation":
+                self.assertEqual(turn["speaker_id"], "stackchan")
+                self.assertTrue(turn["walk_in"])
+
+    def test_opening_without_gallery_and_voice_choice(self):
+        first = self.guide(gallery_id=None, text="带我参观故宫").json()
+        self.assertEqual(first["scene_action"], "opening")
+        self.assertIsNone(first["gallery_id"])
+        self.assertIn("连接时空", first["text"])
+        self.assertEqual(self.guide(text="继续").json()["active_role_id"], "qianlong")
+        reply = self.guide(text="我更喜欢手艺").json()
+        self.assertEqual(reply["scene_action"], "reply")
+        self.assertTrue(reply["turns"][0]["acknowledgement"])
+        self.assertEqual(self.guide(text="出发").json()["scene_action"], "map")
+
+    def test_device_travel_guest_and_scene_commands(self):
+        self.client.get("/api/world/living?session_id=hardware")
+        self.guide(text="乾隆皇帝呢")
+        travel = self.guide(text="我想去雕塑馆").json()
+        self.assertEqual(travel["turns"][0]["speaker_id"], "qianlong")
+        self.assertEqual(travel["turns"][0]["text"], "好，我们去雕塑馆。")
+        self.assertEqual(travel["active_role_id"], "sculptor")
+        where = self.guide(text="唐英现在在哪里").json()
+        self.assertEqual(where["scene_action"], "where")
+        self.assertEqual(where["gallery_id"], "sculpture")
+        guest = self.guide(text="能不能叫唐英来讲").json()
+        self.assertEqual(guest["active_role_id"], "sculptor")
+        self.assertIn("瓷胎", guest["speech_text"])
+        self.assertNotIn("唐英：", guest["speech_text"])
+        self.assertEqual(self.guide(text="打开人间书").json()["scene_action"], "memory")
+        self.assertEqual(self.guide(text="本馆留念").json()["scene_action"], "gift")
 
     def test_role_aliases_do_not_bypass_speech_or_gallery_constraints(self):
         self.assertEqual(self.guide(target_character_id="唐英", text="你是谁？").json()["character_id"], "tang_ying")
