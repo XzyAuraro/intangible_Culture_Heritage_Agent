@@ -6,7 +6,7 @@
     "world_name": "留光境",
     "main_story": "未寄出的人间书",
     "space_model": "existing_virtual_palace",
-    "entry_image": "/assets/liuguang-entry.jpg",
+    "entry_image": "/assets/liuguang-entry-fast.webp",
     "passage_image": "/assets/liuguang-passage.jpg",
     "prologue": [
       {"speaker": "StackChan", "text": "你来得正好。有些话，故人已经等了很久，想问问今日的人间。"},

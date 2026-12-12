@@ -45,6 +45,8 @@ def test_service_worker_precaches_split_frontend():
     assert "./web/app.js" in source
     assert 'event.request.headers.has("range")' in source
     assert 'event.request.destination === "audio"' in source
+    assert "Promise.allSettled(CRITICAL_ASSETS.map" in source
+    assert "Promise.allSettled(DEFERRED_ASSETS.map" not in source
 
 
 def test_javascript_has_no_dynamic_inner_html():
@@ -100,9 +102,9 @@ def test_world_intro_player_and_three_layered_backdrops_are_bundled():
         assert asset in worker
         assert (ROOT / asset).is_file()
     for asset in (
-        "assets/intro/palace-night.webp",
-        "assets/intro/liuguang-realm.webp",
-        "assets/intro/between-worlds.webp",
+        "assets/intro/palace-night-fast.webp",
+        "assets/intro/liuguang-realm-fast.webp",
+        "assets/intro/between-worlds-fast.webp",
     ):
         assert asset in html
         assert asset in worker
@@ -112,6 +114,23 @@ def test_world_intro_player_and_three_layered_backdrops_are_bundled():
     assert "wi-palace" in (ROOT / "web/world-intro.css").read_text(encoding="utf-8")
     assert "wi-realm" in (ROOT / "web/world-intro.css").read_text(encoding="utf-8")
     assert "wi-passage" in (ROOT / "web/world-intro.css").read_text(encoding="utf-8")
+
+def test_mobile_assets_use_lightweight_variants_and_portrait_thumbnails():
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    game_css = (ROOT / "web/game-world.css").read_text(encoding="utf-8")
+    app = (ROOT / "web/app.js").read_text(encoding="utf-8")
+    assert 'stackchan-approved-thumb.webp' in html
+    assert 'qianlong-approved-thumb.webp' in html
+    assert 'palace-map-generated-mobile.webp' not in game_css
+    assert 'url("/assets/palace-map-generated.webp") center / contain no-repeat' in game_css
+    assert 'replace(/-fast\\.webp$/i, "-mobile.webp")' in app
+    assert 'replace(/\\.webp$/i, "-thumb.webp")' in app
+    for asset in (
+        "assets/liuguang-entry-mobile.webp",
+        "assets/scenes/architecture-room-v1-mobile.webp",
+        "assets/characters/qianlong-approved-thumb.webp",
+    ):
+        assert (ROOT / asset).is_file(), asset
 
 
 def test_css_3d_game_layer_and_map_depth_are_bundled():

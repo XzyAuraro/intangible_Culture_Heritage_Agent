@@ -1,11 +1,11 @@
-const CACHE_NAME = "palace-v92-summon";
+const CACHE_NAME = "palace-v93-performance";
 const CACHE_PREFIX = "palace-";
 const CRITICAL_ASSETS = [
   "./assets/icons/camera.svg",
   "./",
   "./index.html",
-  "./web/styles.css?v=20261206-character-integration-v30",
-  "./web/app.js?v=20261212-travel-v1",
+  "./web/styles.css?v=20261213-production-map-v1",
+  "./web/app.js?v=20261213-mobile-pet-v2",
   "./web/visitor-replies.js?v=20261211-visitor-replies-v2",
   "./web/visitor-replies.css?v=20261211-visitor-replies-v3",
   "./web/liuguang.css?v=20261211-approved-gameplay-v1",
@@ -13,27 +13,30 @@ const CRITICAL_ASSETS = [
   "./web/camera-observer.js?v=20261208-camera-v1",
   "./web/visit-room.js?v=20261212-summon-v2",
   "./web/visit-room.css?v=20261211-visitor-replies-v2",
-  "./web/story-stage.js?v=20261212-travel-v1",
-  "./web/story-stage.css?v=20261212-arrival-v1",
-  "./web/world-intro.js?v=20261211-visitor-replies-v2",
-  "./web/world-intro.css?v=20261211-shared-visit-v2",
-  "./web/game-world.css?v=20261211-shared-visit-v2",
-  "./web/world-life.js?v=20261212-arrival-v1",
-  "./web/world-life.css?v=20261212-nine-v1",
-  "./assets/intro/palace-night.webp",
-  "./assets/intro/liuguang-realm.webp",
-  "./assets/intro/between-worlds.webp",
-  "./assets/palace-story-room-v1.webp",
-  "./assets/scenes/architecture-room-v1.webp",
-  "./assets/scenes/clocks-room-v1.webp",
-  "./assets/scenes/treasures-room-v1.webp",
-  "./assets/scenes/calligraphy-room-v1.webp",
-  "./assets/scenes/sculpture-room-v1.webp",
-  "./assets/scenes/bronzes-room-v1.webp",
-  "./assets/scenes/furniture-room-v1.webp",
-  "./assets/scenes/original_display-room-v1.webp",
+  "./web/story-stage.js?v=20261213-performance-v3",
+  "./web/story-stage.css?v=20261213-performance-v2",
+  "./web/world-intro.js?v=20261213-performance-v2",
+  "./web/world-intro.css?v=20261213-performance-v2",
+  "./web/game-world.css?v=20261212-demo-v1",
+  "./web/world-life.js?v=20261213-performance-v3",
+  "./web/world-life.css?v=20261213-mobile-pet-v2",
   "./manifest.json",
   "./assets/icon-192.png",
+];
+const DEFERRED_ASSETS = [
+  "./assets/liuguang-entry-fast.webp",
+  "./assets/intro/palace-night-fast.webp",
+  "./assets/intro/liuguang-realm-fast.webp",
+  "./assets/intro/between-worlds-fast.webp",
+  "./assets/palace-story-room-v1-fast.webp",
+  "./assets/scenes/architecture-room-v1-fast.webp",
+  "./assets/scenes/clocks-room-v1-fast.webp",
+  "./assets/scenes/treasures-room-v1-fast.webp",
+  "./assets/scenes/calligraphy-room-v1-fast.webp",
+  "./assets/scenes/sculpture-room-v1-fast.webp",
+  "./assets/scenes/bronzes-room-v1-fast.webp",
+  "./assets/scenes/furniture-room-v1-fast.webp",
+  "./assets/scenes/original_display-room-v1-fast.webp",
   "./assets/icon-512.png",
   "./assets/palace-map-generated.webp",
   "./assets/artifact-sprite-generated.webp",
@@ -62,7 +65,6 @@ const CRITICAL_ASSETS = [
   "./assets/characters/bronze_editor-q-v1.webp"
 ];
 const OPTIONAL_ASSETS = [
-  "./assets/liuguang-entry.jpg",
   "./assets/liuguang-passage.jpg",
   "./assets/arch_beast.jpg",
   "./assets/original_view.jpg",
@@ -139,8 +141,10 @@ async function cachedIndexOrOfflinePage() {
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(CRITICAL_ASSETS);
-    await Promise.allSettled(OPTIONAL_ASSETS.map((asset) => cache.add(asset)));
+    // Cache only the small application shell during install. Gallery scenes,
+    // character art and maps are cached as they are used, so first paint is not
+    // competing with a second download of the whole experience.
+    await Promise.allSettled(CRITICAL_ASSETS.map((asset) => cache.add(asset)));
   })());
 });
 
@@ -159,6 +163,22 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") {
     self.skipWaiting();
+    return;
+  }
+  if (event.data?.type === "CACHE_PRIORITY_ASSETS" && Array.isArray(event.data.urls)) {
+    event.waitUntil((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const urls = [...new Set(event.data.urls)]
+        .filter((url) => typeof url === "string" && url.startsWith("/"))
+        .slice(0, 8);
+      for (const url of urls) {
+        try {
+          await cache.add(url);
+        } catch {
+          // A missing optional asset must not fail the active service worker.
+        }
+      }
+    })());
   }
 });
 

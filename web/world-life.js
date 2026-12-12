@@ -67,9 +67,19 @@ window.PalaceWorldLife = class PalaceWorldLife {
     return document.getElementById(id);
   }
 
+  smallPortrait(source) {
+    if (!source || !/\.webp$/i.test(source)) return source;
+    return source.replace(/\.webp$/i, '-thumb.webp');
+  }
+
+  backgroundAsset(source) {
+    if (!source || window.innerWidth > 760) return source;
+    return source.replace(/-fast\.webp$/i, '-mobile.webp');
+  }
+
   configure(data = {}) {
     this.data = data;
-    if (data.hub?.background) this.$('worldLifeBackdrop').src = data.hub.background;
+    if (data.hub?.background) this.$('worldLifeBackdrop').src = this.backgroundAsset(data.hub.background);
     this.renderResidences(data.residences || []);
   }
 
@@ -253,7 +263,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
         card.className = 'world-life-history-actor';
         const head = document.createElement('header');
         const portrait = document.createElement('img');
-        portrait.src = person.portrait || '';
+        portrait.src = this.smallPortrait(person.portrait);
         portrait.alt = '';
         const copy = document.createElement('div');
         const name = document.createElement('strong');
@@ -312,7 +322,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
       const row = document.createElement('article');
       row.dataset.actor = id;
       const image = document.createElement('img');
-      image.src = this.character(id).portrait;
+      image.src = this.smallPortrait(this.character(id).portrait);
       image.alt = '';
       const details = document.createElement('div');
       const name = document.createElement('strong');
@@ -423,7 +433,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
       button.classList.toggle('active', resident.character_id === actor.character_id);
       button.style.setProperty('--cast-index', String(index));
       const avatar = document.createElement('img');
-      avatar.src = residentPerson.portrait || '';
+      avatar.src = this.smallPortrait(residentPerson.portrait);
       avatar.alt = '';
       const copy = document.createElement('span');
       copy.textContent = `${resident.name} · ${resident.activity_label || '做着自己的事'}`;
@@ -578,35 +588,37 @@ window.PalaceWorldLife = class PalaceWorldLife {
     const controller = new AbortController();
     this.audioController = controller;
     try {
-      const response = await fetch(`${this.apiBase}/api/world/tts`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-        body: JSON.stringify({ turns: [{ speaker_id: line.character_id, text: line.text }] }),
-      });
-      if (!response.ok || token !== this.audioToken) return;
-      const data = await response.json();
-      const url = data.turns?.[0]?.audio_url;
+      let url = '';
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const response = await fetch(`${this.apiBase}/api/world/tts`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+          body: JSON.stringify({ turns: [{ speaker_id: line.character_id, text: line.text }] }),
+        });
+        if (token !== this.audioToken) return;
+        if (response.ok) {
+          const data = await response.json();
+          url = data.turns?.[0]?.audio_url || '';
+          if (url) break;
+        } else if (![429, 500, 502, 503, 504].includes(response.status)) {
+          return;
+        }
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+          if (token !== this.audioToken) return;
+        }
+      }
       const audio = document.getElementById('worldLifeAudio');
       if (!url || token !== this.audioToken) return;
       audio.src = new URL(url, this.apiBase || location.origin).href;
+      audio.oncanplay = () => {
+        if (token !== this.audioToken || !audio.paused) return;
+        audio.play().catch(() => {});
+      };
       audio.load();
-      const ready = await new Promise((resolve) => {
-        if (audio.readyState >= 2) return resolve(true);
-        const finish = (value) => {
-          clearTimeout(timer);
-          audio.removeEventListener('canplay', ready);
-          audio.removeEventListener('error', failed);
-          controller.signal.removeEventListener('abort', failed);
-          resolve(value);
-        };
-        const ready = () => finish(true);
-        const failed = () => finish(false);
-        const timer = setTimeout(failed, 5000);
-        audio.addEventListener('canplay', ready, { once: true });
-        audio.addEventListener('error', failed, { once: true });
-        controller.signal.addEventListener('abort', failed, { once: true });
-        if (controller.signal.aborted) failed();
-      });
-      if (ready && token === this.audioToken) await audio.play();
+      // play() remains pending until enough media is buffered. Do not replace
+      // that pending request with a short timeout: Render/CDN audio can take
+      // longer than five seconds on a cold or congested connection.
+      if (token === this.audioToken) await audio.play();
     } catch {
       // The current line remains readable if voice synthesis or playback fails.
     }
@@ -618,6 +630,7 @@ window.PalaceWorldLife = class PalaceWorldLife {
     this.audioController = null;
     const audio = document.getElementById('worldLifeAudio');
     audio.pause();
+    audio.oncanplay = null;
     audio.removeAttribute('src');
     audio.load();
   }

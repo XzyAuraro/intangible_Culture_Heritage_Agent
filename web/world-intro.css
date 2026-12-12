@@ -1,8 +1,7 @@
 .gate {
   background:
     linear-gradient(90deg, rgba(9, 20, 33, .94) 0%, rgba(9, 20, 33, .72) 43%, rgba(9, 20, 33, .22) 76%),
-    linear-gradient(0deg, rgba(4, 11, 20, .6), transparent 55%),
-    url("/assets/intro/palace-night.webp") center / cover;
+    linear-gradient(0deg, rgba(4, 11, 20, .6), transparent 55%);
   color: #f7ead1;
 }
 

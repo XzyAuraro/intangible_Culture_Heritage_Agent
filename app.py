@@ -173,7 +173,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins(),
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Cache-Control"],
+    allow_headers=["Content-Type", "Cache-Control", "X-Session-ID"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.mount("/static", StaticFiles(directory=AUDIO_DIR), name="static")
@@ -186,8 +186,34 @@ _audio_cleanup_task: asyncio.Task | None = None
 _state_lock = threading.RLock()
 _catalog_cache_lock = threading.Lock()
 _tts_locks: dict[str, asyncio.Lock] = {}
+_tts_semaphore: asyncio.Semaphore | None = None
 _palace_index_cache: dict[str, Any] | None = None
 APP_STARTED_AT = time.time()
+
+
+def public_cache_control(path: str) -> str | None:
+    """Return a CDN-friendly cache policy for immutable site resources."""
+    if path == "/sw.js":
+        return "no-cache, must-revalidate"
+    if path in {"/", "/index.html"}:
+        return "no-cache, must-revalidate"
+    if path.startswith("/static/"):
+        # Generated speech filenames contain a content digest.
+        return "public, max-age=2592000, immutable"
+    if path.startswith("/assets/"):
+        return "public, max-age=604800, stale-while-revalidate=86400"
+    if path.startswith("/web/"):
+        return "public, max-age=86400, stale-while-revalidate=604800"
+    return None
+
+
+def tts_semaphore() -> asyncio.Semaphore:
+    global _tts_semaphore
+    if _tts_semaphore is None:
+        _tts_semaphore = asyncio.Semaphore(
+            max(1, int(os.getenv("TTS_MAX_CONCURRENCY", "6")))
+        )
+    return _tts_semaphore
 
 
 def stackchan_mcp_enabled() -> bool:
@@ -2411,13 +2437,24 @@ async def synthesize(text: str, voice_id: str | None = None) -> str:
         if audio_path.exists():
             os.utime(audio_path)
             return f"/static/{audio_name}"
-        temp_path = AUDIO_DIR / f".{audio_name}.{uuid.uuid4().hex}.tmp"
-        try:
-            communicate = edge_tts.Communicate(clean_text, voice)
-            await communicate.save(str(temp_path))
-            temp_path.replace(audio_path)
-        finally:
-            temp_path.unlink(missing_ok=True)
+        # Identical lines are deduplicated by the digest lock above. Different
+        # lines are capped so a roomful of devices cannot open an unbounded
+        # number of simultaneous Edge TTS connections.
+        async with tts_semaphore():
+            retries = max(0, int(os.getenv("TTS_SYNTHESIS_RETRIES", "2")))
+            for attempt in range(retries + 1):
+                temp_path = AUDIO_DIR / f".{audio_name}.{uuid.uuid4().hex}.tmp"
+                try:
+                    communicate = edge_tts.Communicate(clean_text, voice)
+                    await communicate.save(str(temp_path))
+                    temp_path.replace(audio_path)
+                    break
+                except Exception:
+                    if attempt >= retries:
+                        raise
+                    await asyncio.sleep(0.4 * (attempt + 1))
+                finally:
+                    temp_path.unlink(missing_ok=True)
     return f"/static/{audio_name}"
 
 
@@ -2426,7 +2463,7 @@ async def synthesize_with_timeout(
     voice_id: str | None = None,
     timeout_seconds: float | None = None,
 ) -> str:
-    timeout = float(timeout_seconds or os.getenv("TTS_TIMEOUT_SECONDS", "25"))
+    timeout = float(timeout_seconds or os.getenv("TTS_TIMEOUT_SECONDS", "60"))
     return await asyncio.wait_for(synthesize(text, voice_id), timeout=timeout)
 
 
@@ -2679,6 +2716,12 @@ class LetterDecision(BaseModel):
 
 
 def request_client_id(request: Request) -> str:
+    session_id = request.headers.get("x-session-id", "").strip()
+    if re.fullmatch(r"[a-zA-Z0-9_.:-]{1,80}", session_id):
+        # A class, museum or exhibition network often puts many devices behind
+        # one public IP. Session-scoped limits prevent one device's gallery
+        # progress from throttling every other simultaneous visitor.
+        return f"session:{session_id}"
     if os.getenv("TRUST_PROXY_HEADERS", "").strip().lower() in {"1", "true", "yes", "on"}:
         forwarded = request.headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
         if forwarded:
@@ -2725,6 +2768,17 @@ async def rate_limit_middleware(request: Request, call_next):
         retry_after = enforce_rate_limit(
             request, "delivery", max(1, int(os.getenv("DELIVERY_RATE_LIMIT_PER_MINUTE", "240"))),
         )
+    elif request.method == "POST" and request.url.path == "/api/world/tts":
+        retry_after = enforce_rate_limit(
+            request, "tts", max(1, int(os.getenv("TTS_RATE_LIMIT_PER_MINUTE", "240"))),
+        )
+    elif request.method == "POST" and request.url.path in {
+        "/api/web/state",
+        "/api/world/state",
+    }:
+        retry_after = enforce_rate_limit(
+            request, "state", max(1, int(os.getenv("STATE_RATE_LIMIT_PER_MINUTE", "600"))),
+        )
     elif request.method == "POST" and request.url.path in {
         "/api/palace/chat",
         "/api/palace/scene-chat",
@@ -2762,6 +2816,15 @@ async def security_headers_middleware(request: Request, call_next):
         request.url.path in {"/", "/index.html", "/sw.js"} or request.url.path.startswith("/web/")
     ):
         response.headers["Cache-Control"] = "no-store"
+    else:
+        cache_control = public_cache_control(request.url.path)
+        if cache_control:
+            response.headers["Cache-Control"] = cache_control
+            if cache_control.startswith("public"):
+                # CDN-Cache-Control lets Render/Cloudflare cache large media while
+                # ordinary API responses keep their endpoint-specific policies.
+                response.headers["CDN-Cache-Control"] = cache_control
+                response.headers["Cloudflare-CDN-Cache-Control"] = cache_control
     connect_sources = " ".join(["'self'", *allowed_origins()])
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "

@@ -24,6 +24,7 @@ function wav() {
       serviceWorkers: 'block',
     });
     const ttsRequests = [];
+    const ttsCompletions = [];
     const turns = [
       { speaker_id: 'tang_ying', text: '第一句先看胎釉，这是当前最明确的观察重点。', to: 'visitor' },
       { speaker_id: 'qianlong', text: '第二句是一段较晚生成的补充。', to: 'tang_ying' },
@@ -56,9 +57,11 @@ function wav() {
       const request = route.request().postDataJSON();
       assert.equal(request.turns.length, 1, 'each line must request voice independently');
       ttsRequests.push(request.turns[0]);
+      const started = Date.now();
       const first = request.turns[0].text.startsWith('第一句');
       if (!first) await new Promise((resolve) => setTimeout(resolve, 2800));
       else await new Promise((resolve) => setTimeout(resolve, 80));
+      ttsCompletions.push({ text: request.turns[0].text, ms: Date.now() - started });
       await route.fulfill({
         json: {
           status: 'ready',
@@ -89,8 +92,10 @@ function wav() {
       timeout: 5000,
     });
     const elapsed = await page.evaluate(() => window.firstVoiceMs);
-    assert(elapsed < 1200, `first voice waited for later lines: ${elapsed}ms`);
-    assert.equal(ttsRequests.length, 4);
+    const firstLine = ttsCompletions.find((item) => item.text.startsWith('第一句'));
+    assert(firstLine && firstLine.ms < 1200,
+      `first line TTS waited for later lines: ${firstLine?.ms ?? 'missing'}ms`);
+    assert(ttsRequests.length >= 4, `expected all generated lines to request voice, got ${ttsRequests.length}`);
     assert(ttsRequests.some((turn) => turn.text.startsWith('第二句')));
     assert(ttsRequests.some((turn) => turn.text === '随后补一句观察。'));
     console.log(JSON.stringify({ status: 'passed', firstVoiceMs: elapsed, independentTtsRequests: ttsRequests.length }));

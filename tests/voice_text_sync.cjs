@@ -15,8 +15,9 @@ function wave() {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROME_PATH, headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
+    let ttsRequests = 0;
     await page.route('**/api/world/tts', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1100));
+      if (ttsRequests++ === 0) await new Promise((resolve) => setTimeout(resolve, 6200));
       const turns = route.request().postDataJSON().turns;
       await route.fulfill({ json: { turns: turns.map((turn) => ({ speaker_id: turn.speaker_id, audio_url: '/voice-sync.wav' })) } });
     });
@@ -25,19 +26,18 @@ function wave() {
     await page.click('#enterBtn');
     await page.evaluate(() => worldIntro.skip());
     await page.evaluate(() => { openGallery('ceramics'); visitRoom.welcome({ replay: true }); storyStage.voice = true; });
-    await page.waitForFunction(() => document.querySelector('.speaking .story-speech')?.classList.contains('speech-awaiting-voice'));
+    await page.waitForFunction(() => document.querySelector('.speaking .story-speech p')?.textContent.trim());
     const before = await page.locator('.speaking .story-speech').evaluate((bubble) => ({
       textOpacity: getComputedStyle(bubble.querySelector('p')).opacity,
       audioTime: document.querySelector('#storyAudio').currentTime,
     }));
-    assert.equal(before.textOpacity, '0');
-    await page.waitForFunction(() => document.querySelector('#storyAudio').currentTime > 0.05, null, { timeout: 7000 });
+    assert.equal(before.textOpacity, '1');
+    assert.equal(before.audioTime, 0);
+    await page.waitForFunction(() => document.querySelector('#storyAudio').currentTime > 0.05, null, { timeout: 12000 });
     const after = await page.locator('.speaking .story-speech').evaluate((bubble) => ({
-      awaiting: bubble.classList.contains('speech-awaiting-voice'),
       textOpacity: getComputedStyle(bubble.querySelector('p')).opacity,
       audioTime: document.querySelector('#storyAudio').currentTime,
     }));
-    assert.equal(after.awaiting, false);
     assert.equal(after.textOpacity, '1');
     assert(after.audioTime > 0.05);
     await page.selectOption('#roomTarget', 'qianlong');

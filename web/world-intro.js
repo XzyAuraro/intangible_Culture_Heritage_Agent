@@ -79,9 +79,8 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     this.setText("wiTransitionLabel", transition.label);
     this.setText("wiTransitionText", transition.loading_text);
     this.setText("wiSpeakerName", opening.speaker);
-    this.setImage("wiPalaceImage", transition.palace_image);
-    this.setImage("wiRealmImage", transition.realm_image);
-    this.setImage("wiPassageImage", transition.passage_image);
+    // Large backdrop images are requested only when the visitor opens the
+    // introduction, keeping the first connection focused on the gate image.
     this.renderRules(data.rules || []);
     const ending = data.ending || {};
     this.setText("wiEndingTitle", ending.title);
@@ -98,6 +97,9 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
   setImage(id, source) {
     const image = this.$(id);
     if (!image || !source) return;
+    if (window.innerWidth <= 760 && source.endsWith("-fast.webp")) {
+      source = source.replace("-fast.webp", "-mobile.webp");
+    }
     if (image.getAttribute("src") !== source) image.src = source;
   }
 
@@ -242,7 +244,7 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     this.meeting = false;
     this.lineIndex = 0;
     this.root.dataset.encounter = "false";
-    this.setImage("wiRealmImage", this.data?.transition?.realm_image);
+    this.setImage("wiPalaceImage", this.data?.transition?.palace_image);
     this.setPhase("arrival");
     this.root.classList.add("active");
     this.root.setAttribute("aria-hidden", "false");
@@ -258,6 +260,8 @@ window.PalaceWorldIntro = class PalaceWorldIntro {
     const transition = this.data?.transition || {};
     const duration = Math.max(1800, Number(transition.duration_ms) || 2800);
     const started = performance.now();
+    this.setImage("wiRealmImage", transition.realm_image);
+    this.setImage("wiPassageImage", transition.passage_image);
     this.setPhase("transition");
     this.setText("wiTransitionText", transition.loading_text);
     const loadingBar = this.$("wiLoadingBar");
